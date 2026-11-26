@@ -52,6 +52,7 @@ return {
       "network",
       "idle",
       "wallpaper",
+      "weather",
       { "clock", on = {
         right_click = function()
           require("lib.hypr").notify(os.date("%A %d %B %Y"))

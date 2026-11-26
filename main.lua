@@ -18,6 +18,7 @@ local network = require("lib.network")
 local battery = require("lib.battery")
 local bluetooth = require("lib.bluetooth")
 local idle = require("lib.idle")
+local weather = require("lib.weather")
 local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
 local Picker = require("lib.picker")
@@ -26,6 +27,7 @@ local NetworkPanel = require("lib.network_panel")
 local BatteryPanel = require("lib.battery_panel")
 local BluetoothPanel = require("lib.bluetooth_panel")
 local IdlePanel = require("lib.idle_panel")
+local WeatherPanel = require("lib.weather_panel")
 
 -- Defaults. config.lua is deep-merged on top (arrays replace).
 local DEFAULTS = {
@@ -71,6 +73,13 @@ local DEFAULTS = {
     outputs = {},                  -- per-output overrides: ["eDP-1"] = "/path" or { path, fit, background }
   },
   hypr = { poll_ms = 100 },
+  weather = {
+    location = nil,        -- nil = auto via IP, or city name e.g. "As-Salt"
+    lat = nil,
+    lon = nil,
+    units = "metric",      -- metric (°C, km/h) | imperial (°F, mph)
+    interval_ms = 900000,  -- 15 minutes
+  },
   layout = { start = {}, center = {}, ["end"] = {} },
 }
 
@@ -127,6 +136,7 @@ network.init(backend)
 battery.init(backend)
 bluetooth.init(backend)
 idle.init(backend)
+weather.init(backend, config.weather)
 
 math.randomseed(os.time())
 
@@ -138,6 +148,7 @@ app.networkPanel = NetworkPanel.new(app)
 app.batteryPanel = BatteryPanel.new(app)
 app.bluetoothPanel = BluetoothPanel.new(app)
 app.idlePanel = IdlePanel.new(app)
+app.weatherPanel = WeatherPanel.new(app)
 
 -- Hot-swap wallpaper at runtime from any widget/config handler.
 -- opts: { output = "eDP-1", fit = "cover", persist = true } (omit output to update all mounted wallpapers)
@@ -212,6 +223,14 @@ function app.toggleIdle(output)
     output = outputs[1]
   end
   if output then app.idlePanel:toggle(output) end
+end
+
+function app.toggleWeather(output)
+  if not output then
+    local outputs = backend:getOutputs()
+    output = outputs[1]
+  end
+  if output then app.weatherPanel:toggle(output) end
 end
 
 -- Config entries: "name" | { "name", opt = ... } | { setup = fn, ... } (inline)
