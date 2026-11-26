@@ -46,6 +46,8 @@ return {
     },
     ["end"] = {
       "tray",
+      -- { "battery", hide_when_full = true } or hide_laptop_when_full / hide_devices_when_full
+      "battery",
       "network",
       "wallpaper",
       { "clock", on = {
