@@ -14,11 +14,12 @@ local NM_WIFI  = "org.freedesktop.NetworkManager.Device.Wireless"
 local NM_AP    = "org.freedesktop.NetworkManager.AccessPoint"
 local NM_AC    = "org.freedesktop.NetworkManager.Connection.Active"
 local NM_IP4   = "org.freedesktop.NetworkManager.IP4Config"
+local NM_SET   = "org.freedesktop.NetworkManager.Settings"
+local NM_CONN  = "org.freedesktop.NetworkManager.Settings.Connection"
 local PROPS_IF = "org.freedesktop.DBus.Properties"
 
 local SYSTEM_BUS_ADDR = "unix:path=/run/dbus/system_bus_socket"
 
--- NMDeviceType constants
 local DEV_TYPES = {
   [1]  = "ethernet",
   [2]  = "wifi",
@@ -29,7 +30,6 @@ local DEV_TYPES = {
   [32] = "loopback",
 }
 
--- NMDeviceState constants
 local function devStateName(code)
   if code == 100 then return "connected"
   elseif code == 110 then return "disconnecting"
@@ -64,7 +64,9 @@ local conn = nil
 local backendRef = nil
 local listeners = {}
 local debounceTimer = nil
+local watchApsCount = 0
 local includeApsOnRefresh = false
+local savedSsids = {}
 
 local prevSample = { iface = nil, rx = 0, tx = 0, ts = 0 }
 
@@ -97,7 +99,6 @@ local function notify()
   end
 end
 
--- Pure Lua /proc/net/dev parser (zero forks).
 local function readProcNetDev()
   local f = io.open("/proc/net/dev", "r")
   if not f then return {} end
@@ -118,7 +119,6 @@ local function readProcNetDev()
   return out
 end
 
--- Pure Lua /proc/net/route default gateway parser (fallback).
 local function readDefaultRoute()
   local f = io.open("/proc/net/route", "r")
   if not f then return nil, nil end
@@ -216,6 +216,23 @@ local function getAllProps(path, iface)
   return nil
 end
 
+local function refreshSavedSsids()
+  savedSsids = {}
+  if not conn then return end
+  local res = conn:callSync(NM_BUS, "/org/freedesktop/NetworkManager/Settings", NM_SET, "ListConnections", "", {}, 800)
+  if not res or res.type ~= dbus.MSG_METHOD_RETURN or type(res.body[1]) ~= "table" then return end
+  for _, cpath in ipairs(res.body[1]) do
+    local sres = conn:callSync(NM_BUS, cpath, NM_CONN, "GetSettings", "", {}, 500)
+    if sres and sres.type == dbus.MSG_METHOD_RETURN and type(sres.body[1]) == "table" then
+      local settings = sres.body[1]
+      local w = settings["802-11-wireless"]
+      if type(w) == "table" and type(w.ssid) == "string" and w.ssid ~= "" then
+        savedSsids[w.ssid] = true
+      end
+    end
+  end
+end
+
 local function readIp4Config(ip4Path)
   if isNullPath(ip4Path) then return nil, nil, nil end
   local props = getAllProps(ip4Path, NM_IP4)
@@ -243,6 +260,7 @@ local function readApInfo(apPath)
     ssid = ssid,
     signal = tonumber(props.Strength) or 0,
     secured = secured,
+    saved = savedSsids[ssid] == true,
     freq = tonumber(props.Frequency) or 0,
   }
 end
@@ -463,8 +481,9 @@ local function refreshNM(includeAps)
 end
 
 function M.refresh(includeAps)
+  local wantAps = (includeAps == true) or (watchApsCount > 0)
   if conn then
-    local ok, err = pcall(refreshNM, includeAps == true)
+    local ok, err = pcall(refreshNM, wantAps)
     if not ok then
       util.log("error", "network NM refresh: %s", tostring(err))
       pcall(refreshSysfs)
@@ -476,8 +495,17 @@ function M.refresh(includeAps)
   return state
 end
 
+function M.setWatchAps(enabled)
+  if enabled then
+    watchApsCount = watchApsCount + 1
+    pcall(refreshSavedSsids)
+  else
+    watchApsCount = math.max(0, watchApsCount - 1)
+  end
+end
+
 local function scheduleRefresh(includeAps)
-  if includeAps then includeApsOnRefresh = true end
+  if includeAps or watchApsCount > 0 then includeApsOnRefresh = true end
   if debounceTimer then return end
   if not backendRef then
     M.refresh(includeApsOnRefresh)
@@ -496,34 +524,44 @@ local function onBusMessage(msg)
   if msg.type ~= dbus.MSG_SIGNAL then return end
   local iface = msg.interface
   local member = msg.member
-  if iface == NM_IFACE and (member == "StateChanged" or member == "PropertiesChanged"
-      or member == "DeviceAdded" or member == "DeviceRemoved") then
-    scheduleRefresh(false)
+  if iface == NM_IFACE or iface == NM_DEV or iface == NM_WIFI or iface == NM_AC then
+    scheduleRefresh(watchApsCount > 0)
   elseif iface == PROPS_IF and member == "PropertiesChanged" then
     local changedIface = msg.body[1]
     if changedIface == NM_IFACE or changedIface == NM_DEV or changedIface == NM_WIFI or changedIface == NM_AC then
-      scheduleRefresh(changedIface == NM_WIFI)
+      scheduleRefresh(watchApsCount > 0 or changedIface == NM_WIFI)
     end
-  elseif iface == NM_WIFI and (member == "AccessPointAdded" or member == "AccessPointRemoved") then
-    scheduleRefresh(true)
   end
 end
 
 function M.setWifiEnabled(enabled)
   local val = enabled and true or false
+  local ok = false
   if conn then
     local res = conn:callSync(NM_BUS, NM_PATH, PROPS_IF, "Set", "ssv", {
       NM_IFACE,
       "WirelessEnabled",
       dbus.variant("b", val),
     }, 1500)
-    if res and res.type == dbus.MSG_METHOD_RETURN then
-      scheduleRefresh(val)
-      return true
+    ok = res ~= nil and res.type == dbus.MSG_METHOD_RETURN
+  end
+  if not ok then
+    util.spawn("nmcli radio wifi " .. (val and "on" or "off"))
+  end
+  -- Immediately reflect the change in state & listeners, then follow up as hardware settles.
+  M.refresh(true)
+  if backendRef then
+    if val then
+      backendRef:addTimer(900, function()
+        M.refresh(true)
+        M.requestScan()
+      end)
+      backendRef:addTimer(2500, function() M.refresh(true) end)
+      backendRef:addTimer(4500, function() M.refresh(true) end)
+    else
+      backendRef:addTimer(400, function() M.refresh(true) end)
     end
   end
-  util.spawn("nmcli radio wifi " .. (val and "on" or "off"))
-  scheduleRefresh(val)
   return true
 end
 
@@ -531,7 +569,8 @@ function M.requestScan()
   if conn and state.wifi_device_path and state.wifi_enabled then
     conn:call(NM_BUS, state.wifi_device_path, NM_WIFI, "RequestScan", "a{sv}", { {} }, function()
       if backendRef then
-        backendRef:addTimer(1500, function() M.refresh(true) end)
+        backendRef:addTimer(1200, function() M.refresh(true) end)
+        backendRef:addTimer(3000, function() M.refresh(true) end)
       end
     end)
     return true
@@ -542,15 +581,18 @@ end
 function M.disconnectDevice(devPath, iface)
   if conn and devPath and not isNullPath(devPath) then
     conn:call(NM_BUS, devPath, NM_DEV, "Disconnect", "", {}, function()
-      scheduleRefresh(true)
+      M.refresh(true)
     end)
-    return true
   elseif iface and iface ~= "" then
     util.spawn("nmcli dev disconnect " .. util.shellQuote(iface))
-    scheduleRefresh(true)
-    return true
+  else
+    return false
   end
-  return false
+  if backendRef then
+    backendRef:addTimer(600, function() M.refresh(true) end)
+    backendRef:addTimer(1800, function() M.refresh(true) end)
+  end
+  return true
 end
 
 function M.connectDevice(iface)
@@ -558,6 +600,7 @@ function M.connectDevice(iface)
   util.spawn("nmcli dev connect " .. util.shellQuote(iface))
   if backendRef then
     backendRef:addTimer(800, function() M.refresh(true) end)
+    backendRef:addTimer(2200, function() M.refresh(true) end)
   end
   return true
 end
@@ -570,8 +613,12 @@ function M.connectWifi(ssid, password)
   end
   util.spawn(cmd)
   if backendRef then
-    backendRef:addTimer(1500, function() M.refresh(true) end)
-    backendRef:addTimer(3500, function() M.refresh(true) end)
+    backendRef:addTimer(1200, function()
+      pcall(refreshSavedSsids)
+      M.refresh(true)
+    end)
+    backendRef:addTimer(3000, function() M.refresh(true) end)
+    backendRef:addTimer(5500, function() M.refresh(true) end)
   end
   return true
 end
@@ -604,14 +651,15 @@ function M.init(backend)
   end
   conn = c
 
-  local rules = {
-    "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.NetworkManager'",
-    "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
-    "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.NetworkManager.Device.Wireless'",
-  }
-  for _, r in ipairs(rules) do
-    conn:callSync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", "s", { r }, 1000)
-  end
+  conn:callSync(
+    "org.freedesktop.DBus",
+    "/org/freedesktop/DBus",
+    "org.freedesktop.DBus",
+    "AddMatch",
+    "s",
+    { "type='signal',sender='org.freedesktop.NetworkManager'" },
+    1000
+  )
 
   conn:attach(backend, onBusMessage)
   M.refresh(false)
