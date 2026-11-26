@@ -1,0 +1,292 @@
+-- EventTarget: one hoverable/clickable box in the bar.
+--
+-- hyprtoolkit delivers pointer events only to the deepest element that accepts
+-- mouse input (no bubbling). So every target owns exactly one mouse-receiving
+-- Rectangle, and content placed inside a target must NOT receive mouse input
+-- (no Buttons, no setTooltip on content) or it will steal the events.
+--
+-- Raw toolkit callbacks are turned into semantic events:
+--   hover_enter, hover_leave, hover (motion)
+--   press, release                       (ev.button)
+--   left_click, right_click, middle_click, click
+--   left_double_click, ..., double_click
+--   scroll (raw: ev.dx, ev.dy)
+--   scroll_up, scroll_down, scroll_left, scroll_right (ev.steps)
+--
+-- Handlers come from `handlers` (config overrides first, then module defaults).
+-- A handler is a function(target, ev) or a shell command string. Events a target
+-- doesn't handle bubble to its parent target (items -> widget), with ev.item set.
+local colors = require("colors")
+local util = require("lib.util")
+
+local Target = {}
+Target.__index = Target
+
+local BUTTONS = { [1] = "left", [2] = "right", [3] = "middle" }
+
+-- ctx: { ht, backend, palette, style, events, trace }
+function Target.new(ctx, opts)
+  local ht = ctx.ht
+  local self = setmetatable({
+    ctx = ctx,
+    name = opts.name or "target",
+    parent = opts.parent,               -- bubbling target (widget for items)
+    handlers = opts.handlers or {},     -- ordered list of handler tables
+    style = util.merge(ctx.style, opts.style),
+    vertical = opts.vertical,
+    hovered = false,
+    pressed = {},                       -- button name -> {x, y}
+    pos = { x = 0, y = 0 },
+    lastClick = nil,
+    scrollAcc = { x = 0, y = 0 },
+    scrollAt = 0,
+    alive = true,
+    data = opts.data,                   -- free slot for widget code
+  }, Target)
+
+  local s = self.style
+  self.colors = {
+    bg = util.hex(ht, s.bg) or util.hex(ht, colors.transparent),
+    hover = util.hex(ht, s.hover) or util.hex(ht, colors.hover),
+    active = util.hex(ht, s.active) or util.hex(ht, colors.active),
+    selected = util.hex(ht, s.selected),
+  }
+
+  local sizeW, sizeH
+  if self.vertical then
+    sizeW, sizeH = ht.HT_SIZE_PERCENT, (opts.length and ht.HT_SIZE_ABSOLUTE or ht.HT_SIZE_AUTO)
+    self.el = ht.RectangleBuilder.begin()
+      :color(function() return self:currentColor() end)
+      :rounding(s.rounding or 2)
+      :size(ht.dynamicSize(sizeW, sizeH, 1, opts.length or 0))
+      :commence()
+  else
+    sizeW, sizeH = (opts.length and ht.HT_SIZE_ABSOLUTE or ht.HT_SIZE_AUTO), ht.HT_SIZE_PERCENT
+    self.el = ht.RectangleBuilder.begin()
+      :color(function() return self:currentColor() end)
+      :rounding(s.rounding or 2)
+      :size(ht.dynamicSize(sizeW, sizeH, opts.length or 0, 1))
+      :commence()
+  end
+  pcall(function() self.el:animateColor(ht.Animation.Fast) end)
+
+  -- Inner flow: [pad] content [pad]. Spacers pad inside the hover box;
+  -- setMargin would inset the box itself, shrinking the clickable area.
+  local Layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
+  self.inner = Layout.begin()
+    :gap(0)
+    :size(self.vertical and ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
+                         or ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1))
+    :commence()
+  self.inner:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  local align = opts.align or "center"
+  local flag = ht.HT_POSITION_FLAG_CENTER
+  if not self.vertical and align == "left" then
+    flag = ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER
+  elseif not self.vertical and align == "right" then
+    flag = ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER
+  elseif self.vertical and align == "left" then
+    flag = ht.HT_POSITION_FLAG_TOP | ht.HT_POSITION_FLAG_HCENTER
+  elseif self.vertical and align == "right" then
+    flag = ht.HT_POSITION_FLAG_BOTTOM | ht.HT_POSITION_FLAG_HCENTER
+  end
+  self.inner:setPositionFlag(flag, true)
+  self.el:addChild(self.inner)
+
+  self.padding = opts.padding or s.padding or 8
+  self:setContent(nil)
+
+  if opts.tooltip then self:setTooltip(opts.tooltip) end
+  self:wire()
+  return self
+end
+
+function Target:spacer()
+  local ht = self.ctx.ht
+  local w, h = self.padding, 1
+  if self.vertical then w, h = 1, self.padding end
+  return ht.NullBuilder.begin():size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h)):commence()
+end
+
+-- Replace the content. `el` may be nil (empty target keeps its padding).
+function Target:setContent(el)
+  self.content = el
+  self.inner:clearChildren()
+  if self.padding > 0 then self.inner:addChild(self:spacer()) end
+  if el then self.inner:addChild(el) end
+  if self.padding > 0 then self.inner:addChild(self:spacer()) end
+  if self.onContentChanged then self.onContentChanged() end
+end
+
+function Target:currentColor()
+  if next(self.pressed) then return self.colors.active end
+  if self.hovered then return self.colors.hover end
+  if self.selected and self.colors.selected then return self.colors.selected end
+  return self.colors.bg
+end
+
+-- Re-evaluate the color function. rebuild():commence() replays builder data,
+-- which calls our color fn again; there is no lighter "recheck" in the API.
+function Target:repaint()
+  if not self.alive then return end
+  self.el:rebuild():commence()
+end
+
+function Target:setSelected(on)
+  on = on and true or false
+  if self.selected == on then return end
+  self.selected = on
+  self:repaint()
+end
+
+-- Native hyprtoolkit tooltips crash the process when the pointer leaves the
+-- tooltip (use-after-free, UPSTREAM.md #12, hyprtoolkit#166), so they are
+-- opt-in via bar.native_tooltips. The text is always kept in self.tooltip for
+-- widgets that want to show it themselves.
+function Target:setTooltip(text)
+  self.tooltip = text
+  if self.ctx.nativeTooltips then self.el:setTooltip(text or "") end
+end
+
+-- Find the handler for an event name, walking this target then its parents.
+function Target:findHandler(name)
+  local t = self
+  while t do
+    for _, set in ipairs(t.handlers) do
+      local h = set[name]
+      if h ~= nil then return h, t end
+    end
+    t = t.parent
+  end
+end
+
+function Target:emit(name, ev)
+  ev = ev or {}
+  ev.name = name
+  ev.target = self
+  ev.item = self.parent and self or nil
+  local root = self
+  while root.parent do root = root.parent end
+  ev.widget = root
+  if self.ctx.trace then
+    local detail = ev.button or (ev.steps and ("steps=" .. ev.steps))
+      or ((ev.dx or ev.dy) and string.format("dx=%g dy=%g", ev.dx, ev.dy)) or ""
+    util.log("event", "%s %s %s", self.name, name, detail)
+  end
+  local h, owner = self:findHandler(name)
+  if h == nil then return false end
+  if type(h) == "string" then
+    util.spawn(h)
+  elseif type(h) == "function" then
+    local ok, err = pcall(h, owner, ev)
+    if not ok then util.log("error", "%s.%s: %s", owner.name, name, tostring(err)) end
+  end
+  return true
+end
+
+function Target:inside(x, y)
+  local sz = self.el:size()
+  return x >= 0 and y >= 0 and x <= sz.x and y <= sz.y
+end
+
+function Target:wire()
+  local el = self.el
+  local cfg = self.ctx.events
+  el:setReceivesMouse(true)
+
+  el:setMouseEnter(function(p)
+    if not self.alive then return end
+    self.hovered = true
+    self.pos.x, self.pos.y = p.x, p.y
+    self:repaint()
+    self:emit("hover_enter", { x = p.x, y = p.y })
+  end)
+
+  el:setMouseLeave(function()
+    if not self.alive then return end
+    self.hovered = false
+    self.pressed = {}
+    self.scrollAcc.x, self.scrollAcc.y = 0, 0
+    self:repaint()
+    self:emit("hover_leave", {})
+  end)
+
+  el:setMouseMove(function(p)
+    if not self.alive then return end
+    self.pos.x, self.pos.y = p.x, p.y
+    -- motion is hot: only build an event if someone listens
+    if self:findHandler("hover") then self:emit("hover", { x = p.x, y = p.y }) end
+  end)
+
+  el:setMouseButton(function(code, down)
+    if not self.alive then return end
+    local button = BUTTONS[code] or ("button" .. tostring(code))
+    local x, y = self.pos.x, self.pos.y
+    if down then
+      self.pressed[button] = { x = x, y = y }
+      self:repaint()
+      self:emit("press", { button = button, x = x, y = y })
+      return
+    end
+
+    local start = self.pressed[button]
+    self.pressed[button] = nil
+    self:repaint()
+    self:emit("release", { button = button, x = x, y = y })
+    -- Pointer focus is locked while a button is held, so a release outside the
+    -- box still lands here. Only count it as a click if it ended inside.
+    if not start or not self:inside(x, y) then return end
+
+    local ev = { button = button, x = x, y = y }
+    self:emit(button .. "_click", ev)
+    self:emit("click", { button = button, x = x, y = y })
+
+    local now = util.monoMs()
+    local last = self.lastClick
+    if last and last.button == button and now - last.t <= cfg.double_click_ms
+        and math.abs(last.x - x) <= cfg.double_click_slop and math.abs(last.y - y) <= cfg.double_click_slop then
+      self.lastClick = nil
+      self:emit(button .. "_double_click", { button = button, x = x, y = y })
+      self:emit("double_click", { button = button, x = x, y = y })
+    else
+      self.lastClick = { button = button, t = now, x = x, y = y }
+    end
+  end)
+
+  el:setMouseAxis(function(axis, amount)
+    -- axis_stop arrives as a 0 delta; it carries no motion
+    if not self.alive or amount == 0 then return end
+    local now = util.monoMs()
+    if now - self.scrollAt > cfg.scroll_reset_ms then
+      self.scrollAcc.x, self.scrollAcc.y = 0, 0
+    end
+    self.scrollAt = now
+
+    local horizontal = (axis == self.ctx.ht.AXIS_AXIS_HORIZONTAL)
+    self:emit("scroll", { dx = horizontal and amount or 0, dy = horizontal and 0 or amount })
+
+    -- Accumulate continuous deltas into discrete steps so wheel notches and
+    -- touchpad swipes both produce sane scroll_* events.
+    local key = horizontal and "x" or "y"
+    local acc = self.scrollAcc[key] + amount
+    local step = cfg.scroll_step
+    local steps = (acc >= 0) and math.floor(acc / step) or -math.floor(-acc / step)
+    if steps ~= 0 then
+      acc = acc - steps * step
+      local name
+      if horizontal then name = steps > 0 and "scroll_right" or "scroll_left"
+      else name = steps > 0 and "scroll_down" or "scroll_up" end
+      self:emit(name, { steps = math.abs(steps) })
+    end
+    self.scrollAcc[key] = acc
+  end)
+end
+
+function Target:destroy()
+  self.alive = false
+  local el = self.el
+  el:setMouseEnter(nil); el:setMouseLeave(nil); el:setMouseMove(nil)
+  el:setMouseButton(nil); el:setMouseAxis(nil)
+end
+
+return Target

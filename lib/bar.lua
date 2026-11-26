@@ -1,0 +1,148 @@
+-- Bar: one layer-shell surface per output with start/center/end sections.
+--
+-- Layout (horizontal bar; vertical swaps axes):
+--   window root
+--   └ bg Rectangle (full size, bar colour/border)
+--     └ area Null (inset by padding via margin, which shrinks it: exactly what we want here)
+--       ├ start  Row  ABSOLUTE LEFT|VCENTER
+--       ├ center Row  ABSOLUTE CENTER       (truly centered, independent of the sides)
+--       └ end    Row  ABSOLUTE RIGHT|VCENTER
+local Widget = require("lib.widget")
+local util = require("lib.util")
+
+local Bar = {}
+Bar.__index = Bar
+
+-- wlr-layer-shell enums (hyprtoolkit takes the raw protocol values)
+local LAYERS = { background = 0, bottom = 1, top = 2, overlay = 3 }
+local A_TOP, A_BOTTOM, A_LEFT, A_RIGHT = 1, 2, 4, 8
+local EDGES = {
+  top    = { edge = A_TOP,    anchor = A_TOP | A_LEFT | A_RIGHT,    vertical = false },
+  bottom = { edge = A_BOTTOM, anchor = A_BOTTOM | A_LEFT | A_RIGHT, vertical = false },
+  left   = { edge = A_LEFT,   anchor = A_LEFT | A_TOP | A_BOTTOM,   vertical = true },
+  right  = { edge = A_RIGHT,  anchor = A_RIGHT | A_TOP | A_BOTTOM,  vertical = true },
+}
+
+-- app: { ctx, config, loadWidget }; output: ht output handle
+function Bar.new(app, output)
+  local ht, cfg = app.ctx.ht, app.config.bar
+  local e = EDGES[cfg.position]
+  local self = setmetatable({
+    app = app,
+    ctx = app.ctx,
+    output = output,
+    port = output:port(),
+    vertical = e.vertical,
+    widgets = {},
+    sections = {},
+    conns = {},
+  }, Bar)
+
+  local m = cfg.margin
+  local size = e.vertical and ht.vec2(cfg.size, 0) or ht.vec2(0, cfg.size)
+  local exclusive = cfg.exclusive and cfg.size or 0
+  if exclusive > 0 then
+    -- reserve the bar plus the gap to the windows below it
+    local gap = ({ top = m.bottom, bottom = m.top, left = m.right, right = m.left })[cfg.position]
+    exclusive = exclusive + (gap or 0)
+  end
+
+  self.win = assert(ht.WindowBuilder.begin()
+    :type(ht.HT_WINDOW_LAYER)
+    :appTitle("ht-bar")
+    :appClass(cfg.namespace)
+    :preferredOutput(output)
+    :preferredSize(size)
+    :layer(LAYERS[cfg.layer] or LAYERS.top)
+    :anchor(e.anchor)
+    :exclusiveEdge(e.edge)
+    :exclusiveZone(exclusive)
+    :marginTopLeft(ht.vec2(m.left, m.top))
+    :marginBottomRight(ht.vec2(m.right, m.bottom))
+    :kbInteractive(0)
+    :commence())
+
+  local bgColor = util.hex(ht, cfg.background) or app.ctx.palette:background()
+  local borderColor = util.hex(ht, cfg.border_color) or app.ctx.palette:accent()
+  self.bg = ht.RectangleBuilder.begin()
+    :color(function() return bgColor end)
+    :borderColor(function() return borderColor end)
+    :borderThickness(cfg.border_width)
+    :rounding(cfg.rounding)
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :commence()
+
+  self.area = ht.NullBuilder.begin()
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :commence()
+  self.area:setMargin(cfg.padding)
+  self.bg:addChild(self.area)
+
+  local L = e.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
+  local sectionSize = e.vertical and ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
+                                  or ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1)
+  local flags = e.vertical and {
+    start = ht.HT_POSITION_FLAG_TOP | ht.HT_POSITION_FLAG_HCENTER,
+    center = ht.HT_POSITION_FLAG_CENTER,
+    ["end"] = ht.HT_POSITION_FLAG_BOTTOM | ht.HT_POSITION_FLAG_HCENTER,
+  } or {
+    start = ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER,
+    center = ht.HT_POSITION_FLAG_CENTER,
+    ["end"] = ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER,
+  }
+  for _, name in ipairs({ "start", "center", "end" }) do
+    local sec = L.begin():gap(cfg.spacing):size(sectionSize):commence()
+    sec:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    sec:setPositionFlag(flags[name], true)
+    self.area:addChild(sec)
+    self.sections[name] = sec
+  end
+
+  self.win:root():addChild(self.bg)
+
+  -- Widgets
+  local layout = app.config.layout
+  for _, name in ipairs({ "start", "center", "end" }) do
+    for _, raw in ipairs(layout[name] or {}) do
+      self:addWidget(name, raw)
+    end
+  end
+
+  self.conns[#self.conns + 1] = self.win:onLayerClosed(function() self:destroy() end)
+  self.conns[#self.conns + 1] = output:onRemoved(function() self:destroy() end)
+  self.win:open()
+  return self
+end
+
+function Bar:addWidget(section, raw)
+  local spec = self.app.normalizeSpec(raw)
+  if not spec then return end
+  if spec.outputs and not spec.outputs[self.port] then return end
+  local mod = self.app.loadWidget(spec)
+  if not mod then return end
+  local w = Widget.new(self, spec, mod)
+  self.sections[section]:addChild(w.el)
+  self.widgets[#self.widgets + 1] = w
+  w.attached = true
+end
+
+-- Lay the whole bar out again from the fixed-size area down.
+-- Needed after content changes size: hyprtoolkit re-lays-out only the topmost
+-- AUTO-sized ancestor using its *old* box, so a longer label wraps/ellipsizes
+-- instead of growing its section (UPSTREAM.md #9).
+function Bar:relayout()
+  if self.dead then return end
+  self.area:forceReposition()
+end
+
+function Bar:destroy()
+  if self.dead then return end
+  self.dead = true
+  for _, w in ipairs(self.widgets) do w:destroy() end
+  self.widgets = {}
+  for _, c in ipairs(self.conns) do pcall(function() c:disconnect() end) end
+  self.app.bars[self.port] = nil
+  pcall(function() self.win:close() end)
+end
+
+return Bar

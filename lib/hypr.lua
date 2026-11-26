@@ -1,0 +1,156 @@
+-- Shared Hyprland state service. One reader for all bars/widgets.
+--
+-- Installs native Hyprland Lua event listeners (lib/hypr_hook.lua) once via
+-- hyprctl eval. Hyprland pushes state snapshots to a tmpfs file on every
+-- hl.on(...) event, and ht-bar reads that file in pure Lua with zero shell
+-- commands or per-tick process forks.
+local util = require("lib.util")
+
+local M = { state = nil }
+local subs = {}
+local nextId = 0
+local lastRaw = nil
+local lastInstallMs = -1e9
+local backend, interval, timer
+
+local libDir = debug.getinfo(1, "S").source:match("^@(.*/)") or "./lib/"
+local hookPath = libDir .. "hypr_hook.lua"
+
+local runtimeDir = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
+local his = os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "default"
+local statePath = runtimeDir .. "/ht-bar-" .. his .. ".tsv"
+
+local function readFile(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local data = f:read("a")
+  f:close()
+  return data
+end
+
+local function installHook(force)
+  local now = util.monoMs()
+  if not force and (now - lastInstallMs) < 500 then return false end
+  lastInstallMs = now
+  local expr = string.format("dofile(%q)(%q)", hookPath, statePath)
+  local out = util.capture("hyprctl eval " .. util.shellQuote(expr) .. " 2>&1")
+  if not out:match("^ok") then
+    util.log("warn", "hypr hook install failed: %s", out:gsub("%s+$", ""))
+    return false
+  end
+  return true
+end
+
+local function parse(raw)
+  local st = {
+    title = "",
+    class = "",
+    floating = false,
+    fullscreen = 0,
+    submap = "",
+    active = {},
+    focused = nil,
+    workspaces = {},
+  }
+  for line in raw:gmatch("[^\n]+") do
+    local f = {}
+    for part in (line .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = part end
+    local kind = f[1]
+    if kind == "TITLE" then
+      st.title = f[2] or ""
+    elseif kind == "CLASS" then
+      st.class = f[2] or ""
+    elseif kind == "WINFLAGS" then
+      st.floating = f[2] == "true"
+      st.fullscreen = tonumber(f[3]) or 0
+    elseif kind == "SUBMAP" then
+      st.submap = f[2] or ""
+    elseif kind == "MON" then
+      st.active[f[2]] = tonumber(f[3])
+      if f[4] == "true" then st.focused = f[2] end
+    elseif kind == "WS" then
+      local id = tonumber(f[2])
+      if id then
+        st.workspaces[#st.workspaces + 1] = {
+          id = id,
+          name = f[3],
+          monitor = f[4],
+          windows = tonumber(f[5]) or 0,
+          has_fullscreen = f[6] == "true",
+        }
+      end
+    end
+  end
+  return st
+end
+
+function M.refresh(force)
+  local raw = readFile(statePath)
+  if not raw or raw == "" or raw == "RELOAD\n" then
+    if installHook(force) then
+      raw = readFile(statePath)
+    end
+  end
+  if not raw or raw == "" or raw == "RELOAD\n" then return end
+  if not force and raw == lastRaw then return end
+  lastRaw = raw
+  local st = parse(raw)
+  M.state = st
+  for _, fn in pairs(subs) do fn(st) end
+end
+
+local function schedule()
+  timer = backend:addTimer(interval, function()
+    M.refresh(false)
+    if next(subs) then schedule() else timer = nil end
+  end)
+end
+
+function M.init(b, ms)
+  backend, interval = b, ms
+  installHook(true)
+end
+
+-- fn(state) is called now (if state is known) and on every change.
+function M.subscribe(fn)
+  nextId = nextId + 1
+  local id = nextId
+  subs[id] = fn
+  if not M.state then M.refresh(true) else fn(M.state) end
+  if not timer then schedule() end
+  return function() subs[id] = nil end
+end
+
+-- Ask for an immediate state file check after an action.
+function M.poke()
+  if backend then backend:addTimer(25, function() M.refresh(false) end) end
+end
+
+-- Run arbitrary Hyprland Lua via hyprctl eval.
+function M.eval(code)
+  util.spawn("hyprctl eval " .. util.shellQuote(code))
+  M.poke()
+end
+
+-- Evaluate an hl.dsp.* expression inside Hyprland's Lua VM.
+function M.dispatch(expr)
+  M.eval("hl.dispatch(" .. expr .. ")")
+end
+
+-- target: workspace id, or a selector like "e+1" / "m-1"
+function M.focusWorkspace(target)
+  M.dispatch(string.format("hl.dsp.focus({ workspace = %q })", tostring(target)))
+end
+
+-- Native Hyprland notification via hl.notification.create.
+function M.notify(text, opts)
+  opts = opts or {}
+  local timeout = tonumber(opts.timeout) or 3000
+  local icon = opts.icon or "info"
+  M.eval(string.format(
+    "hl.notification.create({ text = %q, timeout = %d, icon = %q })",
+    tostring(text), timeout, tostring(icon)
+  ))
+end
+
+return M
