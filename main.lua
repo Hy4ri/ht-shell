@@ -17,6 +17,7 @@ local tray = require("lib.tray")
 local network = require("lib.network")
 local battery = require("lib.battery")
 local bluetooth = require("lib.bluetooth")
+local idle = require("lib.idle")
 local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
 local Picker = require("lib.picker")
@@ -24,6 +25,7 @@ local TrayMenu = require("lib.tray_menu")
 local NetworkPanel = require("lib.network_panel")
 local BatteryPanel = require("lib.battery_panel")
 local BluetoothPanel = require("lib.bluetooth_panel")
+local IdlePanel = require("lib.idle_panel")
 
 -- Defaults. config.lua is deep-merged on top (arrays replace).
 local DEFAULTS = {
@@ -124,6 +126,7 @@ tray.init(backend)
 network.init(backend)
 battery.init(backend)
 bluetooth.init(backend)
+idle.init(backend)
 
 math.randomseed(os.time())
 
@@ -134,6 +137,7 @@ app.trayMenu = TrayMenu.new(app)
 app.networkPanel = NetworkPanel.new(app)
 app.batteryPanel = BatteryPanel.new(app)
 app.bluetoothPanel = BluetoothPanel.new(app)
+app.idlePanel = IdlePanel.new(app)
 
 -- Hot-swap wallpaper at runtime from any widget/config handler.
 -- opts: { output = "eDP-1", fit = "cover", persist = true } (omit output to update all mounted wallpapers)
@@ -200,6 +204,14 @@ function app.toggleBluetooth(output)
     output = outputs[1]
   end
   if output then app.bluetoothPanel:toggle(output) end
+end
+
+function app.toggleIdle(output)
+  if not output then
+    local outputs = backend:getOutputs()
+    output = outputs[1]
+  end
+  if output then app.idlePanel:toggle(output) end
 end
 
 -- Config entries: "name" | { "name", opt = ... } | { setup = fn, ... } (inline)

@@ -33,17 +33,34 @@ if [[ "${1:-}" == "--rebuild" || ! -x "$CACHE/result/bin/hyprtoolkit-lua" ]]; th
     github:hyprwm/hyprtoolkit-lua
 fi
 
-# Build the tiny unixsock.so helper for native Lua D-Bus / backend:addFd integration.
-if [[ -f "$HERE/lib/unixsock.c" ]] && [[ "${1:-}" == "--rebuild" || ! -f "$CACHE/unixsock.so" || "$HERE/lib/unixsock.c" -nt "$CACHE/unixsock.so" ]]; then
-  mkdir -p "$CACHE"
-  LUA_LIB="$(ldd "$CACHE/result/bin/hyprtoolkit-lua" | awk '/liblua\.so/{if (!found) { print $3; found=1 }}')"
-  LUA_INC="$(dirname "$(dirname "$LUA_LIB")")/include"
-  if command -v cc >/dev/null 2>&1; then
-    cc -O2 -shared -fPIC -I"$LUA_INC" "$HERE/lib/unixsock.c" -o "$CACHE/unixsock.so.tmp" && mv -f "$CACHE/unixsock.so.tmp" "$CACHE/unixsock.so"
-  elif command -v nix >/dev/null 2>&1; then
-    nix shell nixpkgs#gcc -c gcc -O2 -shared -fPIC -I"$LUA_INC" "$HERE/lib/unixsock.c" -o "$CACHE/unixsock.so.tmp" && mv -f "$CACHE/unixsock.so.tmp" "$CACHE/unixsock.so"
+# Build tiny native C helpers (unixsock.so for D-Bus, idle_inhibit.so for Wayland/logind idle inhibit).
+build_c_helper() {
+  local name="$1"
+  local extra_flags="${2:-}"
+  local src="$HERE/lib/$name.c"
+  local dst="$CACHE/$name.so"
+  if [[ -f "$src" ]] && [[ "${3:-}" == "--rebuild" || ! -f "$dst" || "$src" -nt "$dst" ]]; then
+    mkdir -p "$CACHE"
+    local lua_lib lua_inc
+    lua_lib="$(ldd "$CACHE/result/bin/hyprtoolkit-lua" | awk '/liblua\.so/{if (!found) { print $3; found=1 }}')"
+    lua_inc="$(dirname "$(dirname "$lua_lib")")/include"
+    if command -v cc >/dev/null 2>&1; then
+      cc -O2 -shared -fPIC -I"$lua_inc" "$src" $extra_flags -o "$dst.tmp" && mv -f "$dst.tmp" "$dst"
+    elif command -v nix >/dev/null 2>&1; then
+      nix shell nixpkgs#gcc -c gcc -O2 -shared -fPIC -I"$lua_inc" "$src" $extra_flags -o "$dst.tmp" && mv -f "$dst.tmp" "$dst"
+    fi
   fi
+}
+
+WL_LIB="$(ldd "$CACHE/result/bin/hyprtoolkit-lua" | awk '/libwayland-client\.so/{if (!found) { print $3; found=1 }}')"
+WL_FLAGS="-ldl"
+if [[ -n "$WL_LIB" ]]; then
+  WL_DIR="$(dirname "$WL_LIB")"
+  WL_FLAGS="-L$WL_DIR -Wl,-rpath,$WL_DIR -lwayland-client -ldl"
 fi
+
+build_c_helper unixsock "" "${1:-}"
+build_c_helper idle_inhibit "$WL_FLAGS" "${1:-}"
 
 export LUA_CPATH="$CACHE/?.so;${LUA_CPATH:-}"
 exec "$CACHE/result/bin/hyprtoolkit-lua" "$HERE/main.lua"

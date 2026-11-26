@@ -51,6 +51,7 @@ local function parse(raw)
     active = {},
     focused = nil,
     workspaces = {},
+    inhibitors = {},
   }
   for line in raw:gmatch("[^\n]+") do
     local f = {}
@@ -79,6 +80,11 @@ local function parse(raw)
           has_fullscreen = f[6] == "true",
         }
       end
+    elseif kind == "INHIBIT" then
+      st.inhibitors[#st.inhibitors + 1] = {
+        class = f[2] or "",
+        title = f[3] or "",
+      }
     end
   end
   return st

@@ -77,6 +77,12 @@ local function buildSnapshot()
     )
   end
 
+  for _, w in ipairs(hl.get_windows and hl.get_windows() or {}) do
+    if w.inhibiting_idle then
+      lines[#lines + 1] = string.format("INHIBIT\t%s\t%s", clean(w.class), clean(w.title))
+    end
+  end
+
   return table.concat(lines, "\n") .. "\n"
 end
 

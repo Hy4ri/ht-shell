@@ -50,6 +50,7 @@ return {
       "battery",
       "bluetooth",
       "network",
+      "idle",
       "wallpaper",
       { "clock", on = {
         right_click = function()
