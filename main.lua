@@ -14,10 +14,12 @@ local colors = require("colors")
 local util = require("lib.util")
 local hypr = require("lib.hypr")
 local tray = require("lib.tray")
+local network = require("lib.network")
 local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
 local Picker = require("lib.picker")
 local TrayMenu = require("lib.tray_menu")
+local NetworkPanel = require("lib.network_panel")
 
 -- Defaults. config.lua is deep-merged on top (arrays replace).
 local DEFAULTS = {
@@ -115,6 +117,7 @@ local ctx = {
 
 hypr.init(backend, config.hypr.poll_ms)
 tray.init(backend)
+network.init(backend)
 
 math.randomseed(os.time())
 
@@ -122,6 +125,7 @@ local savedWallpapers = config.wallpaper.persist ~= false and Wallpaper.loadStat
 local app = { ctx = ctx, config = config, bars = {}, wallpapers = {}, savedWallpapers = savedWallpapers }
 app.picker = Picker.new(app)
 app.trayMenu = TrayMenu.new(app)
+app.networkPanel = NetworkPanel.new(app)
 
 -- Hot-swap wallpaper at runtime from any widget/config handler.
 -- opts: { output = "eDP-1", fit = "cover", persist = true } (omit output to update all mounted wallpapers)
@@ -164,6 +168,14 @@ function app.openTrayItemMenu(output, item)
     output = outputs[1]
   end
   if output and item then app.trayMenu:toggleItemMenu(output, item) end
+end
+
+function app.toggleNetwork(output)
+  if not output then
+    local outputs = backend:getOutputs()
+    output = outputs[1]
+  end
+  if output then app.networkPanel:toggle(output) end
 end
 
 -- Config entries: "name" | { "name", opt = ... } | { setup = fn, ... } (inline)

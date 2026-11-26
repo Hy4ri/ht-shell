@@ -46,6 +46,7 @@ return {
     },
     ["end"] = {
       "tray",
+      "network",
       "wallpaper",
       { "clock", on = {
         right_click = function()
