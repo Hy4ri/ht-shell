@@ -25,6 +25,10 @@ return {
     background = colors.bg,
     -- outputs = { ["HDMI-A-3"] = "~/Pictures/wallpapers/moon_starry_space.png" },
   },
+  prayers = {
+    city = "Salt",
+    country = "Jordan",
+  },
   bar = {
     position = "top",
     size = 32,
@@ -53,6 +57,7 @@ return {
       "idle",
       "wallpaper",
       "weather",
+      "prayers",
       { "clock", on = {
         right_click = function()
           require("lib.hypr").notify(os.date("%A %d %B %Y"))

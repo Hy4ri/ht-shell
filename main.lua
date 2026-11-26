@@ -19,6 +19,7 @@ local battery = require("lib.battery")
 local bluetooth = require("lib.bluetooth")
 local idle = require("lib.idle")
 local weather = require("lib.weather")
+local prayers = require("lib.prayers")
 local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
 local Picker = require("lib.picker")
@@ -28,6 +29,7 @@ local BatteryPanel = require("lib.battery_panel")
 local BluetoothPanel = require("lib.bluetooth_panel")
 local IdlePanel = require("lib.idle_panel")
 local WeatherPanel = require("lib.weather_panel")
+local PrayersPanel = require("lib.prayers_panel")
 
 -- Defaults. config.lua is deep-merged on top (arrays replace).
 local DEFAULTS = {
@@ -79,6 +81,13 @@ local DEFAULTS = {
     lon = nil,
     units = "metric",      -- metric (°C, km/h) | imperial (°F, mph)
     interval_ms = 900000,  -- 15 minutes
+  },
+  prayers = {
+    city = "Salt",
+    country = "Jordan",
+    method = nil,          -- nil = Aladhan auto-detects for country (Jordan -> method 23)
+    school = nil,          -- nil = standard, 1 = Hanafi
+    format_24h = true,
   },
   layout = { start = {}, center = {}, ["end"] = {} },
 }
@@ -137,6 +146,7 @@ battery.init(backend)
 bluetooth.init(backend)
 idle.init(backend)
 weather.init(backend, config.weather)
+prayers.init(backend, config.prayers)
 
 math.randomseed(os.time())
 
@@ -149,6 +159,7 @@ app.batteryPanel = BatteryPanel.new(app)
 app.bluetoothPanel = BluetoothPanel.new(app)
 app.idlePanel = IdlePanel.new(app)
 app.weatherPanel = WeatherPanel.new(app)
+app.prayersPanel = PrayersPanel.new(app)
 
 -- Hot-swap wallpaper at runtime from any widget/config handler.
 -- opts: { output = "eDP-1", fit = "cover", persist = true } (omit output to update all mounted wallpapers)
@@ -231,6 +242,14 @@ function app.toggleWeather(output)
     output = outputs[1]
   end
   if output then app.weatherPanel:toggle(output) end
+end
+
+function app.togglePrayers(output)
+  if not output then
+    local outputs = backend:getOutputs()
+    output = outputs[1]
+  end
+  if output then app.prayersPanel:toggle(output) end
 end
 
 -- Config entries: "name" | { "name", opt = ... } | { setup = fn, ... } (inline)
