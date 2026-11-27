@@ -65,6 +65,10 @@ Timers and subscriptions are cancelled when the widget's output goes away.
 
 ## Known limits
 
-See [UPSTREAM.md](UPSTREAM.md). Short version: Hyprland state is polled (no socket API from
-Lua), native tooltips are off (they crash), pointer events have no modifiers or side buttons,
-and the process exits via `os.exit(0, false)` to dodge a teardown segfault.
+Native Hyprland events write snapshots to a runtime file. The bar wakes on file changes
+with the `filewatch` helper built by `./run.sh`. `hypr.poll_ms` applies only if the watch
+is unavailable. Run `lua tests/hypr_state.lua` with Lua 5.3+ to check the watcher and fallback.
+
+See [UPSTREAM.md](UPSTREAM.md) for toolkit limits. Native tooltips are off (they can crash),
+pointer events have no modifiers or side buttons, and the process exits via `os.exit(0, false)`
+to avoid a teardown segfault.

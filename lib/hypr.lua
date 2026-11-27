@@ -2,23 +2,29 @@
 --
 -- Installs native Hyprland Lua event listeners (lib/hypr_hook.lua) once via
 -- hyprctl eval. Hyprland pushes state snapshots to a tmpfs file on every
--- hl.on(...) event, and ht-bar reads that file in pure Lua with zero shell
--- commands or per-tick process forks.
+-- hl.on(...) event. A file watch wakes the event loop when the snapshot is
+-- replaced; builds without the native helper fall back to polling.
 local util = require("lib.util")
+local hasFilewatch, filewatch = pcall(require, "filewatch")
+local RETRY_MS = 500
 
 local M = { state = nil }
 local subs = {}
 local nextId = 0
 local lastRaw = nil
 local lastInstallMs = -1e9
-local backend, interval, timer
+local backend, interval, timer, timerDelay
+local watch
+local needsSnapshot = true
+local hookInstalled = false
 
 local libDir = debug.getinfo(1, "S").source:match("^@(.*/)") or "./lib/"
 local hookPath = libDir .. "hypr_hook.lua"
 
 local runtimeDir = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
 local his = os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "default"
-local statePath = runtimeDir .. "/ht-bar-" .. his .. ".tsv"
+local stateName = "ht-bar-" .. his .. ".tsv"
+local statePath = runtimeDir .. "/" .. stateName
 
 local function readFile(path)
   local f = io.open(path, "r")
@@ -30,7 +36,7 @@ end
 
 local function installHook(force)
   local now = util.monoMs()
-  if not force and (now - lastInstallMs) < 500 then return false end
+  if not force and (now - lastInstallMs) < RETRY_MS then return false end
   lastInstallMs = now
   local expr = string.format("dofile(%q)(%q)", hookPath, statePath)
   local out = util.capture("hyprctl eval " .. util.shellQuote(expr) .. " 2>&1")
@@ -90,31 +96,78 @@ local function parse(raw)
   return st
 end
 
+local function missing(raw)
+  return raw == nil or raw == "" or raw == "RELOAD\n"
+end
+
+local function updateTimer()
+  if not backend then return end
+  local delay
+  if not watch then
+    delay = interval
+  elseif needsSnapshot then
+    delay = RETRY_MS
+  end
+  if delay == timerDelay then return end
+  if timer then timer:cancel() end
+  timer, timerDelay = nil, delay
+  if delay then
+    timer = backend:addTimer(delay, function()
+      timer, timerDelay = nil, nil
+      M.refresh(false)
+    end)
+  end
+end
+
 function M.refresh(force)
   local raw = readFile(statePath)
-  if not raw or raw == "" or raw == "RELOAD\n" then
-    if installHook(force) then
-      raw = readFile(statePath)
-    end
+  if missing(raw) or not hookInstalled then
+    hookInstalled = installHook(force)
+    if hookInstalled then raw = readFile(statePath) end
   end
-  if not raw or raw == "" or raw == "RELOAD\n" then return end
-  if not force and raw == lastRaw then return end
+  needsSnapshot = not hookInstalled or missing(raw)
+  updateTimer()
+  if needsSnapshot or (not force and raw == lastRaw) then return end
   lastRaw = raw
   local st = parse(raw)
   M.state = st
   for _, fn in pairs(subs) do fn(st) end
 end
 
-local function schedule()
-  timer = backend:addTimer(interval, function()
-    M.refresh(false)
-    if next(subs) then schedule() else timer = nil end
+local function startWatch()
+  if not hasFilewatch or not (backend.addFd and backend.removeFd and backend.addIdle) then return end
+  -- Watch the directory, not the inode that atomic rename replaces.
+  local handle, fd = filewatch.open(runtimeDir)
+  if not handle then
+    util.log("warn", "Hyprland file watch unavailable: %s", tostring(fd))
+    return
+  end
+  local ok, err = pcall(backend.addFd, backend, fd, function()
+    if watch ~= handle then return end
+    local changed = filewatch.drain(handle, stateName)
+    if changed == nil then
+      watch = nil
+      -- The toolkit is iterating its FD list here. Remove it after dispatch.
+      backend:addIdle(function()
+        backend:removeFd(fd)
+        filewatch.close(handle)
+      end)
+      util.log("warn", "Hyprland file watch lost; falling back to polling")
+    end
+    if changed ~= false then M.refresh(false) end
   end)
+  if ok then
+    watch = handle
+  else
+    filewatch.close(handle)
+    util.log("warn", "could not attach Hyprland file watch: %s", tostring(err))
+  end
 end
 
 function M.init(b, ms)
   backend, interval = b, ms
-  installHook(true)
+  startWatch()
+  M.refresh(true)
 end
 
 -- fn(state) is called now (if state is known) and on every change.
@@ -122,14 +175,15 @@ function M.subscribe(fn)
   nextId = nextId + 1
   local id = nextId
   subs[id] = fn
-  if not M.state then M.refresh(true) else fn(M.state) end
-  if not timer then schedule() end
+  if not M.state then M.refresh(false) else fn(M.state) end
   return function() subs[id] = nil end
 end
 
 -- Ask for an immediate state file check after an action.
 function M.poke()
-  if backend then backend:addTimer(25, function() M.refresh(false) end) end
+  if backend and not watch then
+    backend:addTimer(25, function() M.refresh(false) end)
+  end
 end
 
 -- Run arbitrary Hyprland Lua via hyprctl eval.
