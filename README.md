@@ -1,8 +1,7 @@
 # ht-bar
 
-A small status bar framework on [hyprtoolkit-lua](https://github.com/hyprwm/hyprtoolkit-lua).
-The point is the frame (placement, per-output bars, pointer events), not the widgets. The
-bundled widgets are tiny examples.
+A Hyprland shell on [hyprtoolkit-lua](https://github.com/hyprwm/hyprtoolkit-lua), with a bar
+and wallpaper per output plus shared panels for audio, media, notifications, and more.
 
 ```
 ./run.sh                       # build once, then run with config.lua
@@ -10,15 +9,39 @@ HT_BAR_TRACE=1 ./run.sh        # log every event
 HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 ```
 
+## Settings
+
+Open **Apps → Settings** from the launcher, or run `./settings.sh` (you can bind it in Hyprland).
+**Bar** controls placement, geometry, monitors, and shared widget styling. **Widgets** controls
+which built-in widgets appear, their section and order, and each instance's options. **Shell**
+contains service preferences such as clock format, wallpaper, notifications, audio, and night light.
+Pick a section in the sidebar, then scroll through its settings. Save and Close stay in view.
+Shell lists and pickers also scroll continuously, with search and controls pinned.
+
+Save writes preferences for the next ht-shell launch. **Reset section** reverts the selected group
+to its Lua configuration when saved. Settings are stored in
+`${XDG_STATE_HOME:-$HOME/.local/state}/ht-shell/settings-*.tsv`, separately for each config path.
+Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`;
+custom widgets, event handlers, and arbitrary Lua tables such as per-monitor wallpaper defaults
+still belong there. The wallpaper picker and night light panel can change live state; remembered
+live settings can override their startup defaults.
+
 ## Layout
 
-`layout.start` / `center` / `end` are lists of widgets. Center is truly centered (absolute),
-independent of the side widths. `bar.position` is top, bottom, left or right (vertical bars stack
-along y). One bar per output, created and removed on hotplug. `bar.outputs` or a widget's
-`outputs` filters them.
+`layout.start` / `center` / `end` are lists of widgets. The middle section stays centered
+unless it would overlap a side. It then shifts into the available gap, or hides if it cannot fit.
+`bar.position` is top, bottom, left or right (vertical bars stack along y). One bar per output,
+created and removed on hotplug. `bar.outputs` or a widget's `outputs` filters them.
 
 Per widget: `padding`, `width` (fixed length along the bar), `align` (content inside a fixed
 width), `style = { bg, hover, active, selected, fg, rounding }`, `tooltip`.
+
+The stock bar uses built-in vector icons, so it needs no icon theme or patched font.
+It keeps values like volume, battery, time, and temperature next to their icons.
+To show more detail in the bar, enable `show_ssid` (network), `show_name` and
+`show_battery` (Bluetooth), or `show_count` (clipboard). Existing `label`,
+`dnd_label`, and `icons` text overrides still work; leave the Settings override blank
+to use the stock icon.
 
 ## Events
 
@@ -63,12 +86,24 @@ return {
 
 Timers and subscriptions are cancelled when the widget's output goes away.
 
+## Shell internals
+
+| Module | Owns |
+|---|---|
+| `main.lua` | Toolkit setup and the event loop |
+| `lib/config.lua` | Defaults, config loading, and normalization |
+| `lib/app.lua` | Shared services and panels, output selection, and surface mounting |
+| `lib/widget_spec.lua` | Layout entries and widget module loading |
+| `lib/triggers.lua` | File triggers used by `lock.sh`, `emoji.sh`, `launcher.sh`, and `volume.sh` |
+| `lib/bar.lua`, `lib/widget.lua`, `lib/target.lua` | Per-output layout, widget lifetime, and pointer handling |
+
+Run `lua tests/run.lua && lua tests/bar_widgets.lua` from the project root with Lua 5.4 or
+newer. The tests use a fake backend, so no Wayland session is needed. On Hyprland, run
+`./run.sh` and use `hyprctl layers` to check that the bar is present on each configured output.
+
 ## Known limits
 
-Native Hyprland events write snapshots to a runtime file. The bar wakes on file changes
-with the `filewatch` helper built by `./run.sh`. `hypr.poll_ms` applies only if the watch
-is unavailable. Run `lua tests/hypr_state.lua` with Lua 5.3+ to check the watcher and fallback.
-
-See [UPSTREAM.md](UPSTREAM.md) for toolkit limits. Native tooltips are off (they can crash),
-pointer events have no modifiers or side buttons, and the process exits via `os.exit(0, false)`
-to avoid a teardown segfault.
+Native Hyprland events write state to a runtime file. The bar wakes on file changes with the
+`filewatch` helper built by `./run.sh`. `hypr.poll_ms` applies only if the watch is unavailable.
+Native tooltips default to off because they can crash the toolkit, and pointer events do not
+include modifiers. The process exits via `os.exit(0, false)` to avoid a teardown segfault.

@@ -1,0 +1,477 @@
+-- The settings window edits typed overrides, never the user's executable Lua.
+local util = require("lib.util")
+local M = {}
+local sections = { "start", "center", "end" }
+local widgets = {
+  {"battery", "Battery"}, {"bluetooth", "Bluetooth"}, {"clipboard", "Clipboard"},
+  {"clock", "Clock"}, {"emoji", "Emoji"}, {"events", "Events"}, {"idle", "Idle"},
+  {"launcher", "App launcher"}, {"lock", "Lock screen"}, {"media", "Media"},
+  {"network", "Network"}, {"nightlight", "Night light"}, {"notifications", "Notifications"},
+  {"prayers", "Prayer times"}, {"title", "Window title"}, {"tray", "System tray"},
+  {"volume", "Volume"}, {"wallpaper", "Wallpaper"}, {"weather", "Weather"},
+  {"workspaces", "Workspaces"},
+}
+local widgetNames = {}
+for _, item in ipairs(widgets) do widgetNames[item[1]] = item[2] end
+
+local widgetPanels = {
+  battery = {"toggleBattery", "Battery status"}, bluetooth = {"toggleBluetooth", "Bluetooth controls"},
+  clipboard = {"toggleClipboard", "Clipboard history"}, emoji = {"toggleEmoji", "Emoji picker"},
+  idle = {"toggleIdle", "Idle controls"}, media = {"toggleMedia", "Media controls"},
+  network = {"toggleNetwork", "Network controls"}, nightlight = {"toggleNightLight", "Live night light"},
+  notifications = {"toggleNotifications", "Notification center"}, prayers = {"togglePrayers", "Prayer schedule"},
+  volume = {"toggleAudio", "Audio mixer"}, wallpaper = {"togglePicker", "Wallpaper picker"},
+  weather = {"toggleWeather", "Weather forecast"},
+}
+
+local function label(key)
+  local name = key:gsub("_", " "):gsub("(%a)", string.upper, 1)
+  return name:gsub(" ms$", " (ms)")
+end
+
+-- Controls: boolean, list, text, color, date format, time, numeric range, or an
+-- explicit set of choices. A '?' field may be cleared to use the service default.
+local function field(key, rule, title)
+  return {key, rule, title or label(key:match("[^.]+$"))}
+end
+local function number(min, max, kind)
+  return {min = min, max = max, decimal = kind == "decimal" or kind == "decimal?",
+    optional = kind and kind:sub(-1) == "?"}
+end
+local function typedChoices(kind, ...) return {choices = {...}, special = kind} end
+local function choices(...) return typedChoices("text", ...) end
+local inherit = typedChoices("boolean?", {"", "Inherit shell clock"}, {"false", "12-hour"}, {"true", "24-hour"})
+local align = typedChoices("text?", "left", "center", "right")
+local inheritHidden = typedChoices("boolean?", {"", "Inherit hide when full"}, {"false", "Off"}, {"true", "On"})
+
+local shell = {
+  {"General", "", {
+    field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
+  }},
+  {"Wallpaper", "wallpaper", {
+    field("enabled", "boolean"), field("dir", "text", "Image folder"), field("path", "text?", "Default image path"),
+    field("fit", choices("cover", "contain", "stretch", "tile")), field("background", "color", "Fallback color"),
+    field("persist", "boolean", "Remember picked images"), field("namespace", "name"),
+  }, "Saved picks and per-output Lua settings can override these defaults.", "togglePicker", "Wallpaper picker"},
+  {"Weather", "weather", {
+    field("location", "text?", "City (blank = auto)"), field("lat", number(-90, 90, "decimal?"), "Latitude"),
+    field("lon", number(-180, 180, "decimal?"), "Longitude"), field("units", choices("metric", "imperial")),
+    field("interval_ms", number(1000, 86400000), "Refresh interval (ms)"), field("format_24h", inherit, "Clock format"),
+  }, "Set both coordinates to use them. Otherwise, location is resolved by city or IP."},
+  {"Prayer times", "prayers", {
+    field("city", "text"), field("country", "text"), field("method", number(0, 99, "integer?"), "Aladhan method"),
+    field("school", typedChoices("number?", {"", "Service default"}, {"0", "Standard"}, {"1", "Hanafi"}), "Asr school"),
+    field("format_24h", inherit, "Clock format"),
+  }},
+  {"Night light", "nightlight", {
+    field("enabled", "boolean", "Enabled at startup"), field("auto", "boolean", "Automatic at startup"),
+    field("auto_source", choices({"sun", "Sunrise and sunset"}, {"custom", "Custom schedule"}), "Schedule source"),
+    field("temp", number(1500, 6500), "Temperature (K)"), field("gamma", number(50, 100), "Brightness (%)"),
+    field("day_temp", number(1500, 6500), "Day temperature (K)"), field("night_temp", number(1500, 6500), "Night temperature (K)"),
+    field("transition_min", number(15, 180), "Transition (minutes)"), field("schedule_start", "time", "Start time (HH:MM)"),
+    field("schedule_stop", "time", "Stop time (HH:MM)"), field("step", number(1, 5000), "Temperature step"),
+    field("gamma_step", number(1, 50), "Brightness step"), field("persist", "boolean", "Remember live changes"),
+    field("format_24h", inherit, "Clock format"),
+  }, "Remembered live settings override startup defaults while enabled.", "toggleNightLight", "Live night light"},
+  {"Audio", "audio", {
+    field("step", number(1, 100), "Volume step (%)"), field("max_volume", number(1, 2, "decimal"), "Volume limit (1 = 100%)"),
+    field("poll_ms", number(100, 60000), "Background refresh (ms)"),
+    field("panel_poll_ms", number(100, 60000), "Mixer refresh (ms)"),
+  }, nil, "toggleAudio", "Audio mixer"},
+  {"Notifications", "notifications", {
+    field("show_toasts", "boolean", "Show pop-ups"), field("dnd_allow_critical", "boolean", "Allow critical in DND"),
+    field("max_items", number(1, 1000), "History limit"), field("max_toasts", number(1, 20), "Visible pop-up limit"),
+    field("toast_width", number(160, 960), "Pop-up width (px)"), field("default_timeout_ms", number(0, 600000)),
+    field("critical_timeout_ms", number(0, 600000)),
+  }, nil, "toggleNotifications", "Notification center"},
+  {"Clipboard", "clipboard", {field("max_items", number(1, 2000), "History limit"),
+    field("max_bytes", number(1, 104857600), "Item limit (bytes)")}},
+  {"Emoji", "emoji", {field("max_recents", number(1, 500), "Recent emoji limit"), field("notify_on_copy", "boolean")}},
+  {"App launcher", "launcher", {field("terminal", "text?", "Terminal command"), field("show_hidden", "boolean"),
+    field("notify_on_launch", "boolean")}},
+  {"Lock screen", "lock", {
+    field("format_24h", inherit, "Clock format"), field("show_date", "boolean"), field("date_format", "date"),
+    field("clock_size", number(10, 200)), field("date_size", number(8, 96)), field("placeholder", "text"),
+    field("input_width", number(120, 900)), field("input_height", number(24, 100)),
+  }},
+  {"Input & timing", "", {
+    field("events.double_click_ms", number(50, 2000), "Double-click interval (ms)"),
+    field("events.double_click_slop", number(0, 100), "Double-click drift (px)"),
+    field("events.scroll_step", number(0.1, 150, "decimal"), "Scroll step"),
+    field("events.scroll_reset_ms", number(1, 5000), "Scroll reset (ms)"),
+    field("hypr.poll_ms", number(20, 5000), "Hyprland state interval (ms)"),
+  }},
+}
+local bar = {
+  field("bar.position", choices("top", "bottom", "left", "right"), "Position"),
+  field("bar.size", number(1, 256), "Thickness (px)"), field("bar.exclusive", "boolean", "Reserve screen space"),
+  field("bar.outputs", "list", "Monitors (blank = all; none = off)"),
+  field("bar.layer", choices("background", "bottom", "top", "overlay")),
+  field("bar.padding", number(0, 128), "Edge padding (px)"), field("bar.spacing", number(0, 128), "Widget spacing (px)"),
+  field("bar.margin.top", number(0, 512), "Top margin (px)"),
+  field("bar.margin.right", number(0, 512), "Right margin (px)"),
+  field("bar.margin.bottom", number(0, 512), "Bottom margin (px)"),
+  field("bar.margin.left", number(0, 512), "Left margin (px)"),
+  field("bar.rounding", number(0, 128), "Corner radius (px)"),
+  field("bar.border_width", number(0, 32), "Border width (px)"),
+  field("bar.background", "color?", "Bar background"), field("bar.border_color", "color?", "Bar border color"),
+  field("bar.namespace", "name", "Layer namespace"),
+}
+local style = {
+  field("fg", "color?", "Text color"), field("bg", "color?", "Background"),
+  field("hover", "color?", "Hover color"), field("active", "color?", "Pressed color"),
+  field("selected", "color?", "Selected color"), field("rounding", number(0, 128), "Corner radius"),
+}
+local genericWidget = {
+  field("padding", number(0, 128, "integer?"), "Padding (px)"), field("width", number(1, 4096, "integer?"), "Fixed length (px)"),
+  field("align", align, "Alignment"), field("tooltip", "text?", "Tooltip"),
+  field("outputs", "list", "Monitors (blank = all; none = off)"),
+}
+-- Blank text overrides use the built-in vector icon. Keep these preference
+-- keys stable so settings saved before the bar refresh still apply.
+local widgetIconKeys = {
+  battery = "laptop charging mouse keyboard gaming_input headphones headset speakers phone tablet pen touchpad ups wearable remote_control camera bluetooth_generic device",
+  bluetooth = "on off connected scanning unavailable",
+  idle = "idle manual inhibited",
+  media = "prev play pause next playing paused stopped",
+  network = "ethernet wifi vpn connecting offline",
+  nightlight = "off on auto_day blocked unavailable",
+  volume = "zero low mid high muted mic_muted unavailable",
+  weather = "clear_day clear_night partly_cloudy overcast fog drizzle rain freezing_rain snow showers thunderstorm loading error",
+}
+local widgetRules = {
+  launcher = {label = "text?"},
+  emoji = {label = "text?"},
+  clipboard = {label = "text?"},
+  lock = {label = "text?"},
+  wallpaper = {label = "text?"},
+  notifications = {label = "text?", dnd_label = "text?"},
+  prayers = {loading_text = "text?", error_text = "text?"},
+  clock = {format = "date?", alt_format = "date?", interval = number(100, 86400000)},
+  battery = {
+    full_threshold = number(1, 100), low_threshold = number(0, 100), critical_threshold = number(0, 100),
+    hide_laptop_when_full = inheritHidden,
+    hide_devices_when_full = inheritHidden,
+  },
+  media = {scroll_action = choices("none", "track", "volume"), volume_step = number(0.01, 1, "decimal")},
+  network = {speed_interval = number(100, 60000)},
+}
+local placement = choices({"hidden", "Hidden"}, {"start", "Start"}, {"center", "Center"}, {"end", "End"})
+
+local function get(root, path)
+  for part in path:gmatch("[^.]+") do
+    if type(root) ~= "table" then return nil end
+    root = root[part]
+  end
+  return root
+end
+
+local function set(root, path, value)
+  local head, tail = path:match("^([^.]+)%.(.+)$")
+  if tail then
+    local sub = type(root[head]) == "table" and util.merge(root[head]) or {}
+    root[head] = sub
+    set(sub, tail, value)
+  else
+    root[path] = value
+  end
+end
+
+local function validText(raw)
+  return #raw <= 1024 and utf8.len(raw) and not raw:find("%c")
+end
+
+local function parse(rule, raw)
+  if not validText(raw) then return false, nil, "Enter plain text (up to 1024 bytes)." end
+  if type(rule) == "table" then
+    if rule.choices then
+      for _, item in ipairs(rule.choices) do
+        if raw == (type(item) == "table" and item[1] or item) then
+          return parse(rule.special or "text", raw)
+        end
+      end
+      if raw == "" and rule.special == "text?" then return true, nil end
+      return false, nil, "Choose one of the listed values."
+    end
+    if raw == "" and rule.optional then return true, nil end
+    local n = tonumber(raw)
+    if n and n >= rule.min and n <= rule.max and (rule.decimal or n % 1 == 0) then
+      return true, rule.decimal and n or math.tointeger(n)
+    end
+    return false, nil, ("Enter %s from %s to %s%s."):format(rule.decimal and "a number" or "a whole number",
+      rule.min, rule.max, rule.optional and ", or leave blank" or "")
+  end
+  if rule:sub(-1) == "?" then
+    if raw == "" then return true, nil end
+    rule = rule:sub(1, -2)
+  end
+  if rule == "boolean" then
+    if raw == "true" or raw == "false" then return true, raw == "true" end
+  elseif rule == "number" then
+    return true, tonumber(raw) -- only reached through the fixed numeric choice list
+  elseif rule == "color" then
+    local hex = raw:gsub("^#", "")
+    if hex:match("^%x+$") and (#hex == 6 or #hex == 8) then return true, "#" .. hex end
+    return false, nil, "Use #RRGGBB or #RRGGBBAA."
+  elseif rule == "time" then
+    local h, m = raw:match("^(%d%d):(%d%d)$")
+    if h and tonumber(h) < 24 and tonumber(m) < 60 then return true, raw end
+    return false, nil, "Enter a time between 00:00 and 23:59."
+  elseif rule == "date" then
+    if pcall(os.date, raw) then return true, raw end
+    return false, nil, "Invalid strftime format."
+  elseif rule == "name" then
+    if raw:match("^[%w_.-]+$") then return true, raw end
+    return false, nil, "Use letters, digits, dots, underscores or hyphens."
+  elseif rule == "list" then
+    if raw:match("^%s*$") then return true, nil end
+    if raw:match("^%s*none%s*$") then return true, {} end
+    local result = {}
+    for part in (raw .. ","):gmatch("(.-),") do
+      local name = part:match("^%s*([%w_.-]+)%s*$")
+      if not name then return false, nil, "Enter comma-separated monitor names, or leave blank." end
+      result[#result + 1] = name
+    end
+    return true, result
+  else
+    return true, raw
+  end
+  return false, nil, "Invalid value."
+end
+
+local function encode(value)
+  if type(value) == "table" then
+    if #value == 0 then return "none" end
+    return table.concat(value, ", ")
+  end
+  return value == nil and "" or tostring(value)
+end
+
+local function group(model, category, title, hint, action, actionLabel)
+  local g = {title = title, fields = {}, hint = hint, action = action, actionLabel = actionLabel}
+  local list = model.groups[category]
+  list[#list + 1] = g
+  return g
+end
+
+local function add(model, g, id, definition, value, apply)
+  local f = {id = id, title = definition[3], rule = definition[2], base = encode(value), apply = apply}
+  g.fields[#g.fields + 1] = f
+  model.fields[#model.fields + 1] = f
+end
+
+local function bindings(model, g, root, definitions, prefix, pathPrefix, fallback)
+  for _, d in ipairs(definitions) do
+    local path = pathPrefix .. d[1]
+    local value = get(root, path)
+    if value == nil and fallback then value = get(fallback, path) end
+    add(model, g, prefix .. path, d, value, function(v) set(root, path, v) end)
+  end
+end
+
+local function discover(bind, defaults, basePath, rules)
+  local sorted = {}
+  for k in pairs(defaults) do
+    if basePath ~= "" or (k ~= "padding" and k ~= "tooltip") then sorted[#sorted + 1] = k end
+  end
+  for k in pairs(rules) do if defaults[k] == nil then sorted[#sorted + 1] = k end end
+  table.sort(sorted)
+  for _, k in ipairs(sorted) do
+    local value = defaults[k]
+    if type(value) == "table" then
+      discover(bind, value, basePath .. k .. ".", {})
+    else
+      local kind = rules[k] or (type(value) == "number" and number(0, 4096))
+        or (type(value) == "boolean" and "boolean") or "text"
+      local heading = (basePath == "icons." and "Icon: " or "") .. label(k)
+      bind(field(k, kind, heading), basePath)
+    end
+  end
+end
+
+-- Build bindings from the underlying Lua layout, not the rearranged layout. This
+-- lets a hidden/moved instance retain its original Lua options and callbacks.
+function M.model(config)
+  local model = {groups = {Bar = {}, Widgets = {}, Shell = {}}, fields = {}}
+  bindings(model, group(model, "Bar", "Layout & style"), config, bar, "", "")
+  local styling = group(model, "Bar", "Widget defaults", "A widget's own colors and spacing override these defaults.")
+  bindings(model, styling, config, style, "", "style.")
+  bindings(model, styling, config, {field("padding", number(0, 128), "Padding (px)")}, "", "style.")
+  for _, g in ipairs(shell) do
+    bindings(model, group(model, "Shell", g[1], g[4], g[5], g[6]), config, g[3], "",
+      g[2] == "" and "" or g[2] .. ".")
+  end
+
+  local seen, entries, layoutEdited = {}, {}, false
+  local function entry(raw, section, order)
+    local spec = type(raw) == "table" and util.merge(raw) or {raw}
+    local name = spec.widget or spec[1]
+    if spec.setup or not widgetNames[name] then name = nil end
+    local idx
+    if name then
+      seen[name] = (seen[name] or 0) + 1
+      idx = seen[name]
+    end
+    entries[#entries + 1] = {raw = raw, spec = spec, name = name, idx = idx, section = section, order = order}
+  end
+  for _, section in ipairs(sections) do
+    local list = config.layout[section]
+    if type(list) == "table" then
+      for i, raw in ipairs(list) do entry(raw, section, i) end
+    end
+  end
+  for _, item in ipairs(widgets) do
+    if not seen[item[1]] then entry(item[1], "hidden", 999) end
+  end
+  local sorted = {}
+  for i, e in ipairs(entries) do
+    e.sequence = i
+    if e.name then sorted[#sorted + 1] = e end
+  end
+  table.sort(sorted, function(a, b)
+    if a.name == b.name then return a.idx < b.idx end
+    return widgetNames[a.name] < widgetNames[b.name]
+  end)
+  for _, e in ipairs(sorted) do
+    local title = widgetNames[e.name]
+    if seen[e.name] > 1 then title = ("%s (%d)"):format(title, e.idx) end
+    local panel = widgetPanels[e.name]
+    local g = group(model, "Widgets", title, "Lower numbers appear first. Ties keep Lua order.",
+      panel and panel[1], panel and panel[2])
+    local prefix = ("widget.%s.%d."):format(e.name, e.idx)
+    add(model, g, prefix .. "section", field("section", placement, "Bar section"), e.section, function(v)
+      e.section = v; layoutEdited = true
+    end)
+    add(model, g, prefix .. "order", field("order", number(1, 9999), "Order within section"), e.order, function(v)
+      e.order = v; layoutEdited = true
+    end)
+    local ok, mod = pcall(require, "widgets." .. e.name)
+    e.defaults = ok and mod.defaults or {}
+    local function bindOption(d, path, fallback, mergeNested)
+      local p = path .. d[1]
+      local value = get(e.spec, p)
+      if value == nil then value = get(fallback, p) end
+      add(model, g, prefix .. "options." .. p, d, value, function(v)
+        -- Widget options merge shallowly at runtime. Keep sibling icon defaults.
+        local top = mergeNested and p:match("^([^.]+)%.")
+        if top and type(e.defaults[top]) == "table" then
+          local current = type(e.spec[top]) == "table" and e.spec[top] or {}
+          e.spec[top] = util.merge(e.defaults[top], current)
+        end
+        set(e.spec, p, v)
+        e.raw = e.spec; layoutEdited = true
+      end)
+    end
+    discover(function(d, path) bindOption(d, path, e.defaults, true) end,
+      e.defaults, "", widgetRules[e.name] or {})
+    for key in (widgetIconKeys[e.name] or ""):gmatch("%S+") do
+      bindOption(field(key, "text?", "Icon: " .. label(key)), "icons.", e.defaults)
+    end
+    for _, d in ipairs(genericWidget) do bindOption(d, "", e.defaults) end
+    for _, d in ipairs(style) do bindOption(d, "style.", ok and {style = mod.style} or nil) end
+  end
+
+  function model.apply(values)
+    for _, f in ipairs(model.fields) do
+      local raw = values[f.id]
+      if raw ~= nil then
+        local ok, value, err = parse(f.rule, raw)
+        if ok then f.apply(value)
+        else util.log("warn", "ignoring saved setting %s: %s", f.id, err) end
+      end
+    end
+    if not layoutEdited then return end
+    table.sort(entries, function(a, b)
+      if a.order == b.order then return a.sequence < b.sequence end
+      return a.order < b.order
+    end)
+    local lists = { start = {}, center = {}, ["end"] = {} }
+    for _, e in ipairs(entries) do
+      local list = lists[e.section]
+      if list then list[#list + 1] = e.raw end
+    end
+    config.layout = lists
+  end
+
+  function model.validate(values)
+    for _, f in ipairs(model.fields) do
+      local raw = values[f.id]
+      if raw ~= nil then
+        local ok, _, err = parse(f.rule, raw)
+        if not ok then return nil, f.title .. ": " .. err, f.id end
+      end
+    end
+    return true
+  end
+  return model
+end
+
+local HEADER = "ht-shell-settings-v1\n"
+local LIMIT = 512 * 1024
+
+function M.path(configPath)
+  local override = os.getenv("HT_SHELL_SETTINGS")
+  if override and override ~= "" then return override end
+  local state = os.getenv("XDG_STATE_HOME")
+  if not state or state == "" then state = (os.getenv("HOME") or "/tmp") .. "/.local/state" end
+  -- Scope preferences by config path so test/alternate bar configs are isolated.
+  local path = util.capture("realpath -m -- " .. util.shellQuote(configPath)):gsub("\n$", "")
+  if path == "" then path = configPath end
+  local hash = 0xcbf29ce484222325
+  for i = 1, #path do hash = (hash ~ path:byte(i)) * 0x100000001b3 end
+  return ("%s/ht-shell/settings-%016x.tsv"):format(state, hash)
+end
+
+function M.read(path)
+  local f, err, code = io.open(path, "rb")
+  if not f then
+    if code == 2 then return {}, false end
+    return nil, err
+  end
+  local data, readErr = f:read(LIMIT + 1)
+  f:close()
+  data = data or ""
+  if readErr then return nil, readErr end
+  if #data > LIMIT or data:sub(1, #HEADER) ~= HEADER then return nil, "Invalid settings file header or size." end
+  local values = {}
+  local rest = data:sub(#HEADER + 1)
+  if rest ~= "" and rest:sub(-1) ~= "\n" then return nil, "Incomplete settings file." end
+  for line in rest:gmatch("([^\n]*)\n") do
+    local k, v = line:match("^([%w_.]+)\t(%x*)$")
+    if not k or #v % 2 ~= 0 or values[k] then return nil, "Invalid settings record." end
+    values[k] = (v:gsub("..", function(s) return string.char(tonumber(s, 16)) end))
+  end
+  return values, data
+end
+
+function M.save(path, values, revision)
+  local existing, current = M.read(path)
+  if not existing then return nil, current end
+  if current ~= revision then return nil, "Settings changed on disk. Reopen this window and retry." end
+  local keys = {}
+  for k in pairs(values) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local lines = {HEADER}
+  for _, k in ipairs(keys) do
+    local value = values[k]:gsub(".", function(ch) return ("%02x"):format(ch:byte()) end)
+    lines[#lines + 1] = k .. "\t" .. value .. "\n"
+  end
+  local data = table.concat(lines)
+  if #data > LIMIT then return nil, "Settings file is too large." end
+  local dir = path:match("^(.+)/[^/]+$")
+  if dir and not os.execute("umask 077; mkdir -p -- " .. util.shellQuote(dir)) then
+    return nil, "Could not create the settings directory."
+  end
+  local tmp = util.capture("mktemp -- " .. util.shellQuote(path .. ".tmp.XXXXXXXX")):gsub("\n$", "")
+  if tmp == "" then return nil, "Could not create a temporary settings file." end
+  local f, err = io.open(tmp, "wb")
+  if not f then os.remove(tmp); return nil, err end
+  local written, writeErr = f:write(data)
+  local closed, closeErr = f:close()
+  if not written or not closed then os.remove(tmp); return nil, writeErr or closeErr end
+  local ok, renameErr = os.rename(tmp, path)
+  if not ok then os.remove(tmp); return nil, renameErr end
+  return data
+end
+
+return M

@@ -6,36 +6,33 @@ local colors = require("colors")
 local hypr = require("lib.hypr")
 local prayers = require("lib.prayers")
 
-local function formatBarText(w, st)
+local icons = require("lib.bar_icons")
+
+local function presentation(w, st)
   if not st.ready or not st.next_prayer then
     if st.error and not st.loading then
-      return w.opts.error_text or "--"
+      return icons.prayer, w.opts.error_text or "!", colors.status_warning
     end
-    return w.opts.loading_text or "..."
+    return icons.prayer, w.opts.loading_text or "…", colors.fg_muted
   end
-
-  local np = st.next_prayer
-  local left = prayers.formatRemaining(np.remaining_sec)
-  if w.opts.show_name then
-    return string.format("%s %s", np.name, left)
-  end
-  return left
+  local next_prayer = st.next_prayer
+  local left = prayers.formatRemaining(next_prayer.remaining_sec)
+  return icons.prayer, w.opts.show_name and (next_prayer.name .. " " .. left) or left
 end
 
 return {
   defaults = {
     show_name = false,
-    loading_text = "...",
-    error_text = "--",
+    tooltip = "Prayer times",
   },
   style = {
-    selected = colors.accent,
+    selected = colors.bar_selected,
   },
   setup = function(w)
     w.data = {}
-    w.data.lbl = w:label("")
+    w.data.lbl = w:iconLabel()
     w:subscribe(prayers, function(_, st)
-      w.data.lbl:set(formatBarText(w, st))
+      w.data.lbl:set(presentation(w, st))
     end)
   end,
   on = {

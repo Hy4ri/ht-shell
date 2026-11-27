@@ -85,8 +85,8 @@ function WeatherPanel:update(st)
       setText(self.curSubTxt, string.format(
         "Feels like %s   |   Sunrise %s   |   Sunset %s",
         weather.formatTemp(c.feels_c, st.units),
-        today.sunrise or "--:--",
-        today.sunset or "--:--"
+        util.formatClock(today.sunrise, st.format_24h),
+        util.formatClock(today.sunset, st.format_24h)
       ))
     else
       setText(self.curHiLoTxt, "")
@@ -121,7 +121,7 @@ function WeatherPanel:update(st)
     local h = hourly[i]
     if h then
       tile.active = true
-      setText(tile.timeTxt, h.time or "--:--")
+      setText(tile.timeTxt, util.formatClock(h.time, st.format_24h))
       setText(tile.iconTxt, h.short or "")
       setText(tile.tempTxt, weather.formatTempShort(h.temp_c, st.units))
       setText(tile.rainTxt, (h.precip_prob and h.precip_prob > 0) and string.format("%d%%", h.precip_prob) or "")

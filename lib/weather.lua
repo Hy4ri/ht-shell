@@ -25,6 +25,7 @@ local cfg = {
   lon = nil,      -- optional explicit longitude
   units = "metric", -- "metric" (°C, km/h) | "imperial" (°F, mph)
   interval_ms = DEFAULT_INTERVAL_MS,
+  format_24h = false,
 }
 
 local resolvedLoc = nil -- { name, country, lat, lon, timezone, source }
@@ -35,6 +36,7 @@ local state = {
   stale = false,
   error = nil,
   units = "metric",
+  format_24h = false,
   location = nil,
   country = nil,
   lat = nil,
@@ -830,8 +832,10 @@ function M.init(backend, opts)
     if type(opts.interval_ms) == "number" and opts.interval_ms >= 60000 then
       cfg.interval_ms = opts.interval_ms
     end
+    if opts.format_24h ~= nil then cfg.format_24h = opts.format_24h == true end
   end
   state.units = cfg.units
+  state.format_24h = cfg.format_24h
 
   local hadCache = loadCache()
   if hadCache then

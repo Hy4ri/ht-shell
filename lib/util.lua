@@ -37,6 +37,14 @@ function M.hex(ht, s)
   return ht.color(r, g, b, a)
 end
 
+-- Limit user/device labels without cutting a UTF-8 code point in half.
+function M.truncate(s, maxChars)
+  if not maxChars or maxChars <= 0 then return s end
+  local count = utf8.len(s)
+  if count and count > maxChars then return s:sub(1, utf8.offset(s, maxChars) - 1) .. "…" end
+  return s
+end
+
 -- Shallow-merge tables left to right into a new table.
 function M.merge(...)
   local out = {}
@@ -73,6 +81,22 @@ function M.monoMs()
   local s = f:read("n")
   f:close()
   return math.floor((s or 0) * 1000)
+end
+
+-- Format "HH:MM" (or "HH:MM (...)") as 12h ("1:30 PM") or 24h ("13:30").
+-- Defaults to 12h when use24h is falsy.
+function M.formatClock(hhmm, use24h)
+  if type(hhmm) ~= "string" then return "--:--" end
+  local h, m = hhmm:match("^(%d%d?):(%d%d)")
+  h, m = tonumber(h), tonumber(m)
+  if not h or not m or h < 0 or h > 23 or m < 0 or m > 59 then return "--:--" end
+  if use24h == true then
+    return string.format("%02d:%02d", h, m)
+  end
+  local suffix = h >= 12 and "PM" or "AM"
+  local h12 = h % 12
+  if h12 == 0 then h12 = 12 end
+  return string.format("%d:%02d %s", h12, m, suffix)
 end
 
 return M

@@ -62,13 +62,16 @@ function Modal.button(ht, label, opts)
   local bgAct = util.hex(ht, opts.active or T.surface_active)
   local fgCol = util.hex(ht, opts.fg or T.fg)
   local borderCol = util.hex(ht, opts.border or T.border)
+  local focusCol = opts.focus_color and util.hex(ht, opts.focus_color) or borderCol
 
   local box = ht.RectangleBuilder.begin()
     :color(function()
       if pressed then return bgAct end
       return hovered and bgHov or bgNorm
     end)
-    :borderColor(function() return borderCol end)
+    :borderColor(function()
+      return opts.focused and opts.focused() and focusCol or borderCol
+    end)
     :borderThickness(opts.border_width ~= nil and opts.border_width or 1)
     :rounding(opts.rounding ~= nil and opts.rounding or 4)
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h))
@@ -81,7 +84,10 @@ function Modal.button(ht, label, opts)
     :fontSize(ht.fontSize(opts.font_size or ht.HT_FONT_SMALL))
     :commence()
   txt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  txt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+  local align = opts.align_left and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
+    or ht.HT_POSITION_FLAG_CENTER
+  if opts.align_left then txt:setMargin(12) end
+  txt:setPositionFlag(align, true)
   box:addChild(txt)
 
   box:setReceivesMouse(true)
@@ -139,6 +145,69 @@ function Modal.splitRow(ht, height, gap)
   el:addChild(right)
 
   return { el = el, left = left, right = right }
+end
+
+-- Native vertical viewport. Keep headings, search and footer outside it.
+-- The column lays out real rows; reserve a gutter for the scrollbar.
+function Modal.scrollList(ht, parent, opts)
+  local contentWidth = opts.content_width or (opts.width - 12)
+  local scroll = ht.ScrollAreaBuilder.begin():scrollY(true):scrollX(false):showScrollbar(true)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width, opts.height)):commence()
+  local column = ht.ColumnLayoutBuilder.begin():gap(opts.gap or 0)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_AUTO, contentWidth, 0)):commence()
+  scroll:addChild(column)
+  parent:addChild(scroll)
+  return {ht = ht, scroll = scroll, column = column, height = opts.height, width = contentWidth}
+end
+
+function Modal.scrollTo(view, y)
+  view.scroll:setScroll(view.ht.vec2(0, math.max(0, y)))
+end
+
+function Modal.revealSpan(view, top, height)
+  local y = view.scroll:getCurrentScroll().y
+  if top < y then
+    Modal.scrollTo(view, top)
+  elseif top + height > y + view.height then
+    Modal.scrollTo(view, math.min(top, top + height - view.height))
+  end
+end
+
+function Modal.revealRow(view, index, rowHeight, gap)
+  if index and index >= 1 then Modal.revealSpan(view, (index - 1) * (rowHeight + (gap or 0)), rowHeight) end
+end
+
+function Modal.scrollPage(view, direction)
+  Modal.scrollTo(view, view.scroll:getCurrentScroll().y + direction * math.max(1, view.height - 44))
+end
+
+-- A small result set should not scroll through blank pooled items. For larger
+-- sets, spacers before and after the pool stand in for unmounted rows.
+function Modal.mountPooledRows(view, rows, top, bottom, total)
+  local count, virtual = math.min(#rows, total), total > #rows
+  if view.mountedRows == count and view.virtualRows == virtual then return end
+  view.mountedRows, view.virtualRows = count, virtual
+  view.column:clearChildren()
+  if virtual then view.column:addChild(top) end
+  for i = 1, count do view.column:addChild(rows[i].el) end
+  if virtual then view.column:addChild(bottom) end
+end
+
+-- Opt in only for a virtualized list that needs to know when its visible range
+-- changes. hyprtoolkit-lua exposes the current offset but no scroll signal.
+function Modal.watchScroll(backend, view, callback)
+  local active, timer, previous = true, nil, view.scroll:getCurrentScroll().y
+  local function tick()
+    if not active then return end
+    local y = view.scroll:getCurrentScroll().y
+    if y ~= previous then previous = y; callback(y) end
+    if active then timer = backend:addTimer(25, tick) end
+  end
+  timer = backend:addTimer(25, tick)
+  return function()
+    active = false
+    if timer then timer:cancel(); timer = nil end
+  end
 end
 
 function Modal.new(ctx, opts)

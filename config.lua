@@ -1,4 +1,4 @@
--- ht-bar config. Everything here is optional; see DEFAULTS in main.lua.
+-- ht-bar config. Everything here is optional; see defaults in lib/config.lua.
 --
 -- Widget entries:
 --   "clock"                                  -- widgets/clock.lua with defaults
@@ -31,7 +31,9 @@ return {
   },
   bar = {
     position = "top",
-    size = 32,
+    size = 34,
+    padding = 4,
+    spacing = 2,
     background = colors.bg,
     border_color = colors.accent,
     border_width = 0,
@@ -40,29 +42,41 @@ return {
     fg = colors.fg,
     hover = colors.hover,
     active = colors.accent_alpha,
+    rounding = 6,
+    padding = 6,
   },
   layout = {
     start = {
+      "launcher",
       "workspaces",
+      "media",
     },
     center = {
       "title",
     },
     ["end"] = {
       "tray",
+      "volume",
       -- { "battery", hide_when_full = true } or hide_laptop_when_full / hide_devices_when_full
       "battery",
-      "bluetooth",
-      "network",
+      { "bluetooth", show_name = false, show_battery = false },
+      { "network", show_ssid = false },
       "idle",
+      "nightlight",
+      { "clipboard", show_count = false },
+      "emoji",
+      "notifications",
       "wallpaper",
       "weather",
       "prayers",
-      { "clock", on = {
-        right_click = function()
-          require("lib.hypr").notify(os.date("%A %d %B %Y"))
-        end,
-      } },
+      {
+        "clock",
+        on = {
+          right_click = function()
+            require("lib.hypr").notify(os.date("%A %d %B %Y"))
+          end,
+        }
+      },
     },
   },
 }

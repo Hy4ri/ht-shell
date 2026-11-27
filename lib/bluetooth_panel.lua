@@ -1,7 +1,4 @@
--- Bluetooth Panel: fixed-slot modal overlay built on lib/modal.lua.
--- Mutates pre-built elements in place (never calls clearChildren on a live window),
--- uses pagination instead of ScrollArea so items never overflow the card,
--- and stays live-synced with lib/bluetooth.lua BlueZ D-Bus updates.
+-- Bluetooth panel: pinned live status and controls above a scrollable list.
 local colors = require("colors")
 local util = require("lib.util")
 local Modal = require("lib.modal")
@@ -10,23 +7,22 @@ local bluetooth = require("lib.bluetooth")
 local BluetoothPanel = {}
 BluetoothPanel.__index = BluetoothPanel
 
-local ROWS = 6
-local ROW_H = 40
+local ROW_H = 44
 local ROW_GAP = 6
-local PAD = 16
-local GAP = 10
+local PAD = 20
+local GAP = 12
 
 local HEADER_H = 32
 local SUMMARY_H = 74
 local TAB_H = 30
-local LIST_H = ROWS * ROW_H + (ROWS - 1) * ROW_GAP -- 270
+local LIST_H = 350
 local FOOTER_H = 28
 
-local MODAL_W = 580
-local INNER_W = MODAL_W - PAD * 2 -- 548
-local MODAL_H = PAD * 2 + GAP * 4 + HEADER_H + SUMMARY_H + TAB_H + LIST_H + FOOTER_H -- 506
+local MODAL_W = 680
+local INNER_W = MODAL_W - PAD * 2 -- 640
+local MODAL_H = PAD * 2 + GAP * 4 + HEADER_H + SUMMARY_H + TAB_H + LIST_H + FOOTER_H -- 578
 
-local DEFAULT_HINT = "Scroll / PgUp / PgDn: page  |  Esc: close"
+local DEFAULT_HINT = "Scroll / PgUp / PgDn: scroll  |  Esc: close"
 
 function BluetoothPanel.new(app)
   return setmetatable({
@@ -35,12 +31,11 @@ function BluetoothPanel.new(app)
     modal = nil,
     unsub = nil,
     tab = "devices", -- "devices" | "nearby"
-    page = 1,
     startedDiscovery = false,
     statusMsg = nil,
     statusTimer = nil,
     statusGen = 0,
-    rows = {},
+    listView = nil,
     output = nil,
   }, BluetoothPanel)
 end
@@ -125,7 +120,7 @@ function BluetoothPanel:collectItems(st)
         btnAccent = not st.discovering,
         onAction = (not st.discovering) and function()
           self.tab = "nearby"
-          self.page = 1
+          if self.listView then Modal.scrollTo(self.listView, 0) end
           self.startedDiscovery = true
           self:setStatus("Scanning for nearby devices...")
           bluetooth.setDiscovering(true, function(ok, err)
@@ -260,24 +255,150 @@ function BluetoothPanel:collectItems(st)
   return items
 end
 
-function BluetoothPanel:goPage(p)
-  local st = bluetooth.get()
-  local items = self:collectItems(st)
-  local pages = math.max(1, math.ceil(#items / ROWS))
-  local np = math.max(1, math.min(pages, p))
-  if np == self.page then return end
-  self.page = np
-  self:syncUI()
-end
-
 function BluetoothPanel:setTab(t)
   if self.tab == t then return end
   self.tab = t
-  self.page = 1
+  if self.listView then Modal.scrollTo(self.listView, 0) end
   self:syncUI()
 end
 
--- Update all pre-built UI elements in place (zero clearChildren).
+function BluetoothPanel:buildRow(item, contentW)
+  local ht = self.ctx.ht
+  local tileBg   = util.hex(ht, colors.tile)
+  local bdSubtle = util.hex(ht, colors.border_subtle)
+  local bdActive = util.hex(ht, colors.accent_bright)
+  local btnNorm  = util.hex(ht, colors.surface)
+  local btnHov   = util.hex(ht, colors.surface_hover)
+  local btnAct   = util.hex(ht, colors.surface_active)
+  local btnAcc   = util.hex(ht, colors.accent)
+  local btnAccH  = util.hex(ht, colors.accent_bright)
+  local btnDang  = util.hex(ht, colors.danger_hover)
+  local btnBd    = util.hex(ht, colors.border)
+  local fgCol    = util.hex(ht, colors.fg)
+
+  local active = item.active == true
+  local box = ht.RectangleBuilder.begin()
+    :color(function() return tileBg end)
+    :borderColor(function() return active and bdActive or bdSubtle end)
+    :borderThickness(1)
+    :rounding(5)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, contentW, ROW_H))
+    :commence()
+
+  local primaryTxt = Modal.text(ht, item.primary or "", {
+    color = colors.fg,
+    vcenter = false,
+    clamp = ht.vec2(250, 18),
+  })
+  primaryTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  primaryTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+  primaryTxt:setAbsolutePosition(ht.vec2(12, 0))
+  box:addChild(primaryTxt)
+
+  local metaTxt = Modal.text(ht, item.meta or "", {
+    color = colors.fg_muted,
+    vcenter = false,
+    clamp = ht.vec2(165, 18),
+  })
+  metaTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  metaTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+  metaTxt:setAbsolutePosition(ht.vec2(274, 0))
+  box:addChild(metaTxt)
+
+  if item.secLabel and item.onSecAction then
+    local secHovered = false
+    local secPressed = false
+    local secDanger = item.secDanger == true
+    local secBox = ht.RectangleBuilder.begin()
+      :color(function()
+        if secPressed then return btnAct end
+        if secDanger and secHovered then return btnDang end
+        return secHovered and btnHov or btnNorm
+      end)
+      :borderColor(function() return btnBd end)
+      :borderThickness(1)
+      :rounding(4)
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 60, 28))
+      :commence()
+    pcall(function() secBox:animateColor(ht.Animation.Fast) end)
+    secBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    secBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+    secBox:setAbsolutePosition(ht.vec2(-112, 0))
+
+    local secTxt = ht.TextBuilder.begin()
+      :text(item.secLabel)
+      :color(function() return fgCol end)
+      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
+      :commence()
+    secTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    secTxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+    secBox:addChild(secTxt)
+
+    secBox:setReceivesMouse(true)
+    secBox:setMouseEnter(function() secHovered = true; secBox:rebuild():commence() end)
+    secBox:setMouseLeave(function()
+      if not secHovered and not secPressed then return end
+      secHovered = false; secPressed = false; secBox:rebuild():commence()
+    end)
+    secBox:setMouseButton(function(btn, down)
+      if btn ~= 1 then return end
+      secPressed = down and true or false
+      secBox:rebuild():commence()
+      if down then item.onSecAction() end
+    end)
+    box:addChild(secBox)
+  end
+
+  if item.btnLabel and item.onAction then
+    local btnHovered = false
+    local btnPressed = false
+    local btnAccent = item.btnAccent == true
+    local btnDanger = item.btnDanger == true
+    local btnBox = ht.RectangleBuilder.begin()
+      :color(function()
+        if btnPressed then return btnAct end
+        if btnAccent then return btnHovered and btnAccH or btnAcc end
+        if btnDanger and btnHovered then return btnDang end
+        return btnHovered and btnHov or btnNorm
+      end)
+      :borderColor(function() return btnAccent and btnAccH or btnBd end)
+      :borderThickness(1)
+      :rounding(4)
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 94, 28))
+      :commence()
+    pcall(function() btnBox:animateColor(ht.Animation.Fast) end)
+    btnBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    btnBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+    btnBox:setAbsolutePosition(ht.vec2(-10, 0))
+
+    local btnTxt = ht.TextBuilder.begin()
+      :text(item.btnLabel)
+      :color(function() return fgCol end)
+      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
+      :commence()
+    btnTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    btnTxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+    btnBox:addChild(btnTxt)
+
+    btnBox:setReceivesMouse(true)
+    btnBox:setMouseEnter(function() btnHovered = true; btnBox:rebuild():commence() end)
+    btnBox:setMouseLeave(function()
+      if not btnHovered and not btnPressed then return end
+      btnHovered = false; btnPressed = false; btnBox:rebuild():commence()
+    end)
+    btnBox:setMouseButton(function(btn, down)
+      if btn ~= 1 then return end
+      btnPressed = down and true or false
+      btnBox:rebuild():commence()
+      if down then item.onAction() end
+    end)
+    box:addChild(btnBox)
+  end
+
+  return box
+end
+
+-- Refresh the pinned status and visible controls.
 function BluetoothPanel:syncUI()
   if not self:isOpen() then return end
   local st = bluetooth.get()
@@ -345,43 +466,16 @@ function BluetoothPanel:syncUI()
   self.tabNearby.txt:rebuild():text("Nearby (" .. #st.discovered .. ")"):commence()
   self.tabNearby.box:rebuild():commence()
 
-  -- 4. Paginated rows
-  local items = self:collectItems(st)
-  local pages = math.max(1, math.ceil(#items / ROWS))
-  if self.page > pages then self.page = pages end
-  self.pageText:rebuild():text(string.format("%d / %d", self.page, pages)):commence()
-
-  local startIdx = (self.page - 1) * ROWS
-  for i = 1, ROWS do
-    local slot = self.rows[i]
-    local item = items[startIdx + i]
-    slot.item = item
-    slot.active = item ~= nil and item.active == true
-    slot.btnEnabled = item ~= nil and item.btnLabel ~= nil and item.onAction ~= nil
-    slot.btnAccent = item ~= nil and item.btnAccent == true
-    slot.btnDanger = item ~= nil and item.btnDanger == true
-    slot.btnHovered = false
-    slot.btnPressed = false
-
-    slot.secEnabled = item ~= nil and item.secLabel ~= nil and item.onSecAction ~= nil
-    slot.secDanger = item ~= nil and item.secDanger == true
-    slot.secHovered = false
-    slot.secPressed = false
-
-    if item then
-      slot.primaryTxt:rebuild():text(item.primary or ""):commence()
-      slot.metaTxt:rebuild():text(item.meta or ""):commence()
-      slot.btnTxt:rebuild():text(item.btnLabel or ""):commence()
-      slot.secTxt:rebuild():text(item.secLabel or ""):commence()
-    else
-      slot.primaryTxt:rebuild():text(""):commence()
-      slot.metaTxt:rebuild():text(""):commence()
-      slot.btnTxt:rebuild():text(""):commence()
-      slot.secTxt:rebuild():text(""):commence()
+  -- 4. Scrollable list
+  if self.listView then
+    local savedY = self.listView.scroll:getCurrentScroll().y
+    self.listView.column:clearChildren()
+    local items = self:collectItems(st)
+    local contentW = INNER_W - 12
+    for _, item in ipairs(items) do
+      self.listView.column:addChild(self:buildRow(item, contentW))
     end
-    slot.box:rebuild():commence()
-    slot.btnBox:rebuild():commence()
-    slot.secBox:rebuild():commence()
+    Modal.scrollTo(self.listView, savedY)
   end
 end
 
@@ -460,8 +554,7 @@ end
 function BluetoothPanel:show(output)
   if self:isOpen() then self:close() end
   self.output = output
-  self.page = 1
-  self.rows = {}
+  self.listView = nil
   self.startedDiscovery = false
 
   bluetooth.refresh()
@@ -476,15 +569,11 @@ function BluetoothPanel:show(output)
     padding = PAD,
     gap = GAP,
     on_key = function(ev)
-      if ev.xkbKeysym == Modal.KEY.PAGE_DOWN or ev.xkbKeysym == Modal.KEY.RIGHT then
-        self:goPage(self.page + 1)
-      elseif ev.xkbKeysym == Modal.KEY.PAGE_UP or ev.xkbKeysym == Modal.KEY.LEFT then
-        self:goPage(self.page - 1)
+      if ev.xkbKeysym == Modal.KEY.PAGE_DOWN and self.listView then
+        Modal.scrollPage(self.listView, 1)
+      elseif ev.xkbKeysym == Modal.KEY.PAGE_UP and self.listView then
+        Modal.scrollPage(self.listView, -1)
       end
-    end,
-    on_scroll = function(_, delta)
-      if delta > 0 then self:goPage(self.page + 1)
-      elseif delta < 0 then self:goPage(self.page - 1) end
     end,
     on_close = function()
       if self.startedDiscovery then
@@ -500,7 +589,7 @@ function BluetoothPanel:show(output)
         self.unsub = nil
       end
       self.modal = nil
-      self.rows = {}
+      self.listView = nil
     end,
   })
   self.modal = m
@@ -538,7 +627,7 @@ function BluetoothPanel:show(output)
         bluetooth.setDiscovering(false)
       else
         self.tab = "nearby"
-        self.page = 1
+        if self.listView then Modal.scrollTo(self.listView, 0) end
         self.startedDiscovery = true
         self:setStatus("Scanning for nearby devices...")
         bluetooth.setDiscovering(true, function(ok, err)
@@ -584,211 +673,28 @@ function BluetoothPanel:show(output)
   sumCol:addChild(self.sumLine3)
   body:addChild(sumCard)
 
-  -- 3. Tab & pagination bar
+  -- 3. Tab bar
   local tabRow = Modal.splitRow(ht, TAB_H, 8)
   body:addChild(tabRow.el)
 
-  self.tabDevices = makeDynButton(ht, 118, 28, {
+  self.tabDevices = makeDynButton(ht, 124, 28, {
     label = "Devices (0)",
     onClick = function() self:setTab("devices") end,
   })
   tabRow.left:addChild(self.tabDevices.box)
 
-  self.tabNearby = makeDynButton(ht, 118, 28, {
+  self.tabNearby = makeDynButton(ht, 124, 28, {
     label = "Nearby (0)",
     onClick = function() self:setTab("nearby") end,
   })
   tabRow.left:addChild(self.tabNearby.box)
 
-  local prevBtn = Modal.button(ht, "<", {
-    width = 28,
-    height = 26,
-    onClick = function() self:goPage(self.page - 1) end,
+  -- 4. Native scrollable list
+  self.listView = Modal.scrollList(ht, body, {
+    width = INNER_W,
+    height = LIST_H,
+    gap = ROW_GAP,
   })
-  self.pageText = Modal.text(ht, "1 / 1", { color = colors.fg_muted })
-  local nextBtn = Modal.button(ht, ">", {
-    width = 28,
-    height = 26,
-    onClick = function() self:goPage(self.page + 1) end,
-  })
-  tabRow.right:addChild(prevBtn)
-  tabRow.right:addChild(self.pageText)
-  tabRow.right:addChild(nextBtn)
-
-  -- 4. Fixed-slot list rows
-  local tileBg   = util.hex(ht, colors.tile)
-  local tileNone = util.hex(ht, colors.transparent)
-  local bdSubtle = util.hex(ht, colors.border_subtle)
-  local bdActive = util.hex(ht, colors.accent_bright)
-  local btnNorm  = util.hex(ht, colors.surface)
-  local btnHov   = util.hex(ht, colors.surface_hover)
-  local btnAct   = util.hex(ht, colors.surface_active)
-  local btnAcc   = util.hex(ht, colors.accent)
-  local btnAccH  = util.hex(ht, colors.accent_bright)
-  local btnDang  = util.hex(ht, colors.danger_hover)
-  local btnBd    = util.hex(ht, colors.border)
-  local fgCol    = util.hex(ht, colors.fg)
-
-  local listCol = ht.ColumnLayoutBuilder.begin()
-    :gap(ROW_GAP)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, INNER_W, LIST_H))
-    :commence()
-  body:addChild(listCol)
-
-  for i = 1, ROWS do
-    local slot = {
-      item = nil,
-      active = false,
-      btnEnabled = false,
-      btnAccent = false,
-      btnDanger = false,
-      btnHovered = false,
-      btnPressed = false,
-      secEnabled = false,
-      secDanger = false,
-      secHovered = false,
-      secPressed = false,
-    }
-
-    slot.box = ht.RectangleBuilder.begin()
-      :color(function() return slot.item and tileBg or tileNone end)
-      :borderColor(function()
-        if not slot.item then return tileNone end
-        return slot.active and bdActive or bdSubtle
-      end)
-      :borderThickness(1)
-      :rounding(5)
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, INNER_W, ROW_H))
-      :commence()
-
-    slot.primaryTxt = Modal.text(ht, "", {
-      color = colors.fg,
-      vcenter = false,
-      clamp = ht.vec2(208, 18),
-    })
-    slot.primaryTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.primaryTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-    slot.primaryTxt:setAbsolutePosition(ht.vec2(12, 0))
-    slot.box:addChild(slot.primaryTxt)
-
-    slot.metaTxt = Modal.text(ht, "", {
-      color = colors.fg_muted,
-      vcenter = false,
-      clamp = ht.vec2(142, 18),
-    })
-    slot.metaTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.metaTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-    slot.metaTxt:setAbsolutePosition(ht.vec2(228, 0))
-    slot.box:addChild(slot.metaTxt)
-
-    -- Secondary action button (Forget)
-    slot.secBox = ht.RectangleBuilder.begin()
-      :color(function()
-        if not slot.secEnabled then return tileNone end
-        if slot.secPressed then return btnAct end
-        if slot.secDanger and slot.secHovered then return btnDang end
-        return slot.secHovered and btnHov or btnNorm
-      end)
-      :borderColor(function()
-        if not slot.secEnabled then return tileNone end
-        return btnBd
-      end)
-      :borderThickness(1)
-      :rounding(4)
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 58, 26))
-      :commence()
-    pcall(function() slot.secBox:animateColor(ht.Animation.Fast) end)
-    slot.secBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.secBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
-    slot.secBox:setAbsolutePosition(ht.vec2(-108, 0))
-
-    slot.secTxt = ht.TextBuilder.begin()
-      :text("")
-      :color(function() return fgCol end)
-      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
-      :commence()
-    slot.secTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.secTxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-    slot.secBox:addChild(slot.secTxt)
-
-    slot.secBox:setReceivesMouse(true)
-    slot.secBox:setMouseEnter(function()
-      if not slot.secEnabled then return end
-      slot.secHovered = true
-      slot.secBox:rebuild():commence()
-    end)
-    slot.secBox:setMouseLeave(function()
-      if not slot.secHovered and not slot.secPressed then return end
-      slot.secHovered = false
-      slot.secPressed = false
-      slot.secBox:rebuild():commence()
-    end)
-    slot.secBox:setMouseButton(function(btn, down)
-      if btn ~= 1 or not slot.secEnabled then return end
-      slot.secPressed = down and true or false
-      slot.secBox:rebuild():commence()
-      if down and slot.item and slot.item.onSecAction then
-        slot.item.onSecAction()
-      end
-    end)
-    slot.box:addChild(slot.secBox)
-
-    -- Primary action button (Connect / Disconnect / Pair / Turn On)
-    slot.btnBox = ht.RectangleBuilder.begin()
-      :color(function()
-        if not slot.btnEnabled then return tileNone end
-        if slot.btnPressed then return btnAct end
-        if slot.btnAccent then return slot.btnHovered and btnAccH or btnAcc end
-        if slot.btnDanger and slot.btnHovered then return btnDang end
-        return slot.btnHovered and btnHov or btnNorm
-      end)
-      :borderColor(function()
-        if not slot.btnEnabled then return tileNone end
-        return slot.btnAccent and btnAccH or btnBd
-      end)
-      :borderThickness(1)
-      :rounding(4)
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 90, 26))
-      :commence()
-    pcall(function() slot.btnBox:animateColor(ht.Animation.Fast) end)
-    slot.btnBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.btnBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
-    slot.btnBox:setAbsolutePosition(ht.vec2(-10, 0))
-
-    slot.btnTxt = ht.TextBuilder.begin()
-      :text("")
-      :color(function() return fgCol end)
-      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
-      :commence()
-    slot.btnTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.btnTxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-    slot.btnBox:addChild(slot.btnTxt)
-
-    slot.btnBox:setReceivesMouse(true)
-    slot.btnBox:setMouseEnter(function()
-      if not slot.btnEnabled then return end
-      slot.btnHovered = true
-      slot.btnBox:rebuild():commence()
-    end)
-    slot.btnBox:setMouseLeave(function()
-      if not slot.btnHovered and not slot.btnPressed then return end
-      slot.btnHovered = false
-      slot.btnPressed = false
-      slot.btnBox:rebuild():commence()
-    end)
-    slot.btnBox:setMouseButton(function(btn, down)
-      if btn ~= 1 or not slot.btnEnabled then return end
-      slot.btnPressed = down and true or false
-      slot.btnBox:rebuild():commence()
-      if down and slot.item and slot.item.onAction then
-        slot.item.onAction()
-      end
-    end)
-    slot.box:addChild(slot.btnBox)
-
-    listCol:addChild(slot.box)
-    self.rows[i] = slot
-  end
 
   -- 5. Footer row
   local footer = Modal.splitRow(ht, FOOTER_H, 8)

@@ -6,46 +6,35 @@ local colors = require("colors")
 local hypr = require("lib.hypr")
 local idle = require("lib.idle")
 
-local function formatBarText(w, st)
-  local icons = w.opts.icons or {}
+local icons = require("lib.bar_icons")
+
+local function presentation(w, st)
+  local custom = w.opts.icons
   if st.manual then
-    local base = icons.manual or "AWAKE"
-    if w.opts.show_remaining and st.remaining_sec then
-      local rem = idle.formatRemaining(st.remaining_sec)
-      if rem then return base .. " " .. rem end
-    end
-    return base
+    local remaining = w.opts.show_remaining and idle.formatRemaining(st.remaining_sec) or nil
+    return icons.pick(custom, "manual", "awake"), remaining
   end
-
   if st.inhibited then
-    local base = icons.inhibited or "AWAKE*"
-    if w.opts.show_count and (st.external_count or 0) > 1 then
-      return string.format("%s %d", base, st.external_count)
-    end
-    return base
+    local count = st.external_count or 0
+    return icons.pick(custom, "inhibited", "awake"), w.opts.show_count and count > 1 and tostring(count) or nil, colors.status_active
   end
-
-  return icons.idle or "IDLE"
+  return icons.pick(custom, "idle", "monitor"), nil, colors.fg_muted
 end
 
 return {
   defaults = {
     show_remaining = true,
     show_count = false,
-    icons = {
-      idle = "IDLE",
-      manual = "AWAKE",
-      inhibited = "AWAKE*",
-    },
+    tooltip = "Keep awake",
   },
   style = {
-    selected = colors.accent,
+    selected = colors.bar_selected,
   },
   setup = function(w)
     w.data = {}
-    w.data.lbl = w:label("")
+    w.data.lbl = w:iconLabel()
     w:subscribe(idle, function(_, st)
-      w.data.lbl:set(formatBarText(w, st))
+      w.data.lbl:set(presentation(w, st))
       w:setSelected(st.manual == true)
     end)
   end,

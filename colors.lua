@@ -9,6 +9,7 @@ return {
   bg_deep        = "#111111",   -- recessed / image-well background
   bg_overlay     = "#141414f2", -- modal & floating panel background
   backdrop       = "#00000088", -- fullscreen dim backdrop behind modals
+  lock_scrim     = "#00000044", -- subtle scrim over lock screen wallpaper
 
   -- Surfaces (buttons, cards, tiles)
   surface        = "#1f1f1f",
@@ -28,6 +29,11 @@ return {
   accent_bright  = "#cc2222",   -- bright accent (active selection ring)
   accent_alpha   = "#99000080", -- translucent accent (pressed state)
   danger_hover   = "#990000cc", -- close / destructive hover
+
+  -- Bar emphasis and readable state tints
+  bar_selected   = "#542125",
+  status_active  = "#ff9f99",
+  status_warning = "#f6b86e",
 
   -- Borders
   border         = "#ffffff24", -- default border

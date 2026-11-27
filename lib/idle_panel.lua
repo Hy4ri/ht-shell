@@ -1,6 +1,4 @@
--- Idle State Panel: fixed-slot modal overlay built on lib/modal.lua.
--- Mutates pre-built elements in place (never calls clearChildren on a live window),
--- exposes manual Keep Awake toggle + timer presets, and lists active Hyprland & logind inhibitors.
+-- Idle panel: pinned live status and controls above a scrollable list.
 local colors = require("colors")
 local util = require("lib.util")
 local Modal = require("lib.modal")
@@ -9,21 +7,20 @@ local idle = require("lib.idle")
 local IdlePanel = {}
 IdlePanel.__index = IdlePanel
 
-local ROWS = 4
-local ROW_H = 44
+local ROW_H = 48
 local ROW_GAP = 6
-local PAD = 16
-local GAP = 10
+local PAD = 20
+local GAP = 12
 
 local HEADER_H = 32
 local SUMMARY_H = 106
 local SEC_HDR_H = 22
-local LIST_H = ROWS * ROW_H + (ROWS - 1) * ROW_GAP -- 194
+local LIST_H = 300
 local FOOTER_H = 26
 
-local MODAL_W = 540
-local INNER_W = MODAL_W - PAD * 2 -- 508
-local MODAL_H = PAD * 2 + GAP * 4 + HEADER_H + SUMMARY_H + SEC_HDR_H + LIST_H + FOOTER_H -- 452
+local MODAL_W = 640
+local INNER_W = MODAL_W - PAD * 2 -- 600
+local MODAL_H = PAD * 2 + GAP * 4 + HEADER_H + SUMMARY_H + SEC_HDR_H + LIST_H + FOOTER_H -- 574
 
 local PRESETS = {
   { label = "15m", sec = 15 * 60 },
@@ -38,8 +35,7 @@ function IdlePanel.new(app)
     ctx = app.ctx,
     modal = nil,
     unsub = nil,
-    page = 1,
-    rows = {},
+    listView = nil,
     output = nil,
   }, IdlePanel)
 end
@@ -84,15 +80,51 @@ local function buildInhibitorItems(st)
   return items
 end
 
-function IdlePanel:setPage(newPage)
-  local st = idle.get()
-  local items = buildInhibitorItems(st)
-  local total = math.max(1, math.ceil(#items / ROWS))
-  local p = math.max(1, math.min(total, newPage))
-  if p ~= self.page then
-    self.page = p
-    self:update(st)
-  end
+function IdlePanel:buildInhibitorRow(item, contentW)
+  local ht = self.ctx.ht
+  local rowBg = util.hex(ht, colors.tile)
+  local rowBorder = util.hex(ht, colors.border_subtle)
+  local rowBorderHi = util.hex(ht, colors.accent_bright)
+  local highlight = item and item.highlight == true
+
+  local box = ht.RectangleBuilder.begin()
+    :color(function() return rowBg end)
+    :borderColor(function() return highlight and rowBorderHi or rowBorder end)
+    :borderThickness(1)
+    :rounding(5)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, contentW, ROW_H))
+    :commence()
+
+  local split = Modal.splitRow(ht, ROW_H, 8)
+  split.el:setMargin(8)
+  box:addChild(split.el)
+
+  local txtCol = ht.ColumnLayoutBuilder.begin()
+    :gap(2)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, contentW - 96, ROW_H - 12))
+    :commence()
+  split.left:addChild(txtCol)
+
+  local nameStr = item and string.format("[%s]  %s", item.tag, item.name) or "No active inhibitors"
+  local metaStr = item and (item.meta or "") or "Hyprland window rules and systemd-logind locks appear here"
+  local badgeStr = item and (item.badge or "") or ""
+
+  txtCol:addChild(Modal.text(ht, nameStr, {
+    color = colors.fg_strong,
+    clamp = ht.vec2(contentW - 96, 18),
+    vcenter = false,
+  }))
+  txtCol:addChild(Modal.text(ht, metaStr, {
+    color = colors.fg_muted,
+    clamp = ht.vec2(contentW - 96, 16),
+    vcenter = false,
+  }))
+
+  split.right:addChild(Modal.text(ht, badgeStr, {
+    color = colors.fg_soft,
+  }))
+
+  return box
 end
 
 function IdlePanel:update(st)
@@ -149,48 +181,25 @@ function IdlePanel:update(st)
     self.secHeader:rebuild():text(string.format("Active Inhibitors (%d)", #items)):commence()
   end)
 
-  local totalPages = math.max(1, math.ceil(#items / ROWS))
-  if self.page > totalPages then self.page = totalPages end
-  if self.page < 1 then self.page = 1 end
-  local startIdx = (self.page - 1) * ROWS
-
-  for i = 1, ROWS do
-    local row = self.rows[i]
-    local item = items[startIdx + i]
-    if item then
-      row.active = true
-      row.highlight = item.highlight == true
-      local nameStr = string.format("[%s]  %s", item.tag, item.name)
-      pcall(function() row.nameTxt:rebuild():text(nameStr):commence() end)
-      pcall(function() row.metaTxt:rebuild():text(item.meta or ""):commence() end)
-      pcall(function() row.badgeTxt:rebuild():text(item.badge or ""):commence() end)
-      pcall(function() row.box:rebuild():commence() end)
-    elseif i == 1 and #items == 0 then
-      row.active = false
-      row.highlight = false
-      pcall(function() row.nameTxt:rebuild():text("No active inhibitors"):commence() end)
-      pcall(function() row.metaTxt:rebuild():text("Hyprland window rules and systemd-logind locks appear here"):commence() end)
-      pcall(function() row.badgeTxt:rebuild():text(""):commence() end)
-      pcall(function() row.box:rebuild():commence() end)
+  if self.listView then
+    local savedY = self.listView.scroll:getCurrentScroll().y
+    self.listView.column:clearChildren()
+    local contentW = INNER_W - 12
+    if #items == 0 then
+      self.listView.column:addChild(self:buildInhibitorRow(nil, contentW))
     else
-      row.active = false
-      row.highlight = false
-      pcall(function() row.nameTxt:rebuild():text(""):commence() end)
-      pcall(function() row.metaTxt:rebuild():text(""):commence() end)
-      pcall(function() row.badgeTxt:rebuild():text(""):commence() end)
-      pcall(function() row.box:rebuild():commence() end)
+      for _, item in ipairs(items) do
+        self.listView.column:addChild(self:buildInhibitorRow(item, contentW))
+      end
     end
+    Modal.scrollTo(self.listView, savedY)
   end
-
-  local pageStr = totalPages > 1 and string.format("Page %d / %d", self.page, totalPages) or "Esc: close"
-  pcall(function() self.pageText:rebuild():text(pageStr):commence() end)
 end
 
 function IdlePanel:show(output)
   if self:isOpen() then self:close() end
   self.output = output
-  self.page = 1
-  self.rows = {}
+  self.listView = nil
   self.toggleActive = false
 
   local ht = self.ctx.ht
@@ -203,15 +212,11 @@ function IdlePanel:show(output)
     padding = PAD,
     gap = GAP,
     on_key = function(ev)
-      if ev.xkbKeysym == Modal.KEY.PAGE_DOWN or ev.xkbKeysym == Modal.KEY.RIGHT then
-        self:setPage(self.page + 1)
-      elseif ev.xkbKeysym == Modal.KEY.PAGE_UP or ev.xkbKeysym == Modal.KEY.LEFT then
-        self:setPage(self.page - 1)
+      if ev.xkbKeysym == Modal.KEY.PAGE_DOWN and self.listView then
+        Modal.scrollPage(self.listView, 1)
+      elseif ev.xkbKeysym == Modal.KEY.PAGE_UP and self.listView then
+        Modal.scrollPage(self.listView, -1)
       end
-    end,
-    on_scroll = function(_, delta)
-      if delta > 0 then self:setPage(self.page + 1)
-      elseif delta < 0 then self:setPage(self.page - 1) end
     end,
     on_close = function()
       if self.unsub then
@@ -219,7 +224,7 @@ function IdlePanel:show(output)
         self.unsub = nil
       end
       self.modal = nil
-      self.rows = {}
+      self.listView = nil
     end,
   })
   self.modal = m
@@ -343,80 +348,18 @@ function IdlePanel:show(output)
   })
   m.body:addChild(self.secHeader)
 
-  -- 4. Fixed-slot paginated inhibitor list
-  local listCol = ht.ColumnLayoutBuilder.begin()
-    :gap(ROW_GAP)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, INNER_W, LIST_H))
-    :commence()
-  m.body:addChild(listCol)
-
-  local rowBg = util.hex(ht, colors.tile)
-  local rowBgEmpty = util.hex(ht, colors.transparent)
-  local rowBorder = util.hex(ht, colors.border_subtle)
-  local rowBorderHi = util.hex(ht, colors.accent_bright)
-  local rowBorderEmpty = util.hex(ht, colors.transparent)
-
-  for i = 1, ROWS do
-    local row = { active = false, highlight = false }
-    local box = ht.RectangleBuilder.begin()
-      :color(function() return row.active and rowBg or rowBgEmpty end)
-      :borderColor(function()
-        if not row.active then return rowBorderEmpty end
-        return row.highlight and rowBorderHi or rowBorder
-      end)
-      :borderThickness(1)
-      :rounding(5)
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, INNER_W, ROW_H))
-      :commence()
-
-    local split = Modal.splitRow(ht, ROW_H, 8)
-    split.el:setMargin(8)
-    box:addChild(split.el)
-
-    local txtCol = ht.ColumnLayoutBuilder.begin()
-      :gap(2)
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, INNER_W - 96, ROW_H - 12))
-      :commence()
-    split.left:addChild(txtCol)
-
-    row.nameTxt = Modal.text(ht, "", {
-      color = colors.fg_strong,
-      clamp = ht.vec2(INNER_W - 96, 18),
-      vcenter = false,
-    })
-    row.metaTxt = Modal.text(ht, "", {
-      color = colors.fg_muted,
-      clamp = ht.vec2(INNER_W - 96, 16),
-      vcenter = false,
-    })
-    txtCol:addChild(row.nameTxt)
-    txtCol:addChild(row.metaTxt)
-
-    row.badgeTxt = Modal.text(ht, "", {
-      color = colors.fg_soft,
-    })
-    split.right:addChild(row.badgeTxt)
-
-    row.box = box
-    self.rows[i] = row
-    listCol:addChild(box)
-  end
+  -- 4. Native scrollable inhibitor list
+  self.listView = Modal.scrollList(ht, m.body, {
+    width = INNER_W,
+    height = LIST_H,
+    gap = ROW_GAP,
+  })
 
   -- 5. Footer
   local ftr = Modal.splitRow(ht, FOOTER_H, 8)
   m.body:addChild(ftr.el)
-  ftr.left:addChild(Modal.button(ht, "< Prev", {
-    width = 68,
-    height = 24,
-    onClick = function() self:setPage(self.page - 1) end,
-  }))
-  ftr.left:addChild(Modal.button(ht, "Next >", {
-    width = 68,
-    height = 24,
-    onClick = function() self:setPage(self.page + 1) end,
-  }))
-  self.pageText = Modal.text(ht, "Esc: close", { color = colors.fg_muted })
-  ftr.right:addChild(self.pageText)
+  ftr.left:addChild(Modal.text(ht, "Scroll / PgUp / PgDn: scroll  |  Esc: close", { color = colors.fg_muted }))
+  ftr.right:addChild(Modal.text(ht, "Esc: close", { color = colors.fg_muted }))
 
   m:open()
   idle.refresh()

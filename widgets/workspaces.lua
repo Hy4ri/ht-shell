@@ -36,8 +36,8 @@ local function render(w, st)
 end
 
 return {
-  defaults = { gap = 2, item_padding = 8, padding = 0, tooltips = false },
-  style = { selected = colors.accent },
+  defaults = { gap = 2, item_padding = 9, padding = 0, tooltips = false },
+  style = { selected = colors.bar_selected },
   setup = function(w)
     w.data = {}
     w:subscribe(hypr, render)

@@ -1,4 +1,6 @@
 -- Debug widget: shows the last event it received. Handy for checking bindings.
+local icons = require("lib.bar_icons")
+
 local NAMES = {
   "hover_enter", "hover_leave", "press", "release",
   "left_click", "right_click", "middle_click", "click",
@@ -13,14 +15,15 @@ for _, n in ipairs(NAMES) do
     local h = w.data.hist
     table.insert(h, 1, n .. (extra ~= "" and ("(" .. extra .. ")") or ""))
     h[4] = nil
-    w.data.lbl:set(table.concat(h, " < "))
+    w.data.lbl:set(icons.terminal, table.concat(h, "  ‹  "))
   end
 end
 
 return {
   setup = function(w)
     w.data = { hist = {} }
-    w.data.lbl = w:label("events: hover me")
+    w.data.lbl = w:iconLabel()
+    w.data.lbl:set(icons.terminal, "Hover to inspect events")
   end,
   on = on,
 }

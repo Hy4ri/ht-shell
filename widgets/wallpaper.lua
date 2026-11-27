@@ -30,12 +30,12 @@ local function randomWallpaper(w)
   app.setWallpaper(list[idx].path)
 end
 
+local icons = require("lib.bar_icons")
+
 return {
-  defaults = {
-    label = "WP",
-  },
+  defaults = { tooltip = "Wallpaper picker" },
   setup = function(w)
-    w:label(w.opts.label)
+    w:setContent(w:icon(w.opts.label or icons.picture))
   end,
   on = {
     left_click = function(w)

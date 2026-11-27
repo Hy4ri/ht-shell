@@ -8,7 +8,7 @@ local tray = require("lib.tray")
 
 local function makeBarIcon(w, it)
   local ht = w.ctx.ht
-  local px = w.opts.icon_size or 18
+  local px = w.opts.icon_size or 16
   local sz = ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
   local img = nil
 
@@ -105,13 +105,13 @@ end
 
 return {
   defaults = {
-    icon_size = 18,
+    icon_size = 16,
     gap = 2,
     item_padding = 5,
     padding = 0,
   },
   style = {
-    selected = colors.accent,
+    selected = colors.bar_selected,
   },
   setup = function(w)
     w.data = {}

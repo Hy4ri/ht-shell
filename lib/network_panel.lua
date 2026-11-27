@@ -1,7 +1,4 @@
--- Network Panel: fixed-slot modal overlay built on lib/modal.lua.
--- Mutates pre-built elements in place (never calls clearChildren on a live window),
--- uses pagination instead of ScrollArea so items never overflow the card,
--- and stays live-synced with lib/network.lua D-Bus updates + 1s rate sampling.
+-- Network panel: pinned live status and controls above a scrollable list.
 local colors = require("colors")
 local util = require("lib.util")
 local Modal = require("lib.modal")
@@ -10,21 +7,22 @@ local network = require("lib.network")
 local NetworkPanel = {}
 NetworkPanel.__index = NetworkPanel
 
-local ROWS = 6
-local ROW_H = 40
+local ROW_H = 44
 local ROW_GAP = 6
-local PAD = 16
-local GAP = 10
+local PAD = 20
+local GAP = 12
 
 local HEADER_H = 32
 local SUMMARY_H = 84
 local TAB_H = 30
-local LIST_H = ROWS * ROW_H + (ROWS - 1) * ROW_GAP -- 270
+local LIST_H = 340
 local FOOTER_H = 28
 
-local MODAL_W = 580
-local INNER_W = MODAL_W - PAD * 2 -- 548
-local MODAL_H = PAD * 2 + GAP * 4 + HEADER_H + SUMMARY_H + TAB_H + LIST_H + FOOTER_H -- 516
+local MODAL_W = 680
+local INNER_W = MODAL_W - PAD * 2 -- 640
+local MODAL_H = PAD * 2 + GAP * 4 + HEADER_H + SUMMARY_H + TAB_H + LIST_H + FOOTER_H -- 578
+
+local DEFAULT_HINT = "Scroll / PgUp / PgDn: scroll  |  Esc: close"
 
 function NetworkPanel.new(app)
   return setmetatable({
@@ -35,11 +33,10 @@ function NetworkPanel.new(app)
     unsub = nil,
     rateTimer = nil,
     tab = "wifi", -- "wifi" | "interfaces"
-    page = 1,
     statusMsg = nil,
     statusTimer = nil,
     statusGen = 0,
-    rows = {},
+    listView = nil,
     output = nil,
   }, NetworkPanel)
 end
@@ -98,7 +95,7 @@ function NetworkPanel:setStatus(msg, ttlMs)
   self.statusMsg = msg
   if self:isOpen() and self.statusText then
     pcall(function()
-      self.statusText:rebuild():text(msg or "Scroll / PgUp / PgDn: page  |  Esc: close"):commence()
+      self.statusText:rebuild():text(msg or DEFAULT_HINT):commence()
     end)
   end
   if msg and self:isOpen() then
@@ -108,7 +105,7 @@ function NetworkPanel:setStatus(msg, ttlMs)
         self.statusMsg = nil
         if self.statusText then
           pcall(function()
-            self.statusText:rebuild():text("Scroll / PgUp / PgDn: page  |  Esc: close"):commence()
+            self.statusText:rebuild():text(DEFAULT_HINT):commence()
           end)
         end
       end
@@ -311,24 +308,112 @@ function NetworkPanel:collectItems(st)
   return items
 end
 
-function NetworkPanel:goPage(p)
-  local st = network.get()
-  local items = self:collectItems(st)
-  local pages = math.max(1, math.ceil(#items / ROWS))
-  local np = math.max(1, math.min(pages, p))
-  if np == self.page then return end
-  self.page = np
-  self:syncUI()
-end
-
 function NetworkPanel:setTab(t)
   if self.tab == t then return end
   self.tab = t
-  self.page = 1
+  if self.listView then Modal.scrollTo(self.listView, 0) end
   self:syncUI()
 end
 
--- Update all pre-built UI elements in place (zero clearChildren, instant repaint).
+function NetworkPanel:buildRow(item, contentW)
+  local ht = self.ctx.ht
+  local tileBg   = util.hex(ht, colors.tile)
+  local bdSubtle = util.hex(ht, colors.border_subtle)
+  local bdActive = util.hex(ht, colors.accent_bright)
+  local btnNorm  = util.hex(ht, colors.surface)
+  local btnHov   = util.hex(ht, colors.surface_hover)
+  local btnAct   = util.hex(ht, colors.surface_active)
+  local btnAcc   = util.hex(ht, colors.accent)
+  local btnAccH  = util.hex(ht, colors.accent_bright)
+  local btnDang  = util.hex(ht, colors.danger_hover)
+  local btnBd    = util.hex(ht, colors.border)
+  local fgCol    = util.hex(ht, colors.fg)
+
+  local active = item.active == true
+  local box = ht.RectangleBuilder.begin()
+    :color(function() return tileBg end)
+    :borderColor(function() return active and bdActive or bdSubtle end)
+    :borderThickness(1)
+    :rounding(5)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, contentW, ROW_H))
+    :commence()
+
+  local primaryTxt = Modal.text(ht, item.primary or "", {
+    color = colors.fg,
+    vcenter = false,
+    clamp = ht.vec2(290, 18),
+  })
+  primaryTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  primaryTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+  primaryTxt:setAbsolutePosition(ht.vec2(12, 0))
+  box:addChild(primaryTxt)
+
+  local metaTxt = Modal.text(ht, item.meta or "", {
+    color = colors.fg_muted,
+    vcenter = false,
+    clamp = ht.vec2(190, 18),
+  })
+  metaTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  metaTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+  metaTxt:setAbsolutePosition(ht.vec2(316, 0))
+  box:addChild(metaTxt)
+
+  if item.btnLabel and item.onAction then
+    local btnHovered = false
+    local btnPressed = false
+    local btnAccent = item.btnAccent == true
+    local btnDanger = item.btnDanger == true
+
+    local btnBox = ht.RectangleBuilder.begin()
+      :color(function()
+        if btnPressed then return btnAct end
+        if btnAccent then return btnHovered and btnAccH or btnAcc end
+        if btnDanger and btnHovered then return btnDang end
+        return btnHovered and btnHov or btnNorm
+      end)
+      :borderColor(function() return btnAccent and btnAccH or btnBd end)
+      :borderThickness(1)
+      :rounding(4)
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 96, 28))
+      :commence()
+    pcall(function() btnBox:animateColor(ht.Animation.Fast) end)
+    btnBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    btnBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+    btnBox:setAbsolutePosition(ht.vec2(-10, 0))
+
+    local btnTxt = ht.TextBuilder.begin()
+      :text(item.btnLabel)
+      :color(function() return fgCol end)
+      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
+      :commence()
+    btnTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    btnTxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+    btnBox:addChild(btnTxt)
+
+    btnBox:setReceivesMouse(true)
+    btnBox:setMouseEnter(function()
+      btnHovered = true
+      btnBox:rebuild():commence()
+    end)
+    btnBox:setMouseLeave(function()
+      if not btnHovered and not btnPressed then return end
+      btnHovered = false
+      btnPressed = false
+      btnBox:rebuild():commence()
+    end)
+    btnBox:setMouseButton(function(btn, down)
+      if btn ~= 1 then return end
+      btnPressed = down and true or false
+      btnBox:rebuild():commence()
+      if down then item.onAction() end
+    end)
+    box:addChild(btnBox)
+  end
+
+  return box
+end
+
+-- Refresh the pinned status and visible controls.
 function NetworkPanel:syncUI()
   if not self:isOpen() then return end
   local st = network.get()
@@ -377,35 +462,16 @@ function NetworkPanel:syncUI()
   self.tabIfaces.txt:rebuild():text("Interfaces (" .. #st.devices .. ")"):commence()
   self.tabIfaces.box:rebuild():commence()
 
-  -- 4. Paginated rows
-  local items = self:collectItems(st)
-  local pages = math.max(1, math.ceil(#items / ROWS))
-  if self.page > pages then self.page = pages end
-  self.pageText:rebuild():text(string.format("%d / %d", self.page, pages)):commence()
-
-  local startIdx = (self.page - 1) * ROWS
-  for i = 1, ROWS do
-    local slot = self.rows[i]
-    local item = items[startIdx + i]
-    slot.item = item
-    slot.active = item ~= nil and item.active == true
-    slot.btnEnabled = item ~= nil and item.btnLabel ~= nil and item.onAction ~= nil
-    slot.btnAccent = item ~= nil and item.btnAccent == true
-    slot.btnDanger = item ~= nil and item.btnDanger == true
-    slot.btnHovered = false
-    slot.btnPressed = false
-
-    if item then
-      slot.primaryTxt:rebuild():text(item.primary or ""):commence()
-      slot.metaTxt:rebuild():text(item.meta or ""):commence()
-      slot.btnTxt:rebuild():text(item.btnLabel or ""):commence()
-    else
-      slot.primaryTxt:rebuild():text(""):commence()
-      slot.metaTxt:rebuild():text(""):commence()
-      slot.btnTxt:rebuild():text(""):commence()
+  -- 4. Scrollable list
+  if self.listView then
+    local savedY = self.listView.scroll:getCurrentScroll().y
+    self.listView.column:clearChildren()
+    local items = self:collectItems(st)
+    local contentW = INNER_W - 12
+    for _, item in ipairs(items) do
+      self.listView.column:addChild(self:buildRow(item, contentW))
     end
-    slot.box:rebuild():commence()
-    slot.btnBox:rebuild():commence()
+    Modal.scrollTo(self.listView, savedY)
   end
 end
 
@@ -486,8 +552,7 @@ function NetworkPanel:show(output)
   local ht = self.ctx.ht
   self.output = output
   self.statusMsg = nil
-  self.page = 1
-  self.rows = {}
+  self.listView = nil
 
   network.setWatchAps(true)
   local st = network.refresh(true)
@@ -501,18 +566,12 @@ function NetworkPanel:show(output)
     height = MODAL_H,
     padding = PAD,
     gap = GAP,
-    on_scroll = function(axis, delta)
-      if axis == ht.AXIS_AXIS_VERTICAL then
-        if delta > 0 then self:goPage(self.page + 1)
-        elseif delta < 0 then self:goPage(self.page - 1) end
-      end
-    end,
     on_key = function(ev)
       local k = ev.xkbKeysym
-      if k == Modal.KEY.PAGE_UP then
-        self:goPage(self.page - 1)
-      elseif k == Modal.KEY.PAGE_DOWN then
-        self:goPage(self.page + 1)
+      if k == Modal.KEY.PAGE_UP and self.listView then
+        Modal.scrollPage(self.listView, -1)
+      elseif k == Modal.KEY.PAGE_DOWN and self.listView then
+        Modal.scrollPage(self.listView, 1)
       end
     end,
     on_close = function()
@@ -527,7 +586,7 @@ function NetworkPanel:show(output)
         self.unsub = nil
       end
       network.setWatchAps(false)
-      self.rows = {}
+      self.listView = nil
       self.modal = nil
     end,
   })
@@ -548,7 +607,10 @@ function NetworkPanel:show(output)
       local cur = network.get()
       local nextState = not cur.wifi_enabled
       self:setStatus(nextState and "Enabling Wi-Fi..." or "Disabling Wi-Fi...")
-      if nextState then self.tab = "wifi"; self.page = 1 end
+      if nextState then
+        self.tab = "wifi"
+        if self.listView then Modal.scrollTo(self.listView, 0) end
+      end
       network.setWifiEnabled(nextState)
     end,
   })
@@ -559,7 +621,7 @@ function NetworkPanel:show(output)
     onClick = function()
       self:setStatus("Scanning Wi-Fi networks...")
       self.tab = "wifi"
-      self.page = 1
+      if self.listView then Modal.scrollTo(self.listView, 0) end
       network.requestScan()
       self:syncUI()
     end,
@@ -612,164 +674,36 @@ function NetworkPanel:show(output)
   sumCol:addChild(self.sumLine2)
   sumCol:addChild(self.sumLine3)
 
-  -- 3. Tab & pagination row
+  -- 3. Tab bar
   local tabRow = Modal.splitRow(ht, TAB_H, 8)
   body:addChild(tabRow.el)
 
-  self.tabWifi = makeDynButton(ht, 112, 26, {
+  self.tabWifi = makeDynButton(ht, 118, 26, {
     label = "Wi-Fi",
     onClick = function() self:setTab("wifi") end,
   })
   tabRow.left:addChild(self.tabWifi.box)
 
-  self.tabIfaces = makeDynButton(ht, 124, 26, {
+  self.tabIfaces = makeDynButton(ht, 132, 26, {
     label = "Interfaces",
     onClick = function() self:setTab("interfaces") end,
   })
   tabRow.left:addChild(self.tabIfaces.box)
 
-  local prevBtn = Modal.button(ht, "<", {
-    width = 28,
-    height = 26,
-    onClick = function() self:goPage(self.page - 1) end,
+  -- 4. Native scrollable list
+  self.listView = Modal.scrollList(ht, body, {
+    width = INNER_W,
+    height = LIST_H,
+    gap = ROW_GAP,
   })
-  tabRow.right:addChild(prevBtn)
-
-  self.pageText = Modal.text(ht, "1 / 1", { color = colors.fg_soft })
-  tabRow.right:addChild(self.pageText)
-
-  local nextBtn = Modal.button(ht, ">", {
-    width = 28,
-    height = 26,
-    onClick = function() self:goPage(self.page + 1) end,
-  })
-  tabRow.right:addChild(nextBtn)
-
-  -- 4. Fixed-slot list (ROWS pre-built rows, zero overflow, zero nested mouse receivers)
-  local tileBg   = util.hex(ht, colors.tile)
-  local tileNone = util.hex(ht, colors.transparent)
-  local bdSubtle = util.hex(ht, colors.border_subtle)
-  local bdActive = util.hex(ht, colors.accent_bright)
-  local btnNorm  = util.hex(ht, colors.surface)
-  local btnHov   = util.hex(ht, colors.surface_hover)
-  local btnAct   = util.hex(ht, colors.surface_active)
-  local btnAcc   = util.hex(ht, colors.accent)
-  local btnAccH  = util.hex(ht, colors.accent_bright)
-  local btnDang  = util.hex(ht, colors.danger_hover)
-  local btnBd    = util.hex(ht, colors.border)
-  local fgCol    = util.hex(ht, colors.fg)
-
-  local listCol = ht.ColumnLayoutBuilder.begin()
-    :gap(ROW_GAP)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, INNER_W, LIST_H))
-    :commence()
-  body:addChild(listCol)
-
-  for i = 1, ROWS do
-    local slot = {
-      item = nil,
-      active = false,
-      btnEnabled = false,
-      btnAccent = false,
-      btnDanger = false,
-      btnHovered = false,
-      btnPressed = false,
-    }
-
-    slot.box = ht.RectangleBuilder.begin()
-      :color(function() return slot.item and tileBg or tileNone end)
-      :borderColor(function()
-        if not slot.item then return tileNone end
-        return slot.active and bdActive or bdSubtle
-      end)
-      :borderThickness(1)
-      :rounding(5)
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, INNER_W, ROW_H))
-      :commence()
-
-    slot.primaryTxt = Modal.text(ht, "", {
-      color = colors.fg,
-      vcenter = false,
-      clamp = ht.vec2(240, 18),
-    })
-    slot.primaryTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.primaryTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-    slot.primaryTxt:setAbsolutePosition(ht.vec2(12, 0))
-    slot.box:addChild(slot.primaryTxt)
-
-    slot.metaTxt = Modal.text(ht, "", {
-      color = colors.fg_muted,
-      vcenter = false,
-      clamp = ht.vec2(170, 18),
-    })
-    slot.metaTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.metaTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-    slot.metaTxt:setAbsolutePosition(ht.vec2(264, 0))
-    slot.box:addChild(slot.metaTxt)
-
-    slot.btnBox = ht.RectangleBuilder.begin()
-      :color(function()
-        if not slot.btnEnabled then return tileNone end
-        if slot.btnPressed then return btnAct end
-        if slot.btnAccent then return slot.btnHovered and btnAccH or btnAcc end
-        if slot.btnDanger and slot.btnHovered then return btnDang end
-        return slot.btnHovered and btnHov or btnNorm
-      end)
-      :borderColor(function()
-        if not slot.btnEnabled then return tileNone end
-        return slot.btnAccent and btnAccH or btnBd
-      end)
-      :borderThickness(1)
-      :rounding(4)
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 92, 26))
-      :commence()
-    pcall(function() slot.btnBox:animateColor(ht.Animation.Fast) end)
-    slot.btnBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.btnBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
-    slot.btnBox:setAbsolutePosition(ht.vec2(-10, 0))
-
-    slot.btnTxt = ht.TextBuilder.begin()
-      :text("")
-      :color(function() return fgCol end)
-      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
-      :commence()
-    slot.btnTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    slot.btnTxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-    slot.btnBox:addChild(slot.btnTxt)
-
-    slot.btnBox:setReceivesMouse(true)
-    slot.btnBox:setMouseEnter(function()
-      if not slot.btnEnabled then return end
-      slot.btnHovered = true
-      slot.btnBox:rebuild():commence()
-    end)
-    slot.btnBox:setMouseLeave(function()
-      if not slot.btnHovered and not slot.btnPressed then return end
-      slot.btnHovered = false
-      slot.btnPressed = false
-      slot.btnBox:rebuild():commence()
-    end)
-    slot.btnBox:setMouseButton(function(btn, down)
-      if btn ~= 1 or not slot.btnEnabled then return end
-      slot.btnPressed = down and true or false
-      slot.btnBox:rebuild():commence()
-      if down and slot.item and slot.item.onAction then
-        slot.item.onAction()
-      end
-    end)
-
-    slot.box:addChild(slot.btnBox)
-    listCol:addChild(slot.box)
-    self.rows[i] = slot
-  end
 
   -- 5. Footer row
   local footer = Modal.splitRow(ht, FOOTER_H, 8)
   body:addChild(footer.el)
 
-  self.statusText = Modal.text(ht, "Scroll / PgUp / PgDn: page  |  Esc: close", {
+  self.statusText = Modal.text(ht, DEFAULT_HINT, {
     color = colors.fg_muted,
-    clamp = ht.vec2(440, 18),
+    clamp = ht.vec2(520, 18),
   })
   footer.left:addChild(self.statusText)
 

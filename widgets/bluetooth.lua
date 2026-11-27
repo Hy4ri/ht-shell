@@ -2,47 +2,38 @@
 --   left_click    toggle Bluetooth panel (power, scan, pair, connect/disconnect, forget)
 --   right_click   toggle Bluetooth adapter power on/off
 --   middle_click  send quick summary notification
+local colors = require("colors")
 local hypr = require("lib.hypr")
 local bluetooth = require("lib.bluetooth")
 
-local function truncate(s, maxLen)
-  if not s then return "" end
-  if not maxLen or maxLen <= 0 or #s <= maxLen then return s end
-  if maxLen <= 3 then return s:sub(1, maxLen) end
-  return s:sub(1, maxLen - 2) .. ".."
-end
+local icons = require("lib.bar_icons")
 
-local function formatBarText(w, st)
-  local icons = w.opts.icons or {}
+local util = require("lib.util")
+
+local function presentation(w, st)
+  local custom = w.opts.icons
   if not st.available then
-    return icons.unavailable or "BT --"
+    return icons.pick(custom, "unavailable", "bluetooth_off"), nil, colors.fg_muted
   end
-
   if not st.powered then
-    if w.opts.hide_when_off then return "" end
-    return icons.off or "BT OFF"
+    if w.opts.hide_when_off then return nil end
+    return icons.pick(custom, "off", "bluetooth_off"), nil, colors.fg_muted
   end
-
-  local n = #(st.connected or {})
-  if n == 1 then
-    local dev = st.connected[1]
-    local parts = { icons.connected or "BT" }
+  local connected = st.connected or {}
+  if #connected == 1 then
+    local dev, parts = connected[1], {}
     if w.opts.show_name and dev.name and dev.name ~= "" then
-      parts[#parts + 1] = truncate(dev.name, w.opts.max_name)
+      parts[#parts + 1] = util.truncate(dev.name, w.opts.max_name)
     end
     if w.opts.show_battery and dev.battery then
       parts[#parts + 1] = string.format("%d%%", dev.battery)
     end
-    return table.concat(parts, " ")
-  elseif n > 1 then
-    return string.format("%s %d", icons.connected or "BT", n)
+    return icons.pick(custom, "connected", "bluetooth_connected"), table.concat(parts, " ")
+  elseif #connected > 1 then
+    return icons.pick(custom, "connected", "bluetooth_connected"), tostring(#connected)
   end
-
-  if st.discovering then
-    return icons.scanning or "BT..."
-  end
-
-  return icons.on or "BT"
+  if st.discovering then return icons.pick(custom, "scanning", "bluetooth"), "…" end
+  return icons.pick(custom, "on", "bluetooth")
 end
 
 return {
@@ -50,20 +41,14 @@ return {
     show_name = true,
     show_battery = true,
     max_name = 14,
+    tooltip = "Bluetooth",
     hide_when_off = false,
-    icons = {
-      on = "BT",
-      off = "BT OFF",
-      connected = "BT",
-      scanning = "BT...",
-      unavailable = "BT --",
-    },
   },
   setup = function(w)
     w.data = {}
-    w.data.lbl = w:label("")
+    w.data.lbl = w:iconLabel()
     w:subscribe(bluetooth, function(_, st)
-      w.data.lbl:set(formatBarText(w, st))
+      w.data.lbl:set(presentation(w, st))
     end)
   end,
   on = {

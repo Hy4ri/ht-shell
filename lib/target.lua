@@ -68,6 +68,7 @@ function Target.new(ctx, opts)
       :size(ht.dynamicSize(sizeW, sizeH, opts.length or 0, 1))
       :commence()
   end
+  self.paintedColor = self:currentColor()
   pcall(function() self.el:animateColor(ht.Animation.Fast) end)
 
   -- Inner flow: [pad] content [pad]. Spacers pad inside the hover box;
@@ -129,7 +130,12 @@ end
 -- which calls our color fn again; there is no lighter "recheck" in the API.
 function Target:repaint()
   if not self.alive then return end
+  -- A selection change under hover, or a second pressed button, does not
+  -- change the effective paint. Leave the in-flight animation alone.
+  local color = self:currentColor()
+  if color == self.paintedColor then return end
   self.el:rebuild():commence()
+  self.paintedColor = color
 end
 
 function Target:setSelected(on)

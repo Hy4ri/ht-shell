@@ -1,0 +1,380 @@
+-- Run from the project root with Lua 5.3+; no Wayland or D-Bus required.
+local util = require("lib.util")
+local logs = {}
+util.log = function(level, fmt, ...)
+  logs[#logs + 1] = level .. ": " .. string.format(fmt, ...)
+end
+
+local function eq(actual, expected)
+  assert(actual == expected, ("expected %s, got %s"):format(tostring(expected), tostring(actual)))
+end
+
+local function testTarget()
+  local rebuilds = 0
+  local ht = { color = function(...) return { ... } end, dynamicSize = function() end, Animation = {} }
+  local function builder(isRectangle)
+    local b, el = {}, {}
+    function b:color(fn) el.color = fn; return self end
+    function b:commence()
+      if el.color then el.painted = el.color() end
+      return el
+    end
+    function el:rebuild() rebuilds = rebuilds + 1; return b end
+    for _, k in ipairs({ "size", "rounding", "gap" }) do b[k] = function() return b end end
+    for _, k in ipairs({ "setPositionMode", "setPositionFlag", "addChild", "clearChildren", "animateColor",
+                          "setReceivesMouse" }) do el[k] = function() end end
+    if isRectangle then
+      for _, k in ipairs({ "setMouseEnter", "setMouseLeave", "setMouseMove", "setMouseButton", "setMouseAxis" }) do
+        el[k] = function(self, fn) self[k .. "Fn"] = fn end
+      end
+      function el:size() return { x = 50, y = 25 } end
+    end
+    return b
+  end
+  ht.RectangleBuilder = { begin = function() return builder(true) end }
+  ht.RowLayoutBuilder = { begin = function() return builder(false) end }
+  local presses = 0
+  local target = require("lib.target").new({ ht = ht, events = { double_click_ms = 300, double_click_slop = 6 } }, {
+    padding = 0, style = { selected = "#00ff00" },
+    handlers = { { press = function() presses = presses + 1 end } },
+  })
+  local el = target.el
+  local function paint(role) eq(el.painted, target.colors[role]) end
+  paint("bg")
+  target:setSelected(false); paint("bg")
+  el.setMouseEnterFn({ x = 1, y = 1 }); paint("hover")
+  target:setSelected(true); paint("hover")
+  el.setMouseButtonFn(1, true); paint("active")
+  el.setMouseButtonFn(2, true); paint("active")
+  el.setMouseButtonFn(1, false); paint("active")
+  el.setMouseButtonFn(2, false); paint("hover")
+  el.setMouseLeaveFn(); paint("selected")
+  target:setSelected(false); paint("bg")
+  eq(presses, 2)
+  print("Native rebuilds for pointer/selection sequence: " .. rebuilds)
+  eq(rebuilds, 5)
+end
+
+local function testBarLayout()
+  local Bar = require("lib.bar")
+  local axis, span, start, center, ending = "x", 1920, 400, 104, 836
+  local position, moves = { x = 0, y = 0 }, 0
+  local function element(length)
+    return {
+      size = function() return { [axis] = length() } end,
+      setAbsolutePosition = function(_, p) position = p; moves = moves + 1 end,
+    }
+  end
+  local area = element(function() return span end)
+  area.forceReposition = function() end
+  local bar = setmetatable({
+    ctx = { ht = { vec2 = function(x, y) return { x = x, y = y } end } },
+    app = { config = { bar = { spacing = 4, size = 25 } } },
+    area = area,
+    sections = {
+      start = element(function() return start end),
+      center = element(function() return center end),
+      ["end"] = element(function() return ending end),
+    },
+    centerX = 0, centerY = 0,
+  }, Bar)
+  bar:relayout(); eq(moves, 0) -- spacious bar stays absolutely centered
+  span = 1352
+  bar:relayout(); eq(position.x, -216); eq(position.y, 0)
+  bar:relayout(); eq(moves, 1) -- unchanged layout is not repositioned again
+  center = 160
+  bar:relayout(); eq(position.x, 0); eq(position.y, 26) -- no room, out of the hit region
+  center = 104
+  bar:relayout(); eq(position.x, -216); eq(position.y, 0)
+  axis, bar.vertical, start, ending = "y", true, 836, 400
+  bar:relayout(); eq(position.x, 0); eq(position.y, 216)
+  center = 160
+  bar:relayout(); eq(position.x, 26); eq(position.y, 0)
+end
+
+local function testConfig()
+  local cfg = require("lib.config")
+  local path = os.tmpname()
+  local f = assert(io.open(path, "w"))
+  f:write([[return { format_24h = true, weather = { format_24h = false },
+                     bar = { position = "diagonal", margin = { left = 4 }, size = -2 },
+                     layout = { start = { "clock" } } }]])
+  f:close()
+  local c = cfg.load(path)
+  os.remove(path)
+  eq(c.bar.position, "top")
+  eq(c.bar.size, 32)
+  eq(c.bar.margin.left, 4)
+  eq(c.bar.margin.right, 0)
+  eq(c.layout.start[1], "clock")
+  eq(c.prayers.format_24h, true)
+  eq(c.nightlight.format_24h, true)
+  eq(c.weather.format_24h, false)
+  local defaults = cfg.load(path)
+  eq(defaults.prayers.format_24h, false)
+  eq(defaults.bar.margin.left, 0)
+  f = assert(io.open(path, "w"))
+  f:write([[return { bar = { outputs = {}, margin = false }, nightlight = {}, weather = true }]])
+  f:close()
+  c = cfg.load(path)
+  os.remove(path)
+  eq(c.bar.size, 32)
+  eq(c.bar.margin.left, 0)
+  eq(next(c.bar.outputs), nil)
+  eq(c.nightlight.temp, 3500)
+  eq(c.weather.units, "metric")
+end
+
+local function testSettings()
+  local Config, Settings = require("lib.config"), require("lib.settings")
+  -- Widget defaults can be inspected without loading the native D-Bus library.
+  local network, widget = package.loaded["lib.network"], package.loaded["widgets.network"]
+  package.loaded["lib.network"] = network or {}
+  local configPath, prefsPath = os.tmpname(), os.tmpname()
+  os.remove(prefsPath)
+  local source = [[return {
+    bar = { size = 25, outputs = {} },
+    format_24h = true,
+    weather = { format_24h = false },
+    layout = {
+      start = { { "clock", on = { left_click = function() return "custom" end } },
+                { name = "inline", setup = function() end } },
+      center = { "clock" },
+      ["end"] = { { "network", show_signal = true } },
+    },
+  }]]
+  local file = assert(io.open(configPath, "w"))
+  assert(file:write(source)); assert(file:close())
+  local base, model = Config.load(configPath, prefsPath)
+  eq(next(base.bar.outputs), nil)
+  eq(base.weather.format_24h, false)
+
+  local saved, rev = Settings.read(prefsPath)
+  eq(rev, false); eq(next(saved), nil)
+  local values = {
+    ["bar.position"] = "bottom",
+    ["bar.size"] = "36",
+    ["bar.outputs"] = "",
+    ["bar.margin.top"] = "12",
+    ["weather.format_24h"] = "",
+    ["weather.units"] = "imperial",
+    ["prayers.school"] = "0",
+    ["widget.clock.1.section"] = "center",
+    ["widget.clock.1.order"] = "2",
+    ["widget.clock.1.options.format"] = "%H:%M",
+    ["widget.clock.2.section"] = "hidden",
+    ["widget.launcher.1.section"] = "center",
+    ["widget.launcher.1.order"] = "1",
+    ["widget.network.1.options.icons.wifi"] = "Wi-Fi",
+    ["future.setting"] = "kept",
+  }
+  assert(model.validate(values))
+  local revision = assert(Settings.save(prefsPath, values, rev))
+  local got, actualRevision = Settings.read(prefsPath)
+  eq(actualRevision, revision)
+  for k, value in pairs(values) do eq(got[k], value) end
+  assert(not Settings.save(prefsPath, values, false))
+  local cfg = Config.load(configPath, prefsPath)
+  eq(cfg.bar.position, "bottom"); eq(cfg.bar.size, 36)
+  eq(cfg.bar.outputs, nil); eq(cfg.bar.margin.top, 12); eq(cfg.bar.margin.right, 0)
+  eq(cfg.weather.format_24h, true); eq(cfg.weather.units, "imperial"); eq(cfg.prayers.school, 0)
+  eq(#cfg.layout.start, 1); eq(cfg.layout.start[1].name, "inline")
+  eq(#cfg.layout.center, 2); eq(cfg.layout.center[1], "launcher")
+  eq(cfg.layout.center[2].on.left_click(), "custom")
+  eq(cfg.layout.center[2].format, "%H:%M")
+  eq(cfg.layout["end"][1].icons.wifi, "Wi-Fi"); eq(cfg.layout["end"][1].icons.offline, nil) -- nil uses the stock vector icon
+  eq(cfg.layout["end"][1].show_signal, true)
+  local original = assert(io.open(configPath))
+  eq(original:read("a"), source); original:close()
+
+  local ok, _, key = model.validate({["bar.size"] = "-8"})
+  eq(ok, nil); eq(key, "bar.size")
+  assert(not model.validate({["widget.clock.1.options.format"] = "%\0"}))
+  assert(not model.validate({["bar.position"] = "somewhere"}))
+  assert(Settings.save(prefsPath, {["bar.size"] = "-8", ["bar.position"] = "left"}, revision))
+  cfg = Config.load(configPath, prefsPath)
+  eq(cfg.bar.size, 25); eq(cfg.bar.position, "left")
+
+  file = assert(io.open(prefsPath, "w"))
+  file:write("return {['bar.size']=99}\n"); file:close()
+  eq(Settings.read(prefsPath), nil)
+  eq(Settings.save(prefsPath, {}, false), nil)
+  eq(Config.load(configPath, prefsPath).bar.size, 25)
+  os.remove(configPath); os.remove(prefsPath)
+  package.loaded["lib.network"], package.loaded["widgets.network"] = network, widget
+end
+
+local function testModalScroll()
+  local Modal = require("lib.modal")
+  local y = 0
+  local ht = {vec2 = function(x, yy) return {x = x, y = yy} end}
+  local scroll = {
+    getCurrentScroll = function() return {y = y} end,
+    setScroll = function(_, pos) y = pos.y end,
+  }
+  local view = {ht = ht, scroll = scroll, height = 120}
+  Modal.revealRow(view, 2, 30, 10); eq(y, 0)
+  Modal.revealRow(view, 5, 30, 10); eq(y, 70)
+  Modal.revealRow(view, 2, 30, 10); eq(y, 40)
+  Modal.scrollPage(view, 1); eq(y, 116)
+  Modal.scrollTo(view, -12); eq(y, 0)
+
+  local children, clears = {}, 0
+  view.column = {
+    addChild = function(_, el) children[#children + 1] = el end,
+    clearChildren = function() children = {}; clears = clears + 1 end,
+  }
+  local rows = {{el = "row1"}, {el = "row2"}}
+  Modal.mountPooledRows(view, rows, "top", "bottom", 1)
+  eq(table.concat(children, ","), "row1")
+  Modal.mountPooledRows(view, rows, "top", "bottom", 8)
+  eq(table.concat(children, ","), "top,row1,row2,bottom")
+  Modal.mountPooledRows(view, rows, "top", "bottom", 7); eq(clears, 2)
+  Modal.mountPooledRows(view, rows, "top", "bottom", 0); eq(#children, 0)
+
+  local nextTick, cancelled, observed
+  local backend = {addTimer = function(_, ms, fn)
+    eq(ms, 25); nextTick = fn
+    return {cancel = function() cancelled = true end}
+  end}
+  local cancel = Modal.watchScroll(backend, view, function(offset) observed = offset end)
+  nextTick(); eq(observed, nil)
+  Modal.scrollTo(view, 153)
+  nextTick(); eq(observed, 153)
+  cancel(); eq(cancelled, true)
+  nextTick(); eq(observed, 153)
+end
+
+local function testApp()
+  local calls = {}
+  local function note(...) calls[#calls + 1] = { ... } end
+  local names = { "hypr", "tray", "network", "battery", "bluetooth", "idle", "weather",
+    "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "media" }
+  for _, name in ipairs(names) do
+    package.loaded["lib." .. name] = { init = function(...) note(name, ...) end }
+  end
+  local hypr = require("lib.hypr")
+  hypr.state = { focused = "second" }
+  require("lib.nightlight").reapply = function() note("reapply") end
+  local views = { "picker", "tray_menu", "network_panel", "battery_panel", "bluetooth_panel", "idle_panel",
+    "nightlight_panel", "weather_panel", "prayers_panel", "clipboard_panel", "emoji_panel", "launcher_panel",
+    "notification_panel", "notification_toasts", "lockscreen", "audio_panel", "media_panel", "settings_panel" }
+  for _, name in ipairs(views) do
+    package.loaded["lib." .. name] = {
+      new = function()
+        note("new " .. name)
+        return {
+          toggle = function(_, output) note(name, output:port()) end,
+          toggleItemMenu = function(_, output, item) note(name, output:port(), item) end,
+          close = function() end,
+          lock = function() return "locked" end,
+          isLocked = function() return true end,
+        }
+      end,
+    }
+  end
+
+  package.loaded["lib.wallpaper"] = {
+    loadState = function() return { outputs = {} } end,
+    resolve = function() return {} end,
+    new = function(_, output) note("wallpaper", output:port()); return {} end,
+  }
+  package.loaded["lib.bar"] = { new = function(_, output) note("bar", output:port()); return {} end }
+  local function output(name) return { port = function() return name end } end
+  local first, second, third = output("first"), output("second"), output("third")
+  local outputs = { first, second }
+  local onAdded, connection
+  connection = {}
+  local backend = {
+    getPalette = function() return {} end,
+    getOutputs = function() return outputs end,
+    onOutputAdded = function(_, fn) onAdded = fn; return connection end,
+  }
+  local path = os.tmpname()
+  os.remove(path)
+  local c = require("lib.config").load(path)
+  c.bar.outputs = { "first", "third" }
+  local app = require("lib.app").start({}, backend, c, false)
+
+  for i, name in ipairs(names) do
+    eq(calls[i][1], name)
+    eq(calls[i][2], name == "audio" and app.ctx or backend)
+  end
+  for i, name in ipairs(views) do eq(calls[#names + i][1], "new " .. name) end
+  eq(#calls, #names + #views + 3) -- two wallpapers, one allowed bar; media initialized once
+  assert(app.bars.first and app.wallpapers.first and app.wallpapers.second)
+  eq(app.bars.second, nil)
+  eq(app.outputConnection, connection)
+  onAdded(third)
+  assert(app.wallpapers.third and app.bars.third)
+  eq(calls[#calls][1], "reapply")
+  local before = #calls
+  onAdded(third)
+  eq(#calls, before + 1) -- reapply, but do not remount
+  app.toggleMedia()
+  eq(calls[#calls][2], "first")
+  app.toggleAudio()
+  eq(calls[#calls][2], "second")
+  app.toggleEmoji(first)
+  eq(calls[#calls][2], "first")
+  hypr.state.focused = "unplugged"
+  app.toggleLauncher()
+  eq(calls[#calls][2], "first")
+  local item = {}
+  app.openTrayItemMenu(second, item)
+  eq(calls[#calls][2], "second")
+  eq(calls[#calls][3], item)
+  eq(app.lock(), "locked")
+  eq(app.isLocked(), true)
+  outputs = {}
+  before = #calls
+  app.toggleMedia()
+  app.openTrayItemMenu(nil, item)
+  eq(#calls, before)
+
+  local widget = require("lib.widget_spec")
+  local raw = { "clock", outputs = { "first" } }
+  local spec = widget.normalize(raw)
+  eq(spec.name, "clock")
+  eq(spec[1], nil)
+  assert(spec.outputs.first and raw.outputs[1] == "first")
+  local setup = function() end
+  eq(widget.load(widget.normalize({ setup = setup })).setup, setup)
+  eq(widget.load(widget.normalize({})), nil)
+end
+
+local function testTriggers()
+  local app, fired = {}, {}
+  for _, action in ipairs({ "lock", "toggleEmoji", "toggleLauncher", "toggleAudio", "toggleSettings" }) do
+    app[action] = function()
+      fired[#fired + 1] = action
+      if action == "toggleEmoji" then error("mock panel failure") end
+    end
+  end
+  local base = os.tmpname()
+  os.remove(base)
+  local function flag(ext) assert(io.open(base .. "." .. ext, "w")):close() end
+  flag("lock")
+  local tick
+  local backend = { addTimer = function(_, ms, fn) eq(ms, 100); tick = fn end }
+  require("lib.triggers").start(backend, app, base)
+  tick()
+  eq(#fired, 0) -- stale flags are ignored at launch
+  for _, ext in ipairs({ "lock", "emoji", "launcher", "audio", "settings" }) do flag(ext) end
+  local run = tick
+  tick = nil
+  run()
+  eq(table.concat(fired, ","), "lock,toggleEmoji,toggleLauncher,toggleAudio,toggleSettings")
+  assert(logs[#logs]:match("error: toggleEmoji"))
+  tick()
+  eq(#fired, 5) -- unlink is the consume operation
+end
+
+testTarget()
+testBarLayout()
+testConfig()
+testSettings()
+testModalScroll()
+testApp()
+testTriggers()
+print("ht-shell tests passed")

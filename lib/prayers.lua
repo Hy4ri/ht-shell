@@ -36,7 +36,7 @@ local cfg = {
   country = "Jordan",
   method = nil,
   school = nil,
-  format_24h = true,
+  format_24h = false,
   include_sunrise_in_next = false,
 }
 
@@ -47,7 +47,7 @@ local state = {
   error = nil,
   city = "Salt",
   country = "Jordan",
-  format_24h = true,
+  format_24h = false,
   date_key = nil,      -- "YYYY-MM-DD"
   date_readable = nil, -- "27 Nov 2026"
   hijri = nil,         -- "17 Jumādā al-ākhirah 1448 AH"
@@ -143,14 +143,8 @@ local function epochForDateHHMM(dateKey, hhmm)
 end
 
 function M.formatClock(hhmm, use24h)
-  local h, m, clean = parseHHMM(hhmm)
-  if not clean then return "--:--" end
   if use24h == nil then use24h = state.format_24h end
-  if use24h ~= false then return clean end
-  local suffix = h >= 12 and "PM" or "AM"
-  local h12 = h % 12
-  if h12 == 0 then h12 = 12 end
-  return string.format("%d:%02d %s", h12, m, suffix)
+  return util.formatClock(hhmm, use24h == true)
 end
 
 function M.formatRemaining(sec)
@@ -284,7 +278,7 @@ local function applyDayPayload(dateKey, data, fetchedAt, isStale)
 
   state.city = cfg.city
   state.country = cfg.country
-  state.format_24h = cfg.format_24h ~= false
+  state.format_24h = cfg.format_24h == true
   state.date_key = dateKey
   state.date_readable = (type(data.date) == "table" and data.date.readable) or dateKey
   state.hijri = buildHijriString(data.date)

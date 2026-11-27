@@ -1,4 +1,4 @@
--- Wallpaper Picker: paginated thumbnail grid + live search, hosted inside lib/modal.lua.
+-- Wallpaper Picker: continuous virtualized thumbnail grid + live search, hosted inside lib/modal.lua.
 local colors = require("colors")
 local util = require("lib.util")
 local Modal = require("lib.modal")
@@ -8,17 +8,26 @@ local Picker = {}
 Picker.__index = Picker
 
 local COLS = 4
-local ROWS = 3
-local PER_PAGE = COLS * ROWS
-
-local TILE_W = 220
-local TILE_H = 148
-local IMG_W = 208
-local IMG_H = 117
+local TILE_W = 240
+local TILE_H = 160
+local IMG_W = 228
+local IMG_H = 128
 local GRID_GAP = 10
-local PAD = 16
-local MODAL_W = COLS * TILE_W + (COLS - 1) * GRID_GAP + PAD * 2 -- 942 (exact grid alignment)
-local MODAL_H = 34 + 12 + (ROWS * TILE_H + (ROWS - 1) * GRID_GAP) + 12 + 32 + PAD * 2 -- 586
+local ROW_STRIDE = TILE_H + GRID_GAP
+local SCROLL_GAP = 12
+local PAD = 20
+local GAP = 12
+
+local HEADER_H = 36
+local SCROLL_H = 520
+local FOOTER_H = 30
+
+local POOL_ROWS = math.ceil(SCROLL_H / ROW_STRIDE) + 2 -- 6 pooled rows (24 tiles max)
+
+local CONTENT_W = COLS * TILE_W + (COLS - 1) * GRID_GAP -- 990
+local SCROLL_W = CONTENT_W + SCROLL_GAP -- 1002
+local MODAL_W = SCROLL_W + PAD * 2 -- 1042
+local MODAL_H = PAD * 2 + GAP * 2 + HEADER_H + SCROLL_H + FOOTER_H -- 650
 
 local function thumbDir()
   local base = os.getenv("XDG_CACHE_HOME")
@@ -51,11 +60,16 @@ function Picker.new(app)
     all = {},
     filtered = {},
     query = "",
-    page = 1,
+    firstRow = 1,
+    lastRenderedFirstRow = nil,
     targetAll = true,
     output = nil,
     port = nil,
-    tiles = {},
+    rows = {},
+    scrollView = nil,
+    scrollWatcher = nil,
+    topSpacer = nil,
+    bottomSpacer = nil,
     thumbTimer = nil,
     pendingThumbs = {},
     gen = 0,
@@ -88,8 +102,15 @@ function Picker:activePath()
   return nil
 end
 
+function Picker:totalRows()
+  if #self.filtered == 0 then return 0 end
+  return math.ceil(#self.filtered / COLS)
+end
+
 function Picker:applyFilter(q)
-  self.query = (q or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local norm = (q or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if norm == self.query then return end
+  self.query = norm
   if self.query == "" then
     self.filtered = self.all
   else
@@ -101,20 +122,11 @@ function Picker:applyFilter(q)
     end
     self.filtered = out
   end
-  self.page = 1
-  self:renderPage()
-end
-
-function Picker:totalPages()
-  return math.max(1, math.ceil(#self.filtered / PER_PAGE))
-end
-
-function Picker:goPage(p)
-  local total = self:totalPages()
-  local np = math.max(1, math.min(total, p))
-  if np == self.page then return end
-  self.page = np
-  self:renderPage()
+  self.firstRow = 1
+  if self.scrollView then
+    Modal.scrollTo(self.scrollView, 0)
+  end
+  self:renderPool(true)
 end
 
 function Picker:cancelThumbTimer()
@@ -131,13 +143,13 @@ function Picker:scheduleThumbPoll(gen)
     self.thumbTimer = nil
     if not self:isOpen() or gen ~= self.gen then return end
     local remaining = 0
-    for idx, info in pairs(self.pendingThumbs) do
+    for key, info in pairs(self.pendingThumbs) do
       if Wallpaper.fileReadable(info.thumb) then
-        local tile = self.tiles[idx]
+        local tile = info.tile
         if tile and tile.item and tile.item.path == info.src then
           self:setTileImage(tile, info.thumb)
         end
-        self.pendingThumbs[idx] = nil
+        self.pendingThumbs[key] = nil
       else
         remaining = remaining + 1
       end
@@ -149,8 +161,10 @@ function Picker:scheduleThumbPoll(gen)
 end
 
 function Picker:setTileImage(tile, imgPath)
+  if tile.imgPath == imgPath and tile.img then return end
   local ht = self.ctx.ht
   local imgSize = ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, IMG_W, IMG_H)
+  tile.imgPath = imgPath
   if tile.img then
     tile.img:rebuild()
       :path(imgPath)
@@ -170,6 +184,7 @@ function Picker:setTileImage(tile, imgPath)
 end
 
 function Picker:clearTileImage(tile)
+  tile.imgPath = nil
   if tile.img then
     pcall(function() tile.imgWrap:clearChildren() end)
     tile.img = nil
@@ -178,14 +193,34 @@ end
 
 function Picker:refreshActiveBorders()
   local active = self:activePath()
-  for _, tile in ipairs(self.tiles) do
-    tile.active = tile.item ~= nil and tile.item.path == active
-    tile.box:rebuild():commence()
+  for r = 1, POOL_ROWS do
+    local rowObj = self.rows[r]
+    if rowObj then
+      for c = 1, COLS do
+        local tile = rowObj.tiles[c]
+        local isAct = tile.item ~= nil and tile.item.path == active
+        if tile.active ~= isAct then
+          tile.active = isAct
+          tile.box:rebuild():commence()
+        end
+      end
+    end
   end
 end
 
-function Picker:renderPage()
-  if not self:isOpen() then return end
+function Picker:renderPool(force)
+  if not self:isOpen() or not self.scrollView then return end
+  local ht = self.ctx.ht
+  local totalR = self:totalRows()
+  local maxFirst = math.max(1, totalR - POOL_ROWS + 1)
+  local firstRow = math.max(1, math.min(maxFirst, self.firstRow))
+
+  if not force and firstRow == self.lastRenderedFirstRow then
+    return
+  end
+  self.firstRow = firstRow
+  self.lastRenderedFirstRow = firstRow
+
   self.gen = self.gen + 1
   local gen = self.gen
   self:cancelThumbTimer()
@@ -193,37 +228,62 @@ function Picker:renderPage()
 
   local active = self:activePath()
   local total = #self.filtered
-  local pages = self:totalPages()
-  if self.page > pages then self.page = pages end
-  local startIdx = (self.page - 1) * PER_PAGE
-
   self.countText:rebuild():text(string.format("%d / %d", total, #self.all)):commence()
-  self.pageText:rebuild():text(string.format("Page %d / %d", self.page, pages)):commence()
+
+  local topPad = (totalR == 0) and 0 or math.max(0, (firstRow - 1) * ROW_STRIDE)
+  local lastRow = math.min(totalR, firstRow + POOL_ROWS - 1)
+  local bottomPad = (totalR == 0) and 0 or math.max(0, (totalR - lastRow) * ROW_STRIDE)
+
+  self.topSpacer:rebuild()
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, CONTENT_W, topPad))
+    :commence()
+  self.bottomSpacer:rebuild()
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, CONTENT_W, bottomPad))
+    :commence()
 
   local toGenerate = {}
-  for i = 1, PER_PAGE do
-    local tile = self.tiles[i]
-    local item = self.filtered[startIdx + i]
-    tile.item = item
-    tile.active = item ~= nil and item.path == active
-    tile.hovered = false
+  local seenSrc = {}
+  Modal.mountPooledRows(self.scrollView, self.rows, self.topSpacer, self.bottomSpacer, totalR)
+  for r = 1, POOL_ROWS do
+    local rowObj = self.rows[r]
+    local absRow = firstRow + r - 1
+    local rowActive = (absRow >= 1 and absRow <= totalR)
+    for c = 1, COLS do
+      local tile = rowObj.tiles[c]
+      local absIdx = (absRow - 1) * COLS + c
+      local item = rowActive and self.filtered[absIdx] or nil
+      local isAct = item ~= nil and item.path == active
+      local itemChanged = (tile.item ~= item)
 
-    if item then
-      tile.lbl:rebuild():text(item.label):commence()
-      local thumb = thumbPathFor(item.path)
-      if Wallpaper.fileReadable(thumb) then
-        self:setTileImage(tile, thumb)
+      tile.item = item
+      tile.active = isAct
+      tile.hovered = false
+
+      if item then
+        if itemChanged then
+          tile.lbl:rebuild():text(item.label):commence()
+        end
+        local thumb = thumbPathFor(item.path)
+        if Wallpaper.fileReadable(thumb) then
+          self:setTileImage(tile, thumb)
+        else
+          self:clearTileImage(tile)
+          local key = r .. ":" .. c
+          self.pendingThumbs[key] = { tile = tile, src = item.path, thumb = thumb }
+          if not seenSrc[item.path] then
+            seenSrc[item.path] = true
+            toGenerate[#toGenerate + 1] = { src = item.path, thumb = thumb }
+          end
+        end
       else
+        if itemChanged then
+          tile.lbl:rebuild():text(""):commence()
+        end
         self:clearTileImage(tile)
-        self.pendingThumbs[i] = { src = item.path, thumb = thumb }
-        toGenerate[#toGenerate + 1] = { src = item.path, thumb = thumb }
       end
-    else
-      tile.lbl:rebuild():text(""):commence()
-      self:clearTileImage(tile)
+      tile.box:rebuild():commence()
+      tile.imgWrap:rebuild():commence()
     end
-    tile.box:rebuild():commence()
-    tile.imgWrap:rebuild():commence()
   end
 
   if #toGenerate > 0 then
@@ -240,6 +300,18 @@ function Picker:renderPage()
     end
     util.spawn("mkdir -p " .. util.shellQuote(tdir) .. "; " .. table.concat(jobs, " ") .. " wait")
     self:scheduleThumbPoll(gen)
+  end
+end
+
+function Picker:onScroll(y)
+  local totalR = self:totalRows()
+  if totalR == 0 then return end
+  local firstRow = math.max(1, math.floor(math.max(0, y) / ROW_STRIDE) + 1)
+  local maxFirst = math.max(1, totalR - POOL_ROWS + 1)
+  firstRow = math.min(maxFirst, firstRow)
+  if firstRow ~= self.firstRow then
+    self.firstRow = firstRow
+    self:renderPool(false)
   end
 end
 
@@ -274,8 +346,9 @@ function Picker:show(output)
   self.all = Wallpaper.listDir(cfg.dir or "~/Pictures/wallpapers")
   self.filtered = self.all
   self.query = ""
-  self.page = 1
-  self.tiles = {}
+  self.firstRow = 1
+  self.lastRenderedFirstRow = nil
+  self.rows = {}
 
   self.modal = Modal.new(self.ctx, {
     output = output,
@@ -283,38 +356,39 @@ function Picker:show(output)
     namespace = "ht-wallpaper-picker",
     width = MODAL_W,
     height = MODAL_H,
-    padding = 16,
-    gap = 12,
-    on_scroll = function(axis, delta)
-      if axis == ht.AXIS_AXIS_VERTICAL then
-        if delta > 0 then self:goPage(self.page + 1)
-        elseif delta < 0 then self:goPage(self.page - 1) end
-      end
-    end,
+    padding = PAD,
+    gap = GAP,
     on_key = function(ev)
       local k = ev.xkbKeysym
       if k == Modal.KEY.PAGE_UP then
-        self:goPage(self.page - 1)
+        if self.scrollView then Modal.scrollPage(self.scrollView, -1) end
       elseif k == Modal.KEY.PAGE_DOWN then
-        self:goPage(self.page + 1)
+        if self.scrollView then Modal.scrollPage(self.scrollView, 1) end
       elseif k == Modal.KEY.RETURN then
-        local first = self.tiles[1] and self.tiles[1].item
+        local first = self.filtered[1]
         if first then self:applyItem(first, true) end
       end
     end,
     on_close = function()
       self.gen = self.gen + 1
       self:cancelThumbTimer()
-      self.tiles = {}
+      if self.scrollWatcher then
+        pcall(self.scrollWatcher)
+        self.scrollWatcher = nil
+      end
+      self.rows = {}
+      self.scrollView = nil
+      self.topSpacer = nil
+      self.bottomSpacer = nil
       self.modal = nil
     end,
   })
 
   local body = self.modal.body
 
-  -- Header row (left: title + count + search, right: target + random + close flush right)
+  -- 1. Pinned Header row (left: title + count + search, right: target + random + close)
   local T = Modal.THEME
-  local header = Modal.splitRow(ht, 34, 10)
+  local header = Modal.splitRow(ht, HEADER_H, 10)
   body:addChild(header.el)
 
   header.left:addChild(Modal.text(ht, "Wallpapers", { color = colors.fg_strong, font_size = ht.HT_FONT_H3 }))
@@ -327,7 +401,7 @@ function Picker:show(output)
     :defaultText("")
     :multiline(false)
     :onTextEdited(function(_, txt) self:applyFilter(txt) end)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 360, 30))
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 420, 32))
     :commence()
   self.searchBox:setPositionFlag(ht.HT_POSITION_FLAG_VCENTER, true)
   header.left:addChild(self.searchBox)
@@ -353,13 +427,20 @@ function Picker:show(output)
   header.right:addChild(randBtn)
 
   local closeBtn = Modal.button(ht, "X", {
-    width = 32,
+    width = 34,
     hover = T.danger_hover,
     onClick = function() self:close() end,
   })
   header.right:addChild(closeBtn)
 
-  -- Grid (ROWS x COLS)
+  -- 2. Continuous Native ScrollArea with Virtualized Row Pool
+  self.scrollView = Modal.scrollList(ht, body, {
+    width = SCROLL_W,
+    height = SCROLL_H,
+    gap = GRID_GAP,
+    content_width = CONTENT_W,
+  })
+
   local tileBg = util.hex(ht, colors.tile)
   local tileHov = util.hex(ht, colors.tile_hover)
   local tileEmpty = util.hex(ht, colors.transparent)
@@ -369,22 +450,21 @@ function Picker:show(output)
   local imgBgCol = util.hex(ht, colors.bg_deep)
   local lblCol = util.hex(ht, colors.fg_soft)
 
-  local grid = ht.ColumnLayoutBuilder.begin()
-    :gap(10)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, ROWS * TILE_H + (ROWS - 1) * 10))
+  self.topSpacer = ht.RectangleBuilder.begin()
+    :color(function() return tileEmpty end)
+    :borderThickness(0)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, CONTENT_W, 0))
     :commence()
-  body:addChild(grid)
 
-  for r = 1, ROWS do
-    local row = ht.RowLayoutBuilder.begin()
-      :gap(10)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, TILE_H))
+  for r = 1, POOL_ROWS do
+    local rowEl = ht.RowLayoutBuilder.begin()
+      :gap(GRID_GAP)
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, CONTENT_W, TILE_H))
       :commence()
-    grid:addChild(row)
 
+    local rowObj = { el = rowEl, tiles = {} }
     for c = 1, COLS do
-      local idx = (r - 1) * COLS + c
-      local tile = { idx = idx, item = nil, hovered = false, active = false }
+      local tile = { item = nil, hovered = false, active = false, img = nil, imgPath = nil }
 
       tile.box = ht.RectangleBuilder.begin()
         :color(function()
@@ -443,44 +523,34 @@ function Picker:show(output)
           self:applyItem(tile.item, true)
         end
       end)
-      tile.box:setMouseAxis(function(axis, delta)
-        if axis == ht.AXIS_AXIS_VERTICAL then
-          if delta > 0 then self:goPage(self.page + 1)
-          elseif delta < 0 then self:goPage(self.page - 1) end
-        end
-      end)
 
-      row:addChild(tile.box)
-      self.tiles[idx] = tile
+      rowEl:addChild(tile.box)
+      rowObj.tiles[c] = tile
     end
+    self.rows[r] = rowObj
   end
 
-  -- Footer row (left: pagination, right: hint)
-  local footer = Modal.splitRow(ht, 32, 12)
+  self.bottomSpacer = ht.RectangleBuilder.begin()
+    :color(function() return tileEmpty end)
+    :borderThickness(0)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, CONTENT_W, 0))
+    :commence()
+
+  self.scrollWatcher = Modal.watchScroll(self.ctx.backend, self.scrollView, function(y)
+    self:onScroll(y)
+  end)
+
+  -- 3. Pinned Footer row (hint)
+  local footer = Modal.splitRow(ht, FOOTER_H, 12)
   body:addChild(footer.el)
 
-  local prevBtn = Modal.button(ht, "< Prev", {
-    width = 76,
-    onClick = function() self:goPage(self.page - 1) end,
-  })
-  footer.left:addChild(prevBtn)
-
-  self.pageText = Modal.text(ht, "Page 1 / 1", { color = colors.fg_strong })
-  footer.left:addChild(self.pageText)
-
-  local nextBtn = Modal.button(ht, "Next >", {
-    width = 76,
-    onClick = function() self:goPage(self.page + 1) end,
-  })
-  footer.left:addChild(nextBtn)
-
-  footer.right:addChild(Modal.text(ht, "Click: apply  |  Right-click: apply & close  |  Scroll / PgUp / PgDn: page  |  Esc: close", {
+  footer.left:addChild(Modal.text(ht, "Click: apply  |  Right-click: apply & close  |  PgUp / PgDn: scroll  |  Esc: close", {
     color = T.muted,
   }))
 
   self.modal:open()
   pcall(function() self.searchBox:focus(true) end)
-  self:renderPage()
+  self:renderPool(true)
 end
 
 function Picker:close()

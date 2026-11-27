@@ -2,51 +2,38 @@
 --   left_click    toggle network panel (interfaces, throughput, Wi-Fi controls)
 --   right_click   toggle live RX/TX speed display in the bar
 --   middle_click  send quick summary notification
+local colors = require("colors")
 local hypr = require("lib.hypr")
 local network = require("lib.network")
 
-local function truncate(s, maxLen)
-  if not s then return "" end
-  if not maxLen or maxLen <= 0 or #s <= maxLen then return s end
-  if maxLen <= 3 then return s:sub(1, maxLen) end
-  return s:sub(1, maxLen - 2) .. ".."
-end
+local icons = require("lib.bar_icons")
 
-local function formatBarText(w, st)
-  local icons = w.opts.icons or {}
+local util = require("lib.util")
+
+local function presentation(w, st)
+  local custom = w.opts.icons
   if w.data.showSpeed and st.connected then
-    return string.format(
-      "↓%s ↑%s",
-      network.formatRate(st.rx_rate),
-      network.formatRate(st.tx_rate)
-    )
+    return nil, string.format("↓%s ↑%s", network.formatRate(st.rx_rate), network.formatRate(st.tx_rate))
   end
-
-  if st.connecting then
-    return icons.connecting or "NET..."
-  end
-
+  if st.connecting then return icons.pick(custom, "connecting", "wifi"), "…" end
   if not st.connected or not st.primary then
-    return icons.offline or "NET --"
+    return icons.pick(custom, "offline", "wifi_off"), nil, colors.fg_muted
   end
 
   local p = st.primary
   if p.type == "wifi" then
-    local parts = { icons.wifi or "WIFI" }
+    local parts = {}
     if w.opts.show_ssid and p.ssid and p.ssid ~= "" then
-      parts[#parts + 1] = truncate(p.ssid, w.opts.max_ssid)
+      parts[#parts + 1] = util.truncate(p.ssid, w.opts.max_ssid)
     end
-    if w.opts.show_signal and p.signal then
-      parts[#parts + 1] = string.format("%d%%", p.signal)
-    end
-    return table.concat(parts, " ")
+    if w.opts.show_signal and p.signal then parts[#parts + 1] = string.format("%d%%", p.signal) end
+    return icons.pick(custom, "wifi", "wifi"), table.concat(parts, " ")
   elseif p.type == "ethernet" then
-    return icons.ethernet or "ETH"
+    return icons.pick(custom, "ethernet", "ethernet")
   elseif p.type == "vpn" then
-    return icons.vpn or "VPN"
-  else
-    return (p.iface or "NET"):upper()
+    return icons.pick(custom, "vpn", "vpn")
   end
+  return icons.ethernet, p.iface
 end
 
 local function syncSpeedTimer(w)
@@ -59,9 +46,9 @@ local function syncSpeedTimer(w)
   local ms = w.opts.speed_interval or 1000
   local function tick()
     w.data.speedTimer = nil
-    if not w.data.showSpeed or w.destroyed then return end
+    if not w.data.showSpeed or not w.alive then return end
     network.sampleRates(false)
-    if w.data.lbl then w.data.lbl:set(formatBarText(w, network.get())) end
+    if w.data.lbl then w.data.lbl:set(presentation(w, network.get())) end
     w.data.speedTimer = w.ctx.backend:addTimer(ms, tick)
   end
   w.data.speedTimer = w.ctx.backend:addTimer(ms, tick)
@@ -70,26 +57,20 @@ end
 return {
   defaults = {
     show_ssid = true,
+    tooltip = "Network",
     show_signal = true,
     show_speed = false,
     speed_interval = 1000,
     max_ssid = 14,
-    icons = {
-      ethernet = "ETH",
-      wifi = "WIFI",
-      vpn = "VPN",
-      connecting = "NET...",
-      offline = "NET --",
-    },
   },
   setup = function(w)
     w.data = {
       showSpeed = w.opts.show_speed == true,
       speedTimer = nil,
     }
-    w.data.lbl = w:label("")
+    w.data.lbl = w:iconLabel()
     w:subscribe(network, function(_, st)
-      w.data.lbl:set(formatBarText(w, st))
+      w.data.lbl:set(presentation(w, st))
     end)
     if w.data.showSpeed then
       syncSpeedTimer(w)
@@ -108,7 +89,7 @@ return {
     right_click = function(w)
       w.data.showSpeed = not w.data.showSpeed
       syncSpeedTimer(w)
-      if w.data.lbl then w.data.lbl:set(formatBarText(w, network.get())) end
+      if w.data.lbl then w.data.lbl:set(presentation(w, network.get())) end
     end,
     middle_click = function()
       local st = network.get()

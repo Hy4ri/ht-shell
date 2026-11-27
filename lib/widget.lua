@@ -10,6 +10,8 @@
 --
 -- Config handlers (spec.on) win over module handlers for the same event.
 -- Inside a handler, `w:default(ev)` runs the module's handler for that event.
+local icons = require("lib.bar_icons")
+local colors = require("colors")
 local Target = require("lib.target")
 local util = require("lib.util")
 
@@ -123,6 +125,66 @@ function Widget:label(str, o)
         current = s
         el:setText(s)
         self.onContentChanged()
+      end
+    end,
+  }
+end
+
+-- Passive pictogram, or literal text for existing icon overrides.
+function Widget:icon(icon, o)
+  o = o or {}
+  if type(icon) == "string" then return self:text(icon, o) end
+  local ht = self.ctx.ht
+  local px = o.icon_size or 16
+  local svg = icons.svg(icon, o.color or self.style.fg, px) or icons.svg(icon, colors.fg, px)
+  return ht.ImageBuilder.begin()
+    :data(svg)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px))
+    :commence()
+end
+
+-- A compact, non-interactive icon/value pair. The Target remains the only
+-- mouse receiver. Vertical bars stack the pair instead of widening the bar.
+function Widget:badge(icon, value, o)
+  o = o or {}
+  icon = icon ~= "" and icon or nil
+  if not icon and (not value or value == "") then return nil end
+  local glyph = icon and self:icon(icon, o)
+  if not value or value == "" then return glyph end
+  local txt = self:text(value, { color = o.text_color or o.color, size = o.size })
+  if not glyph then return txt, txt end
+  local ht = self.ctx.ht
+  local layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
+  local row = layout.begin():gap(self.vertical and 2 or 4)
+    :size(ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_AUTO, 0, 0))
+    :commence()
+  local center = self.vertical and ht.HT_POSITION_FLAG_HCENTER or ht.HT_POSITION_FLAG_VCENTER
+  glyph:setPositionFlag(center, true)
+  txt:setPositionFlag(center, true)
+  row:addChild(glyph)
+  row:addChild(txt)
+  return row, txt
+end
+
+function Widget:iconLabel(o)
+  local currentIcon, currentValue, currentColor, text
+  local padding = self.padding
+  return {
+    set = function(_, icon, value, color)
+      value = value or ""
+      if icon == currentIcon and color == currentColor and text and value ~= "" then
+        if value ~= currentValue then
+          currentValue = value
+          text:setText(value)
+          self:relayout()
+        end
+      elseif icon ~= currentIcon or value ~= currentValue or color ~= currentColor then
+        currentIcon, currentValue, currentColor = icon, value, color
+        local opts = util.merge(o, color and { color = color })
+        local content
+        content, text = self:badge(icon, value, opts)
+        self.padding = content and padding or 0
+        self:setContent(content)
       end
     end,
   }

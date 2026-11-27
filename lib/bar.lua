@@ -5,7 +5,7 @@
 --   └ bg Rectangle (full size, bar colour/border)
 --     └ area Null (inset by padding via margin, which shrinks it: exactly what we want here)
 --       ├ start  Row  ABSOLUTE LEFT|VCENTER
---       ├ center Row  ABSOLUTE CENTER       (truly centered, independent of the sides)
+--       ├ center Row  ABSOLUTE CENTER       (offset only to avoid the sides)
 --       └ end    Row  ABSOLUTE RIGHT|VCENTER
 local Widget = require("lib.widget")
 local util = require("lib.util")
@@ -36,6 +36,8 @@ function Bar.new(app, output)
     widgets = {},
     sections = {},
     conns = {},
+    centerX = 0,
+    centerY = 0,
   }, Bar)
 
   local m = cfg.margin
@@ -108,6 +110,7 @@ function Bar.new(app, output)
     end
   end
 
+  self.conns[#self.conns + 1] = self.win:onResized(function() self:positionCenter() end)
   self.conns[#self.conns + 1] = self.win:onLayerClosed(function() self:destroy() end)
   self.conns[#self.conns + 1] = output:onRemoved(function() self:destroy() end)
   self.win:open()
@@ -126,6 +129,36 @@ function Bar:addWidget(section, raw)
   w.attached = true
 end
 
+-- Keep center at the output midpoint if possible. On a crowded bar, use
+-- the closest position between the side sections without covering either.
+function Bar:positionCenter()
+  if self.dead then return end
+  local axis = self.vertical and "y" or "x"
+  local span = self.area:size()[axis]
+  if span <= 0 then return end -- not yet configured by the compositor
+  local sections, cfg = self.sections, self.app.config.bar
+  local center = sections.center:size()[axis]
+  local x, y = 0, 0
+  if center > 0 then
+    local start, ending = sections.start:size()[axis], sections["end"]:size()[axis]
+    local min = math.ceil(start > 0 and start + cfg.spacing or 0)
+    local max = math.floor(span - center - (ending > 0 and ending + cfg.spacing or 0))
+    if min <= max then
+      -- Match hyprtoolkit's rounding of the centered base position.
+      local base = math.floor((span - center) / 2 + 0.5)
+      local offset = math.max(min, math.min(base, max)) - base
+      if self.vertical then y = offset else x = offset end
+    else
+      -- No visibility API on this toolkit. Park the center outside the
+      -- surface, keeping it measurable but out of rendering and hit testing.
+      if self.vertical then x = cfg.size + 1 else y = cfg.size + 1 end
+    end
+  end
+  if x == self.centerX and y == self.centerY then return end
+  sections.center:setAbsolutePosition(self.ctx.ht.vec2(x, y))
+  self.centerX, self.centerY = x, y
+end
+
 -- Lay the whole bar out again from the fixed-size area down.
 -- Needed after content changes size: hyprtoolkit re-lays-out only the topmost
 -- AUTO-sized ancestor using its *old* box, so a longer label wraps/ellipsizes
@@ -133,6 +166,7 @@ end
 function Bar:relayout()
   if self.dead then return end
   self.area:forceReposition()
+  self:positionCenter()
 end
 
 function Bar:destroy()

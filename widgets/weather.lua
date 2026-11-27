@@ -22,66 +22,55 @@ local DEFAULT_ICONS = {
   error         = "WTH --",
 }
 
-local function iconFor(w, cur)
-  local icons = w.opts.icons or DEFAULT_ICONS
-  return icons[cur.key] or DEFAULT_ICONS[cur.key] or cur.short or "WTH"
-end
+local icons = require("lib.bar_icons")
 
-local function formatBarText(w, st)
-  local icons = w.opts.icons or DEFAULT_ICONS
+local CONDITIONS = {
+  clear_day = "sun", clear_night = "moon", partly_cloudy = "partly_cloudy",
+  overcast = "cloud", fog = "fog", drizzle = "drizzle", rain = "rain",
+  freezing_rain = "snow", snow = "snow", showers = "rain", thunderstorm = "storm",
+}
+
+local function presentation(w, st)
+  local custom = w.opts.icons
   if not st.ready or not st.current then
     if st.error and not st.loading then
-      return icons.error or DEFAULT_ICONS.error
+      return icons.pick(custom, "error", "cloud"), "!", colors.status_warning
     end
-    return icons.loading or DEFAULT_ICONS.loading
+    return icons.pick(custom, "loading", "cloud"), "…", colors.fg_muted
   end
-
-  local cur = st.current
-  local parts = {}
-
-  if w.opts.show_location and st.location and st.location ~= "" then
-    parts[#parts + 1] = st.location
-  end
-  if w.opts.show_icon ~= false then
-    parts[#parts + 1] = iconFor(w, cur)
-  end
-  if w.opts.show_temp ~= false then
-    parts[#parts + 1] = weather.formatTemp(cur.temp_c, st.units)
-  end
-  if w.opts.show_condition and cur.label then
-    parts[#parts + 1] = cur.label
-  end
+  local cur, parts = st.current, {}
+  if w.opts.show_location and st.location and st.location ~= "" then parts[#parts + 1] = st.location end
+  if w.opts.show_temp ~= false then parts[#parts + 1] = weather.formatTemp(cur.temp_c, st.units) end
+  if w.opts.show_condition and cur.label then parts[#parts + 1] = cur.label end
   if w.opts.show_feels_like and cur.feels_c then
     parts[#parts + 1] = string.format("(%s)", weather.formatTempShort(cur.feels_c, st.units))
   end
   if w.opts.show_humidity and cur.humidity then
     parts[#parts + 1] = string.format("%d%%", math.floor(cur.humidity + 0.5))
   end
-
-  if #parts == 0 then
-    return weather.formatTemp(cur.temp_c, st.units)
-  end
-  return table.concat(parts, " ")
+  local symbol = w.opts.show_icon ~= false and icons.pick(custom, cur.key, CONDITIONS[cur.key] or "cloud") or nil
+  if not symbol and #parts == 0 then parts[1] = weather.formatTemp(cur.temp_c, st.units) end
+  return symbol, table.concat(parts, " ")
 end
 
 return {
   defaults = {
     show_icon = true,
+    tooltip = "Weather forecast",
     show_temp = true,
     show_condition = false,
     show_feels_like = false,
     show_humidity = false,
     show_location = false,
-    icons = DEFAULT_ICONS,
   },
   style = {
-    selected = colors.accent,
+    selected = colors.bar_selected,
   },
   setup = function(w)
     w.data = {}
-    w.data.lbl = w:label("")
+    w.data.lbl = w:iconLabel()
     w:subscribe(weather, function(_, st)
-      w.data.lbl:set(formatBarText(w, st))
+      w.data.lbl:set(presentation(w, st))
     end)
   end,
   on = {

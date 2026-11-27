@@ -1,0 +1,196 @@
+-- Shell defaults and user config loading; no backend is needed here.
+local colors = require("colors")
+local util = require("lib.util")
+local Settings = require("lib.settings")
+
+local M = {}
+
+-- Defaults. config.lua is deep-merged on top (arrays replace).
+local function defaults()
+  return {
+    bar = {
+      position = "top",        -- top | bottom | left | right
+      layer = "top",           -- background | bottom | top | overlay
+      size = 32,               -- thickness in px
+      margin = { top = 0, right = 0, bottom = 0, left = 0 },
+      padding = 4,             -- inset between bar edge and widgets
+      spacing = 4,             -- gap between widgets in a section
+      rounding = 2,
+      border_width = 0,
+      background = colors.bg,  -- color from colors.lua, or nil = hyprtoolkit palette
+      border_color = colors.accent,
+      exclusive = true,        -- reserve space so windows don't overlap
+      namespace = "ht-bar",
+      outputs = nil,           -- nil = all outputs, or { "eDP-1", ... }
+      native_tooltips = false, -- hyprtoolkit tooltips; crash-prone, see UPSTREAM.md #12
+    },
+    style = {                  -- default look of every widget/item target
+      fg = colors.fg,          -- text colour, nil = palette text
+      bg = colors.transparent,
+      hover = colors.hover,
+      active = colors.active,  -- while a button is held
+      selected = nil,          -- items marked selected (e.g. active workspace)
+      rounding = 2,
+      padding = 8,
+    },
+    events = {
+      double_click_ms = 300,
+      double_click_slop = 6,   -- px the pointer may move between clicks
+      scroll_step = 15,        -- axis units per scroll_* step (Hyprland wheel notch = 15)
+      scroll_reset_ms = 250,   -- leftover scroll delta is dropped after this idle time
+    },
+    wallpaper = {
+      enabled = true,
+      dir = "~/Pictures/wallpapers", -- folder scanned by the wallpaper picker
+      persist = true,                -- remember picked wallpapers across restarts
+      path = nil,                    -- default image path (supports ~/...), nil = none
+      fit = "cover",                 -- cover | contain | stretch | tile
+      background = colors.black,     -- fallback / letterbox colour
+      namespace = "ht-wallpaper",
+      outputs = {},                  -- per-output overrides: ["eDP-1"] = "/path" or { path, fit, background }
+    },
+    format_24h = false,      -- false = 12-hour clock across bar and panels, true = 24-hour
+    hypr = { poll_ms = 100 },
+    audio = {
+      poll_ms = 2000,
+      panel_poll_ms = 1000,
+      step = 5,
+      max_volume = 1.5,
+    },
+    nightlight = {
+      enabled = false,
+      temp = 3500,
+      gamma = 100,
+      step = 250,
+      gamma_step = 5,
+      auto = false,
+      auto_source = "sun",
+      day_temp = 6500,
+      night_temp = 3500,
+      transition_min = 60,
+      schedule_start = "18:30",
+      schedule_stop = "06:30",
+      persist = true,
+      format_24h = nil,
+    },
+    weather = {
+      location = nil,        -- nil = auto via IP, or city name e.g. "As-Salt"
+      lat = nil,
+      lon = nil,
+      units = "metric",      -- metric (°C, km/h) | imperial (°F, mph)
+      interval_ms = 900000,  -- 15 minutes
+      format_24h = nil,      -- nil = inherit top-level format_24h
+    },
+    prayers = {
+      city = "Salt",
+      country = "Jordan",
+      method = nil,          -- nil = Aladhan auto-detects for country (Jordan -> method 23)
+      school = nil,          -- nil = standard, 1 = Hanafi
+      format_24h = nil,      -- nil = inherit top-level format_24h
+    },
+    clipboard = {
+      max_items = 100,
+      max_bytes = 20 * 1024 * 1024,
+    },
+    emoji = {
+      max_recents = 50,
+      notify_on_copy = false,
+    },
+    launcher = {
+      terminal = nil,
+      show_hidden = false,
+      notify_on_launch = false,
+    },
+    notifications = {
+      max_items = 100,
+      default_timeout_ms = 5000,
+      critical_timeout_ms = 0,
+      max_toasts = 4,
+      toast_width = 360,
+      dnd_allow_critical = false,
+      show_toasts = true,
+    },
+    lock = {
+      format_24h = nil,      -- nil = inherit top-level format_24h
+      show_date = true,
+      date_format = "%A, %d %B",
+      clock_size = 96,
+      date_size = 18,
+      placeholder = "Password...",
+      input_width = 320,
+      input_height = 44,
+    },
+    layout = { start = {}, center = {}, ["end"] = {} },
+  }
+end
+
+local VALID_POS = { top = true, bottom = true, left = true, right = true }
+
+function M.load(configPath, settingsPath)
+  local base = defaults()
+  local userConfig
+  local chunk, err = loadfile(configPath)
+  if not chunk then
+    util.log("warn", "config %s not loaded: %s (using defaults)", configPath, tostring(err))
+  else
+    local ok, res = pcall(chunk)
+    if ok and type(res) == "table" then
+      userConfig = util.merge(res)
+    else
+      util.log("error", "config %s failed: %s (using defaults)", configPath, tostring(res))
+    end
+  end
+
+  -- Named sections are maps. An empty section means no overrides; nested
+  -- lists such as bar.outputs may still deliberately be empty.
+  if userConfig then
+    for name, value in pairs(base) do
+      local override = userConfig[name]
+      if type(value) == "table" and override ~= nil then
+        if type(override) ~= "table" or #override > 0 then
+          util.log("warn", "config.%s must be a table of options, using defaults", name)
+          userConfig[name] = nil
+        elseif next(override) == nil then
+          userConfig[name] = nil
+        end
+      end
+    end
+  end
+  local config = userConfig and next(userConfig) and util.deepMerge(base, userConfig) or base
+
+  -- Validate the bits that would otherwise fail deep inside the toolkit.
+  if not VALID_POS[config.bar.position] then
+    util.log("warn", "bar.position %q invalid, using top", tostring(config.bar.position))
+    config.bar.position = "top"
+  end
+  for _, k in ipairs({ "size", "padding", "spacing", "rounding", "border_width" }) do
+    if type(config.bar[k]) ~= "number" or config.bar[k] < 0 then
+      util.log("warn", "bar.%s invalid, using default", k)
+      config.bar[k] = base.bar[k]
+    end
+  end
+  if type(config.bar.margin) ~= "table" then
+    util.log("warn", "bar.margin invalid, using defaults")
+    config.bar.margin = base.bar.margin
+  end
+  config.bar.margin = util.merge(base.bar.margin, config.bar.margin)
+
+  local preferences = Settings.model(config)
+  preferences.path = settingsPath or Settings.path(configPath)
+  local values, revision = Settings.read(preferences.path)
+  if values then
+    preferences.apply(values)
+    preferences.running = values
+  else
+    util.log("warn", "settings %s not loaded: %s", preferences.path, tostring(revision))
+    preferences.running = {}
+  end
+
+  if config.weather.format_24h == nil then config.weather.format_24h = config.format_24h end
+  if config.prayers.format_24h == nil then config.prayers.format_24h = config.format_24h end
+  if config.nightlight.format_24h == nil then config.nightlight.format_24h = config.format_24h end
+
+  return config, preferences
+end
+
+return M

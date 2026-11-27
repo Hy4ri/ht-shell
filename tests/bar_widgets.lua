@@ -1,0 +1,96 @@
+-- Run from the project root with Lua 5.4+.
+local icons = require("lib.bar_icons")
+local colors = require("colors")
+
+assert(icons.pick({ on = "BT" }, "on", "bluetooth") == "BT")
+assert(icons.pick({}, "on", "bluetooth") == icons.bluetooth)
+local svg = icons.svg(icons.bluetooth, colors.fg, 16)
+assert(svg:find('width="16"', 1, true) and svg:find(colors.fg, 1, true))
+assert(icons.svg(icons.bluetooth, colors.fg, 16) == svg)
+
+local Widget = require("lib.widget")
+local function builder(kind)
+  return { begin = function()
+    local el = { kind = kind, children = {} }
+    function el:addChild(child) table.insert(self.children, child) end
+    function el:setPositionFlag(flag) self.flag = flag end
+    function el:setText(value) self.value = value end
+    local b = {}
+    for _, k in ipairs({ "size", "gap", "color", "fontSize" }) do b[k] = function() return b end end
+    function b:text(value) el.value = value; return b end
+    function b:data(data) el.data = data; return b end
+    function b:commence() return el end
+    return b
+  end }
+end
+local ht = {
+  ImageBuilder = builder("image"), TextBuilder = builder("text"),
+  RowLayoutBuilder = builder("row"), ColumnLayoutBuilder = builder("column"),
+  HT_POSITION_FLAG_VCENTER = 1, HT_POSITION_FLAG_HCENTER = 2,
+  dynamicSize = function() end, color = function() end, fontSize = function() end,
+}
+local layouts = 0
+local widget = setmetatable({
+  ctx = { ht = ht }, style = { fg = colors.fg }, padding = 6,
+  setContent = function(self, content) self.content = content; layouts = layouts + 1 end,
+  onContentChanged = function() layouts = layouts + 1 end,
+}, { __index = Widget })
+local label = widget:iconLabel()
+label:set(icons.battery, "10%")
+local row = widget.content
+assert(row.kind == "row" and row.children[1].kind == "image" and row.children[2].value == "10%")
+assert(row.children[1].flag == ht.HT_POSITION_FLAG_VCENTER)
+label:set(icons.battery, "10%")
+assert(layouts == 1)
+label:set(icons.battery, "9%")
+assert(widget.content == row and layouts == 2 and row.children[2].value == "9%")
+label:set(icons.battery, "9%", colors.status_warning)
+assert(widget.content ~= row and widget.content.children[1].data:find(colors.status_warning, 1, true))
+label:set(nil)
+assert(widget.content == nil and widget.padding == 0)
+widget.vertical = true
+label:set("BAT", "9%")
+assert(widget.content.kind == "column" and widget.padding == 6)
+assert(widget.content.children[1].value == "BAT")
+assert(widget.content.children[2].flag == ht.HT_POSITION_FLAG_HCENTER)
+assert(require("lib.util").truncate("أبجد", 3) == "أب…")
+
+-- Check the public setup/subscription seam, without a compositor or D-Bus.
+local function reactive(name, service, api, override)
+  package.loaded["lib." .. service] = api or {}
+  local mod = require("widgets." .. name)
+  local w = {
+    opts = require("lib.util").merge(mod.defaults, override),
+    iconLabel = function(self) return { set = function(_, ...)
+      self.presentation = table.pack(...)
+    end } end,
+    subscribe = function(self, _, fn) self.update = function(st) fn(self, st) end end,
+    setSelected = function(self, selected) self.selected = selected end,
+  }
+  mod.setup(w)
+  return w
+end
+local vol = reactive("volume", "audio")
+vol.update({ available = true, sink = { percent = 75 } })
+assert(vol.presentation[1] == icons.volume_high and vol.presentation[2] == "75%")
+vol.update({ available = true, sink = { percent = 75, muted = true } })
+assert(vol.presentation[1] == icons.volume_off and vol.presentation[2] == nil and vol.selected)
+local net = reactive("network", "network", nil, { show_ssid = false, icons = { wifi = "Custom" } })
+net.update({ connected = true, primary = { type = "wifi", ssid = "Network", signal = 52 } })
+assert(net.presentation[1] == "Custom" and net.presentation[2] == "52%")
+net.update({ connected = false })
+assert(net.presentation[1] == icons.wifi_off and net.presentation[3] == colors.fg_muted)
+local bt = reactive("bluetooth", "bluetooth", nil, { hide_when_off = true })
+bt.update({ available = true, powered = false })
+assert(bt.presentation[1] == nil)
+bt.update({ available = true, powered = true, connected = {{ name = "Device", battery = 88 }} })
+assert(bt.presentation[1] == icons.bluetooth_connected and bt.presentation[2] == "Device 88%")
+local notif = reactive("notifications", "notifications")
+notif.update({ available = true, unread = 3, dnd = true })
+assert(notif.presentation[1] == icons.bell_off and notif.presentation[2] == "3" and notif.selected)
+local weather = reactive("weather", "weather", { formatTemp = function(n) return n .. "°C" end })
+weather.update({ready = true, current = { key = "clear_night", temp_c = 17 }})
+assert(weather.presentation[1] == icons.moon and weather.presentation[2] == "17°C")
+weather.update({error = "offline"})
+assert(weather.presentation[1] == icons.cloud and weather.presentation[3] == colors.status_warning)
+print("bar widget visual regressions passed")
