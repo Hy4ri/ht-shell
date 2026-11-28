@@ -16,6 +16,7 @@ local launcher = require("lib.launcher")
 local notifications = require("lib.notifications")
 local audio = require("lib.audio")
 local media = require("lib.media")
+local power = require("lib.power")
 local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
 local WidgetSpec = require("lib.widget_spec")
@@ -40,6 +41,7 @@ local panels = {
   { "audioPanel", require("lib.audio_panel"), "toggleAudio", true },
   { "mediaPanel", require("lib.media_panel"), "toggleMedia" },
   { "settingsPanel", require("lib.settings_panel") },
+  { "powerPanel", require("lib.power_panel") },
 }
 
 local function resolveOutput(backend, explicit, preferFocused)
@@ -70,6 +72,7 @@ local function startServices(backend, ctx, config)
   notifications.init(backend, config.notifications)
   audio.init(ctx, config.audio)
   media.init(backend)
+  power.init(backend)
 end
 
 local function mountOutputs(app)
@@ -187,8 +190,15 @@ function M.start(ht, backend, config, trace, preferences)
     if output then app.settingsPanel:toggle(output) end
   end
 
+  function app.togglePower(output)
+    if app.isLocked() then return end
+    output = resolveOutput(backend, output, true)
+    if output then app.powerPanel:toggle(output) end
+  end
+
   function app.lock()
     app.settingsPanel:close()
+    app.powerPanel:close()
     return app.lockScreen:lock()
   end
 

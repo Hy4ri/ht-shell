@@ -7,7 +7,7 @@ local widgets = {
   {"clock", "Clock"}, {"emoji", "Emoji"}, {"events", "Events"}, {"idle", "Idle"},
   {"launcher", "App launcher"}, {"lock", "Lock screen"}, {"media", "Media"},
   {"network", "Network"}, {"nightlight", "Night light"}, {"notifications", "Notifications"},
-  {"prayers", "Prayer times"}, {"title", "Window title"}, {"tray", "System tray"},
+  {"power", "Power menu"}, {"prayers", "Prayer times"}, {"title", "Window title"}, {"tray", "System tray"},
   {"volume", "Volume"}, {"wallpaper", "Wallpaper"}, {"weather", "Weather"},
   {"workspaces", "Workspaces"},
 }
@@ -19,7 +19,7 @@ local widgetPanels = {
   clipboard = {"toggleClipboard", "Clipboard history"}, emoji = {"toggleEmoji", "Emoji picker"},
   idle = {"toggleIdle", "Idle controls"}, media = {"toggleMedia", "Media controls"},
   network = {"toggleNetwork", "Network controls"}, nightlight = {"toggleNightLight", "Live night light"},
-  notifications = {"toggleNotifications", "Notification center"}, prayers = {"togglePrayers", "Prayer schedule"},
+  notifications = {"toggleNotifications", "Notification center"}, power = {"togglePower", "Power menu"}, prayers = {"togglePrayers", "Prayer schedule"},
   volume = {"toggleAudio", "Audio mixer"}, wallpaper = {"togglePicker", "Wallpaper picker"},
   weather = {"toggleWeather", "Weather forecast"},
 }
@@ -89,6 +89,10 @@ local shell = {
   {"Emoji", "emoji", {field("max_recents", number(1, 500), "Recent emoji limit"), field("notify_on_copy", "boolean")}},
   {"App launcher", "launcher", {field("terminal", "text?", "Terminal command"), field("show_hidden", "boolean"),
     field("notify_on_launch", "boolean")}},
+  {"Power menu", "power", {
+    field("confirm", "boolean", "Confirm destructive actions"),
+    field("lock_before_sleep", "boolean", "Lock before sleep"),
+  }, nil, "togglePower", "Power menu"},
   {"Lock screen", "lock", {
     field("format_24h", inherit, "Clock format"), field("show_date", "boolean"), field("date_format", "date"),
     field("clock_size", number(10, 200)), field("date_size", number(8, 96)), field("placeholder", "text"),
@@ -144,6 +148,7 @@ local widgetRules = {
   emoji = {label = "text?"},
   clipboard = {label = "text?"},
   lock = {label = "text?"},
+  power = {label = "text?"},
   wallpaper = {label = "text?"},
   notifications = {label = "text?", dnd_label = "text?"},
   prayers = {loading_text = "text?", error_text = "text?"},

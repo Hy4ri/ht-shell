@@ -110,6 +110,10 @@ local function defaults()
       dnd_allow_critical = false,
       show_toasts = true,
     },
+    power = {
+      confirm = true,           -- ask confirmation for Log Out, Reboot, Shut Down
+      lock_before_sleep = true, -- lock session before Sleep / Hibernate
+    },
     lock = {
       format_24h = nil,      -- nil = inherit top-level format_24h
       show_date = true,

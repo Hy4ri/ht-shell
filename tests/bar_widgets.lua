@@ -93,4 +93,24 @@ weather.update({ready = true, current = { key = "clear_night", temp_c = 17 }})
 assert(weather.presentation[1] == icons.moon and weather.presentation[2] == "17°C")
 weather.update({error = "offline"})
 assert(weather.presentation[1] == icons.cloud and weather.presentation[3] == colors.status_warning)
+for _, name in ipairs({ "power", "reboot", "logout", "hibernate" }) do
+  local s = icons.svg(icons[name], colors.fg, 24)
+  assert(s and s:find("viewBox=\"0 0 24 24\"", 1, true), "missing icon: " .. name)
+end
+local powerMod = require("widgets.power")
+local powerCalls = {}
+local powerW = {
+  opts = require("lib.util").merge(powerMod.defaults),
+  bar = { output = "out1", app = {
+    togglePower = function(o) powerCalls[#powerCalls + 1] = "toggle:" .. o end,
+    lock = function() powerCalls[#powerCalls + 1] = "lock" end,
+  } },
+  icon = function(_, i) return { icon = i } end,
+  setContent = function(self, c) self.content = c end,
+}
+powerMod.setup(powerW)
+assert(powerW.content.icon == icons.power)
+powerMod.on.left_click(powerW)
+powerMod.on.right_click(powerW)
+assert(powerCalls[1] == "toggle:out1" and powerCalls[2] == "lock")
 print("bar widget visual regressions passed")

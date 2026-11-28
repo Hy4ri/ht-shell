@@ -249,7 +249,7 @@ local function testApp()
   local calls = {}
   local function note(...) calls[#calls + 1] = { ... } end
   local names = { "hypr", "tray", "network", "battery", "bluetooth", "idle", "weather",
-    "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "media" }
+    "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "media", "power" }
   for _, name in ipairs(names) do
     package.loaded["lib." .. name] = { init = function(...) note(name, ...) end }
   end
@@ -258,7 +258,7 @@ local function testApp()
   require("lib.nightlight").reapply = function() note("reapply") end
   local views = { "picker", "tray_menu", "network_panel", "battery_panel", "bluetooth_panel", "idle_panel",
     "nightlight_panel", "weather_panel", "prayers_panel", "clipboard_panel", "emoji_panel", "launcher_panel",
-    "notification_panel", "notification_toasts", "lockscreen", "audio_panel", "media_panel", "settings_panel" }
+    "notification_panel", "notification_toasts", "lockscreen", "audio_panel", "media_panel", "settings_panel", "power_panel" }
   for _, name in ipairs(views) do
     package.loaded["lib." .. name] = {
       new = function()
@@ -345,7 +345,7 @@ end
 
 local function testTriggers()
   local app, fired = {}, {}
-  for _, action in ipairs({ "lock", "toggleEmoji", "toggleLauncher", "toggleAudio", "toggleSettings" }) do
+  for _, action in ipairs({ "lock", "toggleEmoji", "toggleLauncher", "toggleAudio", "toggleSettings", "togglePower" }) do
     app[action] = function()
       fired[#fired + 1] = action
       if action == "toggleEmoji" then error("mock panel failure") end
@@ -360,14 +360,14 @@ local function testTriggers()
   require("lib.triggers").start(backend, app, base)
   tick()
   eq(#fired, 0) -- stale flags are ignored at launch
-  for _, ext in ipairs({ "lock", "emoji", "launcher", "audio", "settings" }) do flag(ext) end
+  for _, ext in ipairs({ "lock", "emoji", "launcher", "audio", "settings", "power" }) do flag(ext) end
   local run = tick
   tick = nil
   run()
-  eq(table.concat(fired, ","), "lock,toggleEmoji,toggleLauncher,toggleAudio,toggleSettings")
+  eq(table.concat(fired, ","), "lock,toggleEmoji,toggleLauncher,toggleAudio,toggleSettings,togglePower")
   assert(logs[#logs]:match("error: toggleEmoji"))
   tick()
-  eq(#fired, 5) -- unlink is the consume operation
+  eq(#fired, 6) -- unlink is the consume operation
 end
 
 testTarget()
@@ -376,5 +376,48 @@ testConfig()
 testSettings()
 testModalScroll()
 testApp()
+local function testPower()
+  package.loaded["lib.power"] = nil
+  local spawned, dispatched = {}, {}
+  local util = require("lib.util")
+  local hypr = require("lib.hypr")
+  local origSpawn, origDispatch = util.spawn, hypr.dispatch
+  util.spawn = function(cmd) spawned[#spawned + 1] = cmd end
+  hypr.dispatch = function(expr) dispatched[#dispatched + 1] = expr end
+  local power = require("lib.power")
+  eq(#power.ACTIONS, 6)
+  eq(power.needsConfirm("lock", { confirm = true }), false)
+  eq(power.needsConfirm("suspend", { confirm = true }), false)
+  eq(power.needsConfirm("shutdown", { confirm = true }), true)
+  eq(power.needsConfirm("shutdown", { confirm = false }), false)
+  eq(power.formatUptime(45), "Up 0m")
+  eq(power.formatUptime(3720), "Up 1h 2m")
+  eq(power.formatUptime(90000), "Up 1d 1h")
+  local locked, timerFn = 0, nil
+  local mockApp = {
+    lock = function() locked = locked + 1; return true end,
+    isLocked = function() return false end,
+    config = { power = { lock_before_sleep = true } },
+    ctx = { backend = { addTimer = function(_, ms, fn) eq(ms, 250); timerFn = fn end } },
+  }
+  assert(power.execute("lock", mockApp))
+  eq(locked, 1)
+  assert(power.execute("logout", mockApp))
+  eq(dispatched[1], "hl.dsp.exit()")
+  assert(power.execute("suspend", mockApp))
+  eq(locked, 2)
+  eq(#spawned, 0)
+  timerFn()
+  eq(spawned[1], "systemctl suspend")
+  assert(power.execute("reboot", mockApp))
+  eq(spawned[2], "systemctl reboot")
+  assert(power.execute("shutdown", mockApp, { config = { commands = { shutdown = "custom-off" } } }))
+  eq(spawned[3], "custom-off")
+  local ok, err = power.execute("bogus", mockApp)
+  eq(ok, false); eq(err, "unknown action")
+  util.spawn, hypr.dispatch = origSpawn, origDispatch
+end
+
 testTriggers()
+testPower()
 print("ht-shell tests passed")

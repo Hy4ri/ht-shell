@@ -8,6 +8,7 @@ local actions = {
   { ".launcher", "toggleLauncher" },
   { ".audio", "toggleAudio" },
   { ".settings", "toggleSettings" },
+  { ".power", "togglePower" },
 }
 
 function M.start(backend, app, base)
