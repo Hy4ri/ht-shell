@@ -3,7 +3,7 @@ local util = require("lib.util")
 local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
-  {"battery", "Battery"}, {"bluetooth", "Bluetooth"}, {"clipboard", "Clipboard"},
+  {"battery", "Battery"}, {"bluetooth", "Bluetooth"}, {"brightness", "Brightness"}, {"clipboard", "Clipboard"},
   {"clock", "Clock"}, {"emoji", "Emoji"}, {"events", "Events"}, {"idle", "Idle"},
   {"launcher", "App launcher"}, {"lock", "Lock screen"}, {"media", "Media"},
   {"network", "Network"}, {"nightlight", "Night light"}, {"notifications", "Notifications"},
@@ -16,6 +16,7 @@ for _, item in ipairs(widgets) do widgetNames[item[1]] = item[2] end
 
 local widgetPanels = {
   battery = {"toggleBattery", "Battery status"}, bluetooth = {"toggleBluetooth", "Bluetooth controls"},
+  brightness = {"toggleBrightness", "Brightness controls"},
   clipboard = {"toggleClipboard", "Clipboard history"}, emoji = {"toggleEmoji", "Emoji picker"},
   idle = {"toggleIdle", "Idle controls"}, media = {"toggleMedia", "Media controls"},
   network = {"toggleNetwork", "Network controls"}, nightlight = {"toggleNightLight", "Live night light"},
@@ -78,6 +79,12 @@ local shell = {
     field("poll_ms", number(100, 60000), "Background refresh (ms)"),
     field("panel_poll_ms", number(100, 60000), "Mixer refresh (ms)"),
   }, nil, "toggleAudio", "Audio mixer"},
+  {"Brightness", "brightness", {
+    field("step", number(1, 100), "Brightness step (%)"), field("min_percent", number(0, 50), "Minimum backlight (%)"),
+    field("ddc", "boolean", "External DDC/CI monitors"), field("keyboard", "boolean", "Keyboard backlight"),
+    field("poll_ms", number(100, 60000), "Background refresh (ms)"),
+    field("panel_poll_ms", number(100, 60000), "Panel refresh (ms)"),
+  }, nil, "toggleBrightness", "Brightness panel"},
   {"Notifications", "notifications", {
     field("show_toasts", "boolean", "Show pop-ups"), field("dnd_allow_critical", "boolean", "Allow critical in DND"),
     field("max_items", number(1, 1000), "History limit"), field("max_toasts", number(1, 20), "Visible pop-up limit"),
@@ -136,6 +143,7 @@ local widgetIconKeys = {
   media = "prev play pause next playing paused stopped",
   network = "ethernet wifi vpn connecting offline",
   nightlight = "off on auto_day blocked unavailable",
+  brightness = "low mid high unavailable",
   volume = "zero low mid high muted mic_muted unavailable",
   weather = "clear_day clear_night partly_cloudy overcast fog drizzle rain freezing_rain snow showers thunderstorm loading error",
 }
@@ -154,6 +162,7 @@ local widgetRules = {
     hide_devices_when_full = inheritHidden,
   },
   media = {scroll_action = choices("none", "track", "volume"), volume_step = number(0.01, 1, "decimal")},
+  brightness = {step = number(1, 100), dim_percent = number(1, 90)},
   network = {speed_interval = number(100, 60000)},
 }
 local placement = choices({"hidden", "Hidden"}, {"start", "Start"}, {"center", "Center"}, {"end", "End"})

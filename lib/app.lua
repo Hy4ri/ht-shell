@@ -15,6 +15,7 @@ local emoji = require("lib.emoji")
 local launcher = require("lib.launcher")
 local notifications = require("lib.notifications")
 local audio = require("lib.audio")
+local brightness = require("lib.brightness")
 local media = require("lib.media")
 local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
@@ -38,6 +39,7 @@ local panels = {
   { "notificationToasts", require("lib.notification_toasts") },
   { "lockScreen", require("lib.lockscreen") },
   { "audioPanel", require("lib.audio_panel"), "toggleAudio", true },
+  { "brightnessPanel", require("lib.brightness_panel"), "toggleBrightness", true },
   { "mediaPanel", require("lib.media_panel"), "toggleMedia" },
   { "settingsPanel", require("lib.settings_panel") },
 }
@@ -69,6 +71,7 @@ local function startServices(backend, ctx, config)
   launcher.init(backend, config.launcher)
   notifications.init(backend, config.notifications)
   audio.init(ctx, config.audio)
+  brightness.init(backend, config.brightness)
   media.init(backend)
 end
 
@@ -107,6 +110,7 @@ local function mountOutputs(app)
   app.outputConnection = backend:onOutputAdded(function(output)
     attach(output)
     nightlight.reapply()
+    brightness.rescan(true)
   end)
 end
 

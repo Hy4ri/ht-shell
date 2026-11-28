@@ -7,6 +7,7 @@ local actions = {
   { ".emoji", "toggleEmoji" },
   { ".launcher", "toggleLauncher" },
   { ".audio", "toggleAudio" },
+  { ".brightness", "toggleBrightness" },
   { ".settings", "toggleSettings" },
 }
 

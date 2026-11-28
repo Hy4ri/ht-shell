@@ -1,0 +1,563 @@
+-- Brightness service for ht-shell: internal backlight (sysfs + brightnessctl),
+-- external DDC/CI monitors (ddcutil), and optional keyboard backlight (sysfs leds).
+-- Reads internal backlight & keyboard LEDs directly from /sys via io.open (zero forks).
+-- Debounces DDC/CI writes so slider drags and rapid scrolls stay responsive.
+local util = require("lib.util")
+
+local M = {}
+
+local state = {
+  available = false,
+  displays = {},   -- list of { id, kind, device|bus, connector, name, current, max, percent, path? }
+  primary = nil,   -- preferred display (first backlight, else first display)
+  keyboard = nil,  -- { device, name, current, max, path } or nil
+  scanning = false,
+}
+
+local cfg = {
+  poll_ms = 2000,
+  panel_poll_ms = 500,
+  step = 5,
+  min_percent = 1,
+  ddc = true,
+  ddc_debounce_ms = 120,
+  keyboard = true,
+}
+
+local backend = nil
+local pollTimer = nil
+local ddcScanTimer = nil
+local ddcWriteTimers = {}
+local panelOpen = false
+local lastSig = nil
+local listeners = {}
+local savedBeforeDim = {}
+
+local function clamp(n, lo, hi)
+  if n < lo then return lo end
+  if n > hi then return hi end
+  return n
+end
+
+local function safeName(s)
+  return type(s) == "string" and s:match("^[%w%-%._:]+$") ~= nil
+end
+
+local function readNumber(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local raw = f:read("*a")
+  f:close()
+  return tonumber(raw and raw:match("%-?%d+"))
+end
+
+local function readLine(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local line = f:read("*l")
+  f:close()
+  return line and line:gsub("^%s+", ""):gsub("%s+$", "") or nil
+end
+
+local function writeFile(path, text)
+  local f = io.open(path, "w")
+  if not f then return false end
+  local ok = f:write(tostring(text))
+  f:close()
+  return ok ~= nil
+end
+
+local function toPercent(current, max)
+  if not current or not max or max <= 0 then return 0 end
+  return clamp(math.floor(current * 100 / max + 0.5), 0, 100)
+end
+
+local function cleanMonitorName(raw)
+  if not raw or raw == "" then return nil end
+  local parts = {}
+  for part in raw:gmatch("[^:]+") do
+    local trimmed = part:gsub("^%s+", ""):gsub("%s+$", "")
+    if trimmed ~= "" then parts[#parts + 1] = trimmed end
+  end
+  if #parts >= 2 then return parts[2] end
+  if #parts == 1 then return parts[1] end
+  return nil
+end
+
+function M.parseDdcDetect(out)
+  local found = {}
+  if not out or out == "" then return found end
+
+  local cur = nil
+  local function flush()
+    if cur and cur.valid and cur.bus then
+      local label = cur.monitor or ("Display " .. tostring(cur.display or cur.bus))
+      if cur.connector and cur.connector ~= "" then
+        label = cur.connector .. (cur.monitor and (" · " .. cur.monitor) or "")
+      end
+      found[#found + 1] = {
+        id = "ddc:" .. tostring(cur.bus),
+        kind = "ddc",
+        bus = cur.bus,
+        display = cur.display,
+        connector = cur.connector,
+        name = label,
+        current = 100,
+        max = 100,
+        percent = 100,
+      }
+    end
+    cur = nil
+  end
+
+  for line in (out .. "\n"):gmatch("([^\n]*)\n") do
+    local disp = line:match("^Display%s+(%d+)")
+    if disp then
+      flush()
+      cur = { valid = true, display = tonumber(disp) }
+    elseif line:match("^Invalid display") then
+      flush()
+      cur = { valid = false }
+    elseif cur and cur.valid then
+      local bus = line:match("I2C bus:%s*/dev/i2c%-(%d+)")
+      if bus then cur.bus = tonumber(bus) end
+      local conn = line:match("DRM connector:%s*card%d+%-([%w%-%_]+)")
+      if conn then cur.connector = conn end
+      local mon = line:match("Monitor:%s*(.+)$")
+      if mon then cur.monitor = cleanMonitorName(mon) end
+    end
+  end
+  flush()
+  return found
+end
+
+function M.parseVcp10(out)
+  if not out or out == "" then return nil, nil end
+  -- Brief format: "VCP 10 C 75 100"
+  local cur, max = out:match("VCP%s+10%s+%a+%s+(%d+)%s+(%d+)")
+  if cur and max then
+    return tonumber(cur), tonumber(max)
+  end
+  -- Verbose fallback: "current value =    75, max value =   100"
+  cur = out:match("current value%s*=%s*(%d+)")
+  max = out:match("max value%s*=%s*(%d+)")
+  if cur and max then
+    return tonumber(cur), tonumber(max)
+  end
+  return nil, nil
+end
+
+local function stateSignature(st)
+  local parts = { st.available and "1" or "0", st.scanning and "1" or "0" }
+  for _, d in ipairs(st.displays or {}) do
+    parts[#parts + 1] = table.concat({
+      d.id or "",
+      d.name or "",
+      d.connector or "",
+      tostring(d.current or 0),
+      tostring(d.max or 0),
+      tostring(d.percent or 0),
+    }, ":")
+  end
+  if st.keyboard then
+    parts[#parts + 1] = "kbd:" .. tostring(st.keyboard.device) .. ":"
+      .. tostring(st.keyboard.current) .. "/" .. tostring(st.keyboard.max)
+  end
+  return table.concat(parts, "|")
+end
+
+local function emit(force)
+  local sig = stateSignature(state)
+  if not force and sig == lastSig then return end
+  lastSig = sig
+  for i = #listeners, 1, -1 do
+    local ok, err = xpcall(listeners[i], debug.traceback, state)
+    if not ok then util.log("error", "brightness listener: %s", tostring(err)) end
+  end
+end
+
+local function updatePrimary()
+  state.primary = nil
+  for _, d in ipairs(state.displays) do
+    if d.kind == "backlight" then
+      state.primary = d
+      break
+    end
+  end
+  if not state.primary then
+    state.primary = state.displays[1]
+  end
+  state.available = #state.displays > 0
+end
+
+local function scanBacklights()
+  local list = {}
+  local out = util.capture("ls -1 /sys/class/backlight 2>/dev/null")
+  if not out or out == "" then return list end
+
+  local rank = { raw = 1, platform = 2, firmware = 3 }
+  for dev in out:gmatch("[^\r\n]+") do
+    if safeName(dev) then
+      local dir = "/sys/class/backlight/" .. dev
+      local max = readNumber(dir .. "/max_brightness")
+      local cur = readNumber(dir .. "/brightness") or readNumber(dir .. "/actual_brightness")
+      if max and max > 0 and cur then
+        local devLink = util.capture("readlink " .. util.shellQuote(dir .. "/device") .. " 2>/dev/null")
+        local conn = devLink and devLink:match("card%d+%-([%w%-%_]+)") or nil
+        local btype = readLine(dir .. "/type") or "raw"
+        local label = conn and (conn .. " · Built-in") or dev
+        list[#list + 1] = {
+          id = "backlight:" .. dev,
+          kind = "backlight",
+          device = dev,
+          connector = conn,
+          name = label,
+          path = dir,
+          current = cur,
+          max = max,
+          percent = toPercent(cur, max),
+          _rank = rank[btype] or 4,
+        }
+      end
+    end
+  end
+  table.sort(list, function(a, b)
+    if a._rank ~= b._rank then return a._rank < b._rank end
+    return a.device < b.device
+  end)
+  return list
+end
+
+local function scanKeyboard()
+  if cfg.keyboard == false then return nil end
+  local out = util.capture("ls -1 /sys/class/leds 2>/dev/null")
+  if not out or out == "" then return nil end
+  for dev in out:gmatch("[^\r\n]+") do
+    if safeName(dev) and dev:lower():find("kbd_backlight", 1, true) then
+      local dir = "/sys/class/leds/" .. dev
+      local max = readNumber(dir .. "/max_brightness")
+      local cur = readNumber(dir .. "/brightness")
+      if max and max > 0 and cur then
+        return {
+          device = dev,
+          name = "Keyboard backlight",
+          path = dir,
+          current = cur,
+          max = max,
+        }
+      end
+    end
+  end
+  return nil
+end
+
+local function readDdcDisplay(d)
+  local cmd = string.format(
+    "ddcutil --bus %d --skip-ddc-checks --noverify getvcp 10 --brief 2>/dev/null",
+    d.bus
+  )
+  local cur, max = M.parseVcp10(util.capture(cmd))
+  if cur and max and max > 0 then
+    d.current = cur
+    d.max = max
+    d.percent = toPercent(cur, max)
+    return true
+  end
+  return false
+end
+
+local function scanDdc()
+  if cfg.ddc == false then return {} end
+  local out = util.capture("ddcutil detect --brief 2>/dev/null")
+  local found = M.parseDdcDetect(out)
+  local valid = {}
+  for _, d in ipairs(found) do
+    if readDdcDisplay(d) then
+      valid[#valid + 1] = d
+    end
+  end
+  return valid
+end
+
+local function mergeDisplays(backlights, ddcs)
+  local merged = {}
+  for _, d in ipairs(backlights) do merged[#merged + 1] = d end
+  for _, d in ipairs(ddcs) do merged[#merged + 1] = d end
+  state.displays = merged
+  updatePrimary()
+end
+
+-- Fast, zero-fork poll of sysfs backlights and keyboard backlight.
+function M.refreshSysfs()
+  local changed = false
+  for _, d in ipairs(state.displays) do
+    if d.kind == "backlight" and d.path then
+      local cur = readNumber(d.path .. "/brightness") or readNumber(d.path .. "/actual_brightness")
+      if cur and cur ~= d.current then
+        d.current = cur
+        d.percent = toPercent(cur, d.max)
+        changed = true
+      end
+    end
+  end
+  if state.keyboard and state.keyboard.path then
+    local cur = readNumber(state.keyboard.path .. "/brightness")
+    if cur and cur ~= state.keyboard.current then
+      state.keyboard.current = cur
+      changed = true
+    end
+  end
+  if changed then emit(false) end
+  return state
+end
+
+function M.refreshDdc()
+  if cfg.ddc == false then return state end
+  local changed = false
+  for _, d in ipairs(state.displays) do
+    if d.kind == "ddc" then
+      local oldCur = d.current
+      if readDdcDisplay(d) and d.current ~= oldCur then
+        changed = true
+      end
+    end
+  end
+  if changed then emit(false) end
+  return state
+end
+
+function M.rescan(includeDdc)
+  local backlights = scanBacklights()
+  state.keyboard = scanKeyboard()
+
+  local existingDdc = {}
+  for _, d in ipairs(state.displays) do
+    if d.kind == "ddc" then existingDdc[#existingDdc + 1] = d end
+  end
+
+  if includeDdc == false then
+    mergeDisplays(backlights, existingDdc)
+    emit(false)
+    return state
+  end
+
+  state.scanning = true
+  mergeDisplays(backlights, existingDdc)
+  emit(false)
+
+  local ddcs = scanDdc()
+  state.scanning = false
+  mergeDisplays(backlights, ddcs)
+  emit(true)
+  return state
+end
+
+function M.find(target)
+  if not target or target == "primary" then return state.primary end
+  for _, d in ipairs(state.displays) do
+    if d.id == target or d.connector == target or d.device == target then
+      return d
+    end
+  end
+  return nil
+end
+
+function M.forOutput(port)
+  if port then
+    for _, d in ipairs(state.displays) do
+      if d.connector == port then return d end
+    end
+  end
+  return state.primary
+end
+
+function M.step()
+  return cfg.step or 5
+end
+
+function M.minPercent()
+  return cfg.min_percent or 1
+end
+
+local function writeBacklight(d, raw)
+  if d.path and writeFile(d.path .. "/brightness", raw) then
+    return true
+  end
+  if not safeName(d.device) then return false end
+  local cmd = string.format(
+    "brightnessctl -q -d %s set %d >/dev/null 2>&1",
+    util.shellQuote(d.device),
+    raw
+  )
+  local ok = os.execute(cmd)
+  return ok == true or ok == 0
+end
+
+local function writeDdc(d)
+  local bus = d.bus
+  local function flush()
+    ddcWriteTimers[bus] = nil
+    local targetVal = d.current
+    local cmd = string.format(
+      "ddcutil --bus %d --skip-ddc-checks --noverify setvcp 10 %d >/dev/null 2>&1 &",
+      bus,
+      targetVal
+    )
+    os.execute(cmd)
+  end
+
+  if ddcWriteTimers[bus] then
+    pcall(function() ddcWriteTimers[bus]:cancel() end)
+    ddcWriteTimers[bus] = nil
+  end
+  local delay = cfg.ddc_debounce_ms or 120
+  if backend and delay > 0 then
+    ddcWriteTimers[bus] = backend:addTimer(delay, flush)
+  else
+    flush()
+  end
+  return true
+end
+
+function M.setPercent(target, pct)
+  local d = type(target) == "table" and target or M.find(target)
+  if not d or not d.max or d.max <= 0 then return false end
+
+  local minPct = d.kind == "backlight" and (cfg.min_percent or 1) or 0
+  local clamped = clamp(math.floor((tonumber(pct) or 0) + 0.5), minPct, 100)
+  local raw = clamp(math.floor(d.max * clamped / 100 + 0.5), minPct > 0 and 1 or 0, d.max)
+
+  d.current = raw
+  d.percent = clamped
+  emit(false)
+
+  if d.kind == "backlight" then
+    writeBacklight(d, raw)
+    return true
+  elseif d.kind == "ddc" then
+    return writeDdc(d)
+  end
+  return false
+end
+
+function M.adjust(target, delta)
+  local d = type(target) == "table" and target or M.find(target)
+  if not d then return false end
+  local step = tonumber(delta) or M.step()
+  return M.setPercent(d, (d.percent or 0) + step)
+end
+
+function M.setAllPercent(pct)
+  local ok = false
+  for _, d in ipairs(state.displays) do
+    if M.setPercent(d, pct) then ok = true end
+  end
+  return ok
+end
+
+function M.toggleDim(target, dimPct)
+  local d = type(target) == "table" and target or M.find(target)
+  if not d then return false end
+  dimPct = clamp(tonumber(dimPct) or 20, cfg.min_percent or 1, 90)
+  local prev = savedBeforeDim[d.id]
+  if prev and (d.percent or 0) <= dimPct + 2 then
+    savedBeforeDim[d.id] = nil
+    return M.setPercent(d, prev)
+  end
+  savedBeforeDim[d.id] = d.percent or 100
+  return M.setPercent(d, dimPct)
+end
+
+function M.setKeyboard(level)
+  local k = state.keyboard
+  if not k or not k.max or k.max <= 0 then return false end
+  local val = clamp(math.floor((tonumber(level) or 0) + 0.5), 0, k.max)
+  k.current = val
+  emit(false)
+
+  if k.path and writeFile(k.path .. "/brightness", val) then
+    return true
+  end
+  if safeName(k.device) then
+    os.execute(string.format(
+      "brightnessctl -q -d %s set %d >/dev/null 2>&1",
+      util.shellQuote(k.device),
+      val
+    ))
+    return true
+  end
+  return false
+end
+
+function M.cycleKeyboard()
+  local k = state.keyboard
+  if not k or not k.max or k.max <= 0 then return false end
+  local nextVal = ((k.current or 0) + 1) % (k.max + 1)
+  return M.setKeyboard(nextVal)
+end
+
+function M.get()
+  return state
+end
+
+function M.subscribe(fn)
+  listeners[#listeners + 1] = fn
+  pcall(fn, state)
+  return function()
+    for i = #listeners, 1, -1 do
+      if listeners[i] == fn then
+        table.remove(listeners, i)
+        break
+      end
+    end
+  end
+end
+
+local function schedulePoll()
+  if not backend then return end
+  if pollTimer then
+    pcall(function() pollTimer:cancel() end)
+    pollTimer = nil
+  end
+  local interval = panelOpen and (cfg.panel_poll_ms or 500) or (cfg.poll_ms or 2000)
+  pollTimer = backend:addTimer(interval, function()
+    pollTimer = nil
+    M.refreshSysfs()
+    schedulePoll()
+  end)
+end
+
+function M.setPanelOpen(open)
+  local nextOpen = open == true
+  if panelOpen == nextOpen then return end
+  panelOpen = nextOpen
+  if panelOpen then
+    M.refreshSysfs()
+    if cfg.ddc ~= false and backend then
+      -- Refresh DDC values right after opening without blocking the open frame.
+      backend:addTimer(20, function() M.refreshDdc() end)
+    end
+  end
+  schedulePoll()
+end
+
+function M.init(b, userCfg)
+  backend = b
+  if type(userCfg) == "table" then
+    cfg = util.merge(cfg, userCfg)
+  end
+  -- Instant sysfs discovery so the bar renders built-in brightness on frame 1.
+  M.rescan(false)
+  schedulePoll()
+
+  -- Defer DDC/CI bus probe slightly so startup stays snappy.
+  if cfg.ddc ~= false and backend then
+    if ddcScanTimer then pcall(function() ddcScanTimer:cancel() end) end
+    ddcScanTimer = backend:addTimer(300, function()
+      ddcScanTimer = nil
+      M.rescan(true)
+    end)
+  end
+end
+
+return M
