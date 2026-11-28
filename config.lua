@@ -56,6 +56,7 @@ return {
     },
     ["end"] = {
       "tray",
+      "brightness",
       "volume",
       -- { "battery", hide_when_full = true } or hide_laptop_when_full / hide_devices_when_full
       "battery",

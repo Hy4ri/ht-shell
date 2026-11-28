@@ -57,6 +57,15 @@ local function defaults()
       step = 5,
       max_volume = 1.5,
     },
+    brightness = {
+      poll_ms = 2000,
+      panel_poll_ms = 500,
+      step = 5,
+      min_percent = 1,
+      ddc = true,
+      ddc_debounce_ms = 120,
+      keyboard = true,
+    },
     nightlight = {
       enabled = false,
       temp = 3500,

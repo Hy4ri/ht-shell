@@ -249,16 +249,17 @@ local function testApp()
   local calls = {}
   local function note(...) calls[#calls + 1] = { ... } end
   local names = { "hypr", "tray", "network", "battery", "bluetooth", "idle", "weather",
-    "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "media", "power" }
+    "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "brightness", "media", "power" }
   for _, name in ipairs(names) do
     package.loaded["lib." .. name] = { init = function(...) note(name, ...) end }
   end
   local hypr = require("lib.hypr")
   hypr.state = { focused = "second" }
   require("lib.nightlight").reapply = function() note("reapply") end
+  require("lib.brightness").rescan = function(inc) note("rescan", inc) end
   local views = { "picker", "tray_menu", "network_panel", "battery_panel", "bluetooth_panel", "idle_panel",
     "nightlight_panel", "weather_panel", "prayers_panel", "clipboard_panel", "emoji_panel", "launcher_panel",
-    "notification_panel", "notification_toasts", "lockscreen", "audio_panel", "media_panel", "settings_panel", "power_panel" }
+    "notification_panel", "notification_toasts", "lockscreen", "audio_panel", "brightness_panel", "media_panel", "settings_panel", "power_panel" }
   for _, name in ipairs(views) do
     package.loaded["lib." .. name] = {
       new = function()
@@ -307,10 +308,11 @@ local function testApp()
   eq(app.outputConnection, connection)
   onAdded(third)
   assert(app.wallpapers.third and app.bars.third)
-  eq(calls[#calls][1], "reapply")
+  eq(calls[#calls - 1][1], "reapply")
+  eq(calls[#calls][1], "rescan")
   local before = #calls
   onAdded(third)
-  eq(#calls, before + 1) -- reapply, but do not remount
+  eq(#calls, before + 2) -- reapply + rescan, but do not remount
   app.toggleMedia()
   eq(calls[#calls][2], "first")
   app.toggleAudio()
@@ -345,7 +347,7 @@ end
 
 local function testTriggers()
   local app, fired = {}, {}
-  for _, action in ipairs({ "lock", "toggleEmoji", "toggleLauncher", "toggleAudio", "toggleSettings", "togglePower" }) do
+  for _, action in ipairs({ "lock", "toggleEmoji", "toggleLauncher", "toggleAudio", "toggleBrightness", "toggleSettings", "togglePower" }) do
     app[action] = function()
       fired[#fired + 1] = action
       if action == "toggleEmoji" then error("mock panel failure") end
@@ -360,14 +362,14 @@ local function testTriggers()
   require("lib.triggers").start(backend, app, base)
   tick()
   eq(#fired, 0) -- stale flags are ignored at launch
-  for _, ext in ipairs({ "lock", "emoji", "launcher", "audio", "settings", "power" }) do flag(ext) end
+  for _, ext in ipairs({ "lock", "emoji", "launcher", "audio", "brightness", "settings", "power" }) do flag(ext) end
   local run = tick
   tick = nil
   run()
-  eq(table.concat(fired, ","), "lock,toggleEmoji,toggleLauncher,toggleAudio,toggleSettings,togglePower")
+  eq(table.concat(fired, ","), "lock,toggleEmoji,toggleLauncher,toggleAudio,toggleBrightness,toggleSettings,togglePower")
   assert(logs[#logs]:match("error: toggleEmoji"))
   tick()
-  eq(#fired, 6) -- unlink is the consume operation
+  eq(#fired, 7) -- unlink is the consume operation
 end
 
 testTarget()
@@ -418,6 +420,35 @@ local function testPower()
   util.spawn, hypr.dispatch = origSpawn, origDispatch
 end
 
+local function testBrightness()
+  package.loaded["lib.brightness"] = nil
+  local bri = require("lib.brightness")
+  local detected = bri.parseDdcDetect([[
+Invalid display
+   I2C bus:          /dev/i2c-4
+   DRM connector:    card1-eDP-1
+   Monitor:          CMN::
+
+Display 1
+   I2C bus:          /dev/i2c-12
+   DRM connector:    card0-HDMI-A-3
+   drm_connector_id: 828
+   Monitor:          RTK:ANMITE:
+]])
+  eq(#detected, 1)
+  eq(detected[1].id, "ddc:12")
+  eq(detected[1].bus, 12)
+  eq(detected[1].connector, "HDMI-A-3")
+  eq(detected[1].name, "HDMI-A-3 · ANMITE")
+  local cur, max = bri.parseVcp10("VCP 10 C 65 100")
+  eq(cur, 65); eq(max, 100)
+  cur, max = bri.parseVcp10("VCP code 0x10 (Brightness): current value = 42, max value = 100")
+  eq(cur, 42); eq(max, 100)
+  cur, max = bri.parseVcp10("error")
+  eq(cur, nil); eq(max, nil)
+end
+
 testTriggers()
 testPower()
+testBrightness()
 print("ht-shell tests passed")
