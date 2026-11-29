@@ -1,6 +1,6 @@
 -- Widget: a Target plus lifecycle (timers, subscriptions, items) bound to one bar.
 --
--- A widget module (widgets/<name>.lua) returns:
+-- A plugin widget table returns:
 --   {
 --     defaults = { ... },            -- default options, overridable from config
 --     setup    = function(w) end,    -- build content, start timers/subscriptions
@@ -40,6 +40,8 @@ function Widget.new(bar, spec, mod)
   self.output = bar.port
   self.opts = opts
   self.mod = mod
+  self.plugin = mod.plugin
+  self.shell = bar.app and bar.app.shell
   self.timers = {}
   self.unsubs = {}
   self.items = {}
@@ -61,6 +63,48 @@ function Widget:default(ev)
   local h = self.mod.on and self.mod.on[ev.name]
   if type(h) == "function" then return h(self, ev) end
   if type(h) == "string" then util.spawn(h) end
+end
+
+-- Named plugin action. A config on handler can chain here with w:default() or w:action().
+function Widget:tip(text)
+  self:setTooltip(text)
+end
+
+function Widget:trayIcon(it)
+  local ht = self.ctx.ht
+  local px = self.opts.icon_size or 16
+  local sz = ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
+  local function image(apply)
+    local ok, el = pcall(function()
+      local b = ht.ImageBuilder.begin()
+      apply(b)
+      b:size(sz)
+      if ht.IMAGE_FIT_MODE_CONTAIN and b.fitMode then b:fitMode(ht.IMAGE_FIT_MODE_CONTAIN) end
+      return b:commence()
+    end)
+    if ok then return el end
+  end
+  local img
+  if it.iconDesc then img = image(function(b) b:icon(it.iconDesc) end)
+  elseif it.iconPath then img = image(function(b) b:path(it.iconPath) end)
+  elseif it.iconData then img = image(function(b) b:data(it.iconData) end) end
+  if img and img.setPositionFlag then
+    img:setPositionFlag(self.vertical and ht.HT_POSITION_FLAG_HCENTER or ht.HT_POSITION_FLAG_VCENTER, true)
+    return img
+  end
+  return self:text(((it.title or it.id or "?"):match("%w") or "?"):upper(), { color = colors.fg_strong })
+end
+
+function Widget:action(name, ...)
+  local plugin = self.plugin
+  local fn = plugin and plugin.actions and plugin.actions[name]
+  if type(fn) ~= "function" then return end
+  local extra = table.pack(...)
+  local output = self.bar and self.bar.output
+  local ok, err = pcall(function()
+    fn(self.shell, output, table.unpack(extra, 1, extra.n))
+  end)
+  if not ok then util.log("error", "%s.%s: %s", self.name, name, tostring(err)) end
 end
 
 -- Repeating timer, cancelled automatically when the widget goes away.

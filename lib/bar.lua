@@ -120,6 +120,14 @@ end
 function Bar:addWidget(section, raw)
   local spec = self.app.normalizeSpec(raw)
   if not spec then return end
+  if spec.widget then
+    self.seen = self.seen or {}
+    if self.seen[spec.widget] then
+      util.log("error", "duplicate layout id %s skipped", spec.widget)
+      return
+    end
+    self.seen[spec.widget] = true
+  end
   if spec.outputs and not spec.outputs[self.port] then return end
   local mod = self.app.loadWidget(spec)
   if not mod then return end

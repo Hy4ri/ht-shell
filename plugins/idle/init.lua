@@ -1,0 +1,57 @@
+local colors = require("colors")
+
+local function presentation(w, st)
+  local icons = w.shell.icons
+  local idle = w.shell.idle
+  local custom = w.opts and w.opts.icons
+  local opts = w.opts or {}
+  if st.manual then
+    local remaining = opts.show_remaining ~= false and idle.formatRemaining and idle.formatRemaining(st.remaining_sec) or nil
+    return icons.pick(custom, "manual", "awake"), remaining
+  end
+  if st.inhibited then
+    local count = st.external_count or 0
+    return icons.pick(custom, "inhibited", "awake"), opts.show_count and count > 1 and tostring(count) or nil, colors.status_active
+  end
+  return icons.pick(custom, "idle", "monitor"), nil, colors.fg_muted
+end
+
+return {
+  api = 1,
+  id = "idle",
+  widget = {
+    defaults = { show_remaining = true, show_count = false, tooltip = "Keep awake" },
+    style = { selected = colors.bar_selected },
+    setup = function(w)
+      w.data = {}
+      w.data.lbl = w:iconLabel()
+      w:subscribe(w.shell.idle, function(_, st)
+        w.data.lbl:set(presentation(w, st))
+        if w.setSelected then w:setSelected(st.manual == true) end
+      end)
+    end,
+    on = {
+      left_click = function(w) w.shell.idle.toggle() end,
+      right_click = function(w) w:action("toggle") end,
+    },
+  },
+  actions = {
+    toggle = function(shell, output) shell.panel.toggle("idle", output) end,
+  },
+  panel = {
+    title = "Idle",
+    width = 380,
+    height = 280,
+    placement = "center",
+    open = function(view, shell)
+      local idle = shell.idle or {}
+      view:bind(idle, function(v, st)
+        v:text(st.enabled and "Inhibitor on" or "Idle allowed")
+        if idle.formatRemaining and st.remaining then v:text(idle.formatRemaining(st.remaining)) end
+        v:button(st.enabled and "Allow idle" or "Inhibit", { onClick = function()
+          if idle.toggle then idle.toggle() end
+        end })
+      end)
+    end,
+  },
+}

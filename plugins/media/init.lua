@@ -1,0 +1,228 @@
+-- Media bar widget: current track with inline transport controls.
+--   item prev / play_pause / next   transport
+--   item info / left_click panel    toggle media panel
+local colors = require("colors")
+
+local function formatTrack(w, p)
+  local title = p.title or ""
+  local artist = p.artist or ""
+  local raw
+  if title ~= "" and artist ~= "" and w.opts.show_artist ~= false then
+    raw = title .. " - " .. artist
+  elseif title ~= "" then
+    raw = title
+  elseif artist ~= "" then
+    raw = artist
+  else
+    raw = p.identity or "Media"
+  end
+  return w.shell.media.truncate(raw, w.opts.max_len or 32)
+end
+
+local function isVisiblePlayer(w, p)
+  if not p then return false end
+  if w.opts.hide_when_stopped and p.status == "Stopped" then return false end
+  return true
+end
+
+local function render(w, st)
+  local icons = w.shell.icons
+  local p = st.active
+  local visible = isVisiblePlayer(w, p)
+  local custom = w.opts.icons
+
+  if not visible then
+    local empty = w.opts.hide_when_empty ~= false and "" or (w.opts.empty_text or "No media")
+    local key = "EMPTY:" .. empty
+    if key == w.data.key then return end
+    w.data.key = key
+    w:clearItems()
+    if empty == "" then
+      w:setContent(w:box(0))
+    else
+      local it = w:item({
+        name = "empty",
+        data = { action = "panel" },
+        padding = w.opts.item_padding,
+        content = w:badge(icons.music, empty, { color = colors.fg_muted }),
+      })
+      local box = w:box(0)
+      box:addChild(it.el)
+      w:setContent(box)
+    end
+    return
+  end
+
+  local playing = p.status == "Playing"
+  local playKey = playing and "pause" or "play"
+  local playGlyph = icons.pick(custom, playKey, playKey)
+  local trackText = formatTrack(w, p)
+  local showControls = w.opts.show_controls ~= false
+  local canPrev = p.can_go_previous ~= false
+  local canNext = p.can_go_next ~= false
+
+  local key = table.concat({
+    p.bus,
+    p.status,
+    trackText,
+    showControls and "C" or "N",
+    canPrev and "1" or "0",
+    canNext and "1" or "0",
+  }, "|")
+
+  if key == w.data.key then return end
+  w.data.key = key
+
+  w:clearItems()
+  local box = w:box(w.opts.gap)
+
+  if showControls then
+    box:addChild(w:item({
+      name = "prev",
+      data = { action = "prev" },
+      padding = w.opts.control_padding,
+      content = w:icon(icons.pick(custom, "prev", "prev"), {
+        icon_size = 14,
+        color = canPrev and colors.fg_soft or colors.fg_muted,
+      }),
+    }).el)
+    box:addChild(w:item({
+      name = "play_pause",
+      data = { action = "play_pause" },
+      padding = w.opts.control_padding,
+      content = w:icon(playGlyph, {
+        icon_size = 14,
+        color = playing and colors.fg_strong or colors.fg_soft,
+      }),
+    }).el)
+    box:addChild(w:item({
+      name = "next",
+      data = { action = "next" },
+      padding = w.opts.control_padding,
+      content = w:icon(icons.pick(custom, "next", "next"), {
+        icon_size = 14,
+        color = canNext and colors.fg_soft or colors.fg_muted,
+      }),
+    }).el)
+  end
+
+  box:addChild(w:item({
+    name = "info",
+    data = { action = "panel" },
+    padding = w.opts.item_padding,
+    content = w:badge(not showControls and icons.music or nil, trackText, {
+      color = playing and colors.fg or colors.fg_muted,
+    }),
+  }).el)
+
+  w:setContent(box)
+end
+
+return {
+  api = 1,
+  defaults = {
+    show_controls = true,
+    show_artist = true,
+    hide_when_empty = true,
+    hide_when_stopped = false,
+    empty_text = "No media",
+    max_len = 32,
+    gap = 1,
+    control_padding = 5,
+    item_padding = 6,
+    padding = 0,
+    scroll_action = "none",
+    volume_step = 0.05,
+    tooltip = "Media",
+  },
+  style = { selected = colors.bar_selected },
+  setup = function(w)
+    w.data = { key = nil }
+    w:subscribe(w.shell.media, render)
+  end,
+  on = {
+    left_click = function(w, ev)
+      local act = ev.item and ev.item.data and ev.item.data.action or "panel"
+      if act == "prev" then
+        w.shell.media.previous()
+      elseif act == "play_pause" then
+        w.shell.media.playPause()
+      elseif act == "next" then
+        w.shell.media.next()
+      else
+        w:action("toggle")
+      end
+    end,
+    right_click = function(w)
+      local st = w.shell.media.get()
+      if st.active then w.shell.media.playPause() end
+    end,
+    middle_click = function(w)
+      local st = w.shell.media.get()
+      if #st.players > 1 then
+        local nxt = w.shell.media.cyclePlayer(1)
+        if nxt then
+          local label = nxt.title ~= "" and nxt.title or nxt.identity
+          w.shell.hypr.notify(string.format("Media: %s (%s)", nxt.identity, label))
+        end
+        return
+      end
+      local p = st.active
+      if not p then
+        w.shell.hypr.notify("Media: nothing playing")
+        return
+      end
+      local track = p.title ~= "" and p.title or p.identity
+      if p.artist ~= "" then track = track .. " - " .. p.artist end
+      w.shell.hypr.notify(string.format("%s [%s]: %s", p.identity, p.status, track))
+    end,
+    scroll_up = function(w)
+      local st = w.shell.media.get()
+      if not st.active then return end
+      if w.opts.scroll_action == "track" then
+        w.shell.media.previous()
+      elseif w.opts.scroll_action == "volume" and st.active.volume ~= nil then
+        w.shell.media.setVolume(st.active.volume + (w.opts.volume_step or 0.05))
+      end
+    end,
+    scroll_down = function(w)
+      local st = w.shell.media.get()
+      if not st.active then return end
+      if w.opts.scroll_action == "track" then
+        w.shell.media.next()
+      elseif w.opts.scroll_action == "volume" and st.active.volume ~= nil then
+        w.shell.media.setVolume(st.active.volume - (w.opts.volume_step or 0.05))
+      end
+    end,
+  },
+  actions = {
+    toggle = function(shell, output)
+      shell.panel.toggle("media", output)
+    end,
+  },
+  panel = {
+    title = "Media",
+    width = 420,
+    height = 360,
+    placement = "center",
+    open = function(view, shell)
+      local media = shell.media or {}
+      view:bind(media, function(v, st)
+        local player = st.player or st.current or {}
+        v:text(player.title or player.name or "Nothing playing")
+        if player.artist then v:text(player.artist) end
+        local bus = player.bus or player.name
+        v:button("Previous", { onClick = function() if media.previous then media.previous(bus) end end })
+        v:button(player.status == "Playing" and "Pause" or "Play", { onClick = function()
+          if media.playPause then media.playPause(bus) end
+        end })
+        v:button("Next", { onClick = function() if media.next then media.next(bus) end end })
+        for _, p in ipairs(st.players or {}) do
+          v:button(p.identity or p.name or "Player", { onClick = function()
+            if media.selectPlayer and p.name then media.selectPlayer(p.name) end
+          end })
+        end
+      end)
+    end,
+  },
+}

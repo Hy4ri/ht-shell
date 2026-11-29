@@ -134,6 +134,13 @@ local function defaults()
       input_height = 44,
     },
     layout = { start = {}, center = {}, ["end"] = {} },
+    plugins = {
+      "battery", "bluetooth", "brightness", "clipboard", "clock", "emoji", "events",
+      "idle", "launcher", "lock", "media", "network", "nightlight", "notifications",
+      "power", "prayers", "settings", "title", "tray", "volume", "wallpaper", "weather",
+      "workspaces",
+    },
+    slots = { wallpaper = "wallpaper", lock = "lock", toast = "notifications" },
   }
 end
 
@@ -159,7 +166,7 @@ function M.load(configPath, settingsPath)
   if userConfig then
     for name, value in pairs(base) do
       local override = userConfig[name]
-      if type(value) == "table" and override ~= nil then
+      if name ~= "plugins" and type(value) == "table" and override ~= nil then
         if type(override) ~= "table" or #override > 0 then
           util.log("warn", "config.%s must be a table of options, using defaults", name)
           userConfig[name] = nil

@@ -1,0 +1,65 @@
+local colors = require("colors")
+
+local function presentation(w, st)
+  local icons = w.shell.icons
+  local opts = w.opts or {}
+  local normal = opts.label or icons.bell
+  if not st.available then return normal, nil, colors.fg_muted end
+  local symbol = st.dnd and (opts.dnd_label or icons.bell_off) or normal
+  local count = (opts.show_total and st.count or st.unread) or 0
+  return symbol, count > 0 and tostring(count) or nil
+end
+
+return {
+  api = 1,
+  id = "notifications",
+  provides = { "toast" },
+  widget = {
+    defaults = { tooltip = "Notifications", show_total = false },
+    style = { selected = colors.bar_selected },
+    setup = function(w)
+      w.data = {}
+      w.data.lbl = w:iconLabel()
+      w:subscribe(w.shell.notifications, function(_, st)
+        w.data.lbl:set(presentation(w, st))
+        if w.setSelected then
+          w:setSelected(st.dnd == true or (st.unread or 0) > 0)
+        end
+      end)
+    end,
+    on = {
+      left_click = function(w) w:action("toggle") end,
+      right_click = function(w) w.shell.notifications.toggleDnd() end,
+      middle_click = function(w)
+        local n = w.shell.notifications
+        if not n.dismissAllToasts() then n.markAllRead() end
+      end,
+    },
+  },
+  actions = {
+    toggle = function(shell, output) shell.panel.toggle("notifications", output) end,
+  },
+  panel = {
+    title = "Notifications",
+    width = 420,
+    height = 520,
+    placement = "center",
+    open = function(view, shell)
+      local notes = shell.notifications or {}
+      view:bind(notes, function(v, st)
+        v:text(st.dnd and "Do not disturb" or "Notifications")
+        v:button(st.dnd and "Allow" or "Do not disturb", { onClick = function()
+          if notes.toggleDnd then notes.toggleDnd() end
+        end })
+        v:button("Mark read", { onClick = function() if notes.markAllRead then notes.markAllRead() end end })
+        v:button("Clear", { onClick = function() if notes.clearAll then notes.clearAll() end end })
+        for _, item in ipairs(st.items or {}) do
+          local label = item.summary or item.title or "Note"
+          v:button(label, { onClick = function()
+            if notes.dismiss and item.id then notes.dismiss(item.id) end
+          end })
+        end
+      end)
+    end,
+  },
+}

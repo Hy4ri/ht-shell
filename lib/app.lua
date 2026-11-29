@@ -22,28 +22,12 @@ local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
 local WidgetSpec = require("lib.widget_spec")
 
--- { app field, constructor, toggle action, prefer focused output }
-local panels = {
-  { "picker", require("lib.picker"), "togglePicker" },
+-- Host surfaces. Feature panels are plugins; lib/panel.lua opens the existing
+-- window module when one still exists for that id.
+local surfaces = {
   { "trayMenu", require("lib.tray_menu") },
-  { "networkPanel", require("lib.network_panel"), "toggleNetwork" },
-  { "batteryPanel", require("lib.battery_panel"), "toggleBattery" },
-  { "bluetoothPanel", require("lib.bluetooth_panel"), "toggleBluetooth" },
-  { "idlePanel", require("lib.idle_panel"), "toggleIdle" },
-  { "nightLightPanel", require("lib.nightlight_panel"), "toggleNightLight" },
-  { "weatherPanel", require("lib.weather_panel"), "toggleWeather" },
-  { "prayersPanel", require("lib.prayers_panel"), "togglePrayers" },
-  { "clipboardPanel", require("lib.clipboard_panel"), "toggleClipboard" },
-  { "emojiPanel", require("lib.emoji_panel"), "toggleEmoji", true },
-  { "launcherPanel", require("lib.launcher_panel"), "toggleLauncher", true },
-  { "notificationPanel", require("lib.notification_panel"), "toggleNotifications" },
   { "notificationToasts", require("lib.notification_toasts") },
   { "lockScreen", require("lib.lockscreen") },
-  { "audioPanel", require("lib.audio_panel"), "toggleAudio", true },
-  { "brightnessPanel", require("lib.brightness_panel"), "toggleBrightness", true },
-  { "mediaPanel", require("lib.media_panel"), "toggleMedia" },
-  { "settingsPanel", require("lib.settings_panel") },
-  { "powerPanel", require("lib.power_panel") },
 }
 
 local function resolveOutput(backend, explicit, preferFocused)
@@ -146,15 +130,9 @@ function M.start(ht, backend, config, trace, preferences)
     normalizeSpec = WidgetSpec.normalize,
     loadWidget = WidgetSpec.load,
   }
-  for _, entry in ipairs(panels) do
-    local field, class, toggle, preferFocused = table.unpack(entry, 1, 4)
+  for _, entry in ipairs(surfaces) do
+    local field, class = entry[1], entry[2]
     app[field] = class.new(app)
-    if toggle then
-      app[toggle] = function(output)
-        output = resolveOutput(backend, output, preferFocused)
-        if output then app[field]:toggle(output) end
-      end
-    end
   end
 
   function app.openTrayItemMenu(output, item)
@@ -236,28 +214,11 @@ function M.start(ht, backend, config, trace, preferences)
     end
   end
 
-  function app.toggleSettings(output)
-    if app.isLocked() then return end
-    output = resolveOutput(backend, output, true)
-    if output then app.settingsPanel:toggle(output) end
-  end
-
-  function app.togglePower(output)
-    if app.isLocked() then return end
-    output = resolveOutput(backend, output, true)
-    if output then app.powerPanel:toggle(output) end
-  end
-
-  function app.lock()
-    app.settingsPanel:close()
-    app.powerPanel:close()
-    return app.lockScreen:lock()
-  end
-
   function app.isLocked()
     return app.lockScreen:isLocked()
   end
 
+  require("lib.plugin_host").start(app)
   mountOutputs(app)
   return app
 end

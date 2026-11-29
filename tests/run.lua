@@ -318,9 +318,10 @@ local function testApp()
   hypr.state = { focused = "second" }
   require("lib.nightlight").reapply = function() note("reapply") end
   require("lib.brightness").rescan = function(inc) note("rescan", inc) end
-  local views = { "picker", "tray_menu", "network_panel", "battery_panel", "bluetooth_panel", "idle_panel",
+  local views = { "tray_menu", "notification_toasts", "lockscreen" }
+  local legacy = { "picker", "network_panel", "battery_panel", "bluetooth_panel", "idle_panel",
     "nightlight_panel", "weather_panel", "prayers_panel", "clipboard_panel", "emoji_panel", "launcher_panel",
-    "notification_panel", "notification_toasts", "lockscreen", "audio_panel", "brightness_panel", "media_panel", "settings_panel", "power_panel" }
+    "notification_panel", "audio_panel", "brightness_panel", "media_panel", "settings_panel", "power_panel" }
   for _, name in ipairs(views) do
     package.loaded["lib." .. name] = {
       new = function()
@@ -332,6 +333,18 @@ local function testApp()
           configure = function() note("configure " .. name) end,
           lock = function() return "locked" end,
           isLocked = function() return true end,
+        }
+      end,
+    }
+  end
+  for _, name in ipairs(legacy) do
+    package.loaded["lib." .. name] = package.loaded["lib." .. name] or {
+      new = function()
+        note("new " .. name)
+        return {
+          toggle = function(_, output) note(name, output:port()) end,
+          close = function() end,
+          configure = function() end,
         }
       end,
     }
@@ -379,15 +392,22 @@ local function testApp()
   local before = #calls
   onAdded(third)
   eq(#calls, before + 2) -- reapply + rescan, but do not remount
+  local function portOf(output)
+    return output and output.port and output:port() or output
+  end
   app.toggleMedia()
-  eq(calls[#calls][2], "first")
+  eq(app.panel.openId, "media")
+  eq(portOf(app.panel.output), "first")
   app.toggleAudio()
-  eq(calls[#calls][2], "second")
+  eq(app.panel.openId, "volume")
+  eq(portOf(app.panel.output), "second")
   app.toggleEmoji(first)
-  eq(calls[#calls][2], "first")
+  eq(app.panel.openId, "emoji")
+  eq(portOf(app.panel.output), "first")
   hypr.state.focused = "unplugged"
   app.toggleLauncher()
-  eq(calls[#calls][2], "first")
+  eq(app.panel.openId, "launcher")
+  eq(portOf(app.panel.output), "first")
   local item = {}
   app.openTrayItemMenu(second, item)
   eq(calls[#calls][2], "second")
@@ -420,7 +440,7 @@ local function testApp()
   eq(spec[1], nil)
   assert(spec.outputs.first and raw.outputs[1] == "first")
   local setup = function() end
-  eq(widget.load(widget.normalize({ setup = setup })).setup, setup)
+  eq(widget.load(widget.normalize({ setup = setup })), nil)
   eq(widget.load(widget.normalize({})), nil)
 end
 

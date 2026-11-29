@@ -1,0 +1,56 @@
+local colors = require("colors")
+
+local function presentation(w, st)
+  local icons = w.shell.icons
+  local opts = w.opts or {}
+  local symbol = opts.label or icons.clipboard
+  if not st.available then return symbol, nil, colors.fg_muted end
+  local count = st.count or 0
+  return symbol, opts.show_count ~= false and count > 0 and tostring(count) or nil
+end
+
+return {
+  api = 1,
+  id = "clipboard",
+  widget = {
+    defaults = { tooltip = "Clipboard history", show_count = true },
+    setup = function(w)
+      w.data = {}
+      w.data.lbl = w:iconLabel()
+      w:subscribe(w.shell.clipboard, function(_, st)
+        w.data.lbl:set(presentation(w, st))
+      end)
+    end,
+    on = {
+      left_click = function(w) w:action("toggle") end,
+      right_click = function(w)
+        local st = w.shell.clipboard.get() or {}
+        local top = st.items and st.items[1]
+        if top and w.shell.clipboard.copy then w.shell.clipboard.copy(top.id) end
+      end,
+    },
+  },
+  actions = {
+    toggle = function(shell, output) shell.panel.toggle("clipboard", output) end,
+  },
+  panel = {
+    title = "Clipboard",
+    width = 420,
+    height = 480,
+    placement = "center",
+    open = function(view, shell)
+      local clip = shell.clipboard or {}
+      view:bind(clip, function(v, st)
+        v:text("Clipboard")
+        v:button("Clear", { onClick = function() if clip.clear then clip.clear() end end })
+        for _, item in ipairs(st.items or {}) do
+          local label = item.preview or item.text or item.id or "Item"
+          if #label > 48 then label = label:sub(1, 48) end
+          v:button(label, { onClick = function()
+            if clip.copy and item.id then clip.copy(item.id) end
+          end })
+        end
+      end)
+    end,
+  },
+}

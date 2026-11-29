@@ -1,7 +1,7 @@
 -- ht-bar config. Everything here is optional; see defaults in lib/config.lua.
 --
 -- Widget entries:
---   "clock"                                  -- widgets/clock.lua with defaults
+--   "clock"                                  -- plugins/clock with defaults
 --   { "clock", format = "%H:%M:%S" }         -- options override module defaults
 --   { "clock", on = { right_click = "gnome-calendar" } }   -- string = shell command
 --   { "clock", on = { scroll_up = function(w, ev) ... end } }

@@ -2,7 +2,7 @@
 local util = require("lib.util")
 local M = {}
 
--- Config entries: "name" | { "name", opt = ... } | { setup = fn, ... } (inline)
+-- Config entries: "name" | { "name", opt = ... }. Inline setup is not a plugin.
 function M.normalize(raw)
   local spec
   if type(raw) == "string" then
@@ -24,21 +24,41 @@ function M.normalize(raw)
   return spec
 end
 
+function M.bind(plugins)
+  M.plugins = plugins
+end
+
 function M.load(spec)
-  if spec.setup or spec.on and not spec.widget then
-    return { setup = spec.setup, on = nil, defaults = {} } -- inline widget; spec.on applies via config handlers
+  if spec.setup and not spec.widget then
+    util.log("warn", "inline widget %q is not a plugin", tostring(spec.name))
+    return nil
   end
   local name = spec.widget
   if type(name) ~= "string" or name == "" then
-    util.log("warn", "ignoring widget %q without a module name or inline setup", tostring(spec.name))
+    util.log("warn", "ignoring widget %q without a module name", tostring(spec.name))
     return nil
   end
-  local ok, mod = pcall(require, "widgets." .. name)
+  local plugin = M.plugins and M.plugins.byId and M.plugins.byId[name]
+  if plugin then
+    if type(plugin.widget) ~= "table" then return nil end
+    plugin.widget.plugin = plugin
+    return plugin.widget
+  end
+  if M.plugins then
+    util.log("error", "plugin %q is not enabled", name)
+    return nil
+  end
+  local chunk = loadfile("plugins/" .. name .. "/init.lua")
+  if not chunk then
+    util.log("error", "plugin %q is not enabled", name)
+    return nil
+  end
+  local ok, mod = pcall(chunk)
   if not ok or type(mod) ~= "table" then
-    util.log("error", "widget %q failed to load: %s", tostring(name), tostring(mod))
+    util.log("error", "plugin %q failed to load: %s", name, tostring(mod))
     return nil
   end
-  return mod
+  return require("lib.plugin").widgetOf(mod)
 end
 
 return M

@@ -1,0 +1,73 @@
+-- Host service calls. Plugins use these. init and configure stay on the host.
+local M = {}
+
+local SERVICES = {
+  "hypr", "tray", "network", "battery", "bluetooth", "idle", "weather",
+  "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications",
+  "audio", "brightness", "media", "power",
+}
+local HIDDEN = { init = true, configure = true }
+
+local function facade(mod)
+  local out = {}
+  if type(mod) ~= "table" then return out end
+  for key, value in pairs(mod) do
+    if type(value) == "function" and not HIDDEN[key] then out[key] = value end
+  end
+  return out
+end
+
+function M.open()
+  local shell = { services = {} }
+  for _, name in ipairs(SERVICES) do
+    local ok, mod = pcall(require, "lib." .. name)
+    shell[name] = facade(ok and mod or {})
+    shell.services[name] = true
+  end
+  local iconsOk, icons = pcall(require, "lib.bar_icons")
+  shell.icons = iconsOk and icons or {}
+  local colorsOk, colors = pcall(require, "colors")
+  shell.colors = colorsOk and colors or {}
+  return shell
+end
+
+function M.bind(shell, app)
+  shell.panel = {
+    toggle = function(id, output) return app.panel:toggle(id, output) end,
+    close = function() return app.panel:close() end,
+    openId = function() return app.panel.openId end,
+  }
+  shell.lock = function() return app:requestLock() end
+  shell.openTrayMenu = function(output, item)
+    if app.openTrayItemMenu then return app.openTrayItemMenu(output, item) end
+  end
+  shell.notify = function(summary, body) return app:notify(summary, body) end
+  shell.wallpaper = {
+    set = function(path, opts) return app:setWallpaper(path, opts) end,
+    list = function()
+      local Wallpaper = require("lib.wallpaper")
+      local dir = app.config and app.config.wallpaper and app.config.wallpaper.dir
+      return Wallpaper.listDir(dir or "~/Pictures/wallpapers")
+    end,
+    current = function(output)
+      local port = type(output) == "table" and output.port and output:port() or output
+      local wp = port and app.wallpapers and app.wallpapers[port]
+      return wp and wp.spec and wp.spec.path
+    end,
+  }
+  shell.config = function(id, key)
+    local plugin = app.plugins and app.plugins.byId[id]
+    if not plugin then return nil end
+    return require("lib.plugin").pluginValue(plugin, key, app.pluginConfig)
+  end
+  shell.log = function(fmt, ...) require("lib.util").log("plugin", fmt, ...) end
+  shell.plugins = function() return app.plugins end
+  shell.preferences = function() return app.preferences end
+  if shell.power and shell.power.execute then
+    local execute = shell.power.execute
+    shell.power.execute = function(id, opts) return execute(id, app, opts) end
+  end
+  return shell
+end
+
+return M

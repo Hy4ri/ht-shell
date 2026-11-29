@@ -450,8 +450,15 @@ function M.model(config, values)
     g.entry = e
     local prefix = ("widget.%s.%d."):format(e.name, e.idx)
     bindPlacement(e, g, prefix)
-    local ok, mod = pcall(require, "widgets." .. e.name)
-    e.defaults = ok and mod.defaults or {}
+    local widget = select(1, (function()
+      local chunk = loadfile("plugins/" .. e.name .. "/init.lua")
+      if not chunk then return nil end
+      local loaded, mod = pcall(chunk)
+      if not loaded or type(mod) ~= "table" then return nil end
+      return require("lib.plugin").widgetOf(mod)
+    end)())
+    local mod = widget
+    e.defaults = mod and mod.defaults or {}
     local function bindOption(d, path, fallback, mergeNested)
       local p = path .. d[1]
       local value = get(e.spec, p)
@@ -473,7 +480,7 @@ function M.model(config, values)
       bindOption(field(key, "text?", "Icon: " .. label(key)), "icons.", e.defaults)
     end
     for _, d in ipairs(genericWidget) do bindOption(d, "", e.defaults) end
-    for _, d in ipairs(style) do bindOption(d, "style.", ok and {style = mod.style} or nil) end
+    for _, d in ipairs(style) do bindOption(d, "style.", mod and {style = mod.style} or nil) end
   end
 
   for _, e in ipairs(sorted) do bindNamed(e) end

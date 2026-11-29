@@ -56,10 +56,14 @@ assert(widget.content.children[2].flag == ht.HT_POSITION_FLAG_HCENTER)
 assert(require("lib.util").truncate("أبجد", 3) == "أب…")
 
 -- Check the public setup/subscription seam, without a compositor or D-Bus.
+local function pluginWidget(name)
+  local chunk = assert(loadfile("plugins/" .. name .. "/init.lua"))
+  return require("lib.plugin").widgetOf(chunk())
+end
 local function reactive(name, service, api, override)
-  package.loaded["lib." .. service] = api or {}
-  local mod = require("widgets." .. name)
+  local mod = pluginWidget(name)
   local w = {
+    shell = { icons = icons, [service] = api or {} },
     opts = require("lib.util").merge(mod.defaults, override),
     iconLabel = function(self) return { set = function(_, ...)
       self.presentation = table.pack(...)
@@ -97,14 +101,16 @@ for _, name in ipairs({ "power", "reboot", "logout", "hibernate" }) do
   local s = icons.svg(icons[name], colors.fg, 24)
   assert(s and s:find("viewBox=\"0 0 24 24\"", 1, true), "missing icon: " .. name)
 end
-local powerMod = require("widgets.power")
+local powerMod = pluginWidget("power")
 local powerCalls = {}
 local powerW = {
+  shell = { icons = icons },
   opts = require("lib.util").merge(powerMod.defaults),
-  bar = { output = "out1", app = {
-    togglePower = function(o) powerCalls[#powerCalls + 1] = "toggle:" .. o end,
-    lock = function() powerCalls[#powerCalls + 1] = "lock" end,
-  } },
+  action = function(self, name)
+    if name == "toggle" then powerCalls[#powerCalls + 1] = "toggle:" .. self.bar.output
+    elseif name == "lock" then powerCalls[#powerCalls + 1] = "lock" end
+  end,
+  bar = { output = "out1", app = {} },
   icon = function(_, i) return { icon = i } end,
   setContent = function(self, c) self.content = c end,
 }
