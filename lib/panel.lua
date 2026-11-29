@@ -4,7 +4,7 @@ local util = require("lib.util")
 
 local PREFER_FOCUSED = {
   volume = true, brightness = true, emoji = true, launcher = true,
-  settings = true, power = true,
+  settings = true, power = true, control_center = true,
 }
 
 local Panel = {}

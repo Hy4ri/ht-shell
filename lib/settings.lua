@@ -4,7 +4,7 @@ local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
   {"battery", "Battery"}, {"bluetooth", "Bluetooth"}, {"brightness", "Brightness"}, {"clipboard", "Clipboard"},
-  {"clock", "Clock"}, {"emoji", "Emoji"}, {"events", "Events"}, {"idle", "Idle"},
+  {"clock", "Clock"}, {"control_center", "Control center"}, {"emoji", "Emoji"}, {"events", "Events"}, {"idle", "Idle"},
   {"launcher", "App launcher"}, {"lock", "Lock screen"}, {"media", "Media"},
   {"network", "Network"}, {"nightlight", "Night light"}, {"notifications", "Notifications"},
   {"power", "Power menu"}, {"prayers", "Prayer times"}, {"title", "Window title"}, {"tray", "System tray"},
@@ -17,7 +17,7 @@ for _, item in ipairs(widgets) do widgetNames[item[1]] = item[2] end
 local widgetPanels = {
   battery = {"toggleBattery", "Battery status"}, bluetooth = {"toggleBluetooth", "Bluetooth controls"},
   brightness = {"toggleBrightness", "Brightness controls"},
-  clipboard = {"toggleClipboard", "Clipboard history"}, emoji = {"toggleEmoji", "Emoji picker"},
+  clipboard = {"toggleClipboard", "Clipboard history"}, control_center = {"toggleControlCenter", "Control center"}, emoji = {"toggleEmoji", "Emoji picker"},
   idle = {"toggleIdle", "Idle controls"}, media = {"toggleMedia", "Media controls"},
   network = {"toggleNetwork", "Network controls"}, nightlight = {"toggleNightLight", "Live night light"},
   notifications = {"toggleNotifications", "Notification center"}, power = {"togglePower", "Power menu"}, prayers = {"togglePrayers", "Prayer schedule"},

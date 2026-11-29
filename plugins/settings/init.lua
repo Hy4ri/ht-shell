@@ -16,6 +16,7 @@ local ACTION_PANEL = {
   toggleBluetooth = "bluetooth",
   toggleBrightness = "brightness",
   toggleClipboard = "clipboard",
+  toggleControlCenter = "control_center",
   toggleEmoji = "emoji",
   toggleIdle = "idle",
   toggleMedia = "media",

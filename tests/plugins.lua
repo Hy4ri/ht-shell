@@ -435,5 +435,151 @@ hexInput.props.onChange("#112233")
 assertEq(changedColor[1], "#112233", "hex field sets the color")
 assertEq(changedColor[2], 17, "hex red")
 
+-- 7. Control center plugin: widget icon, sidebar tabs, quick toggles, Power/Settings handoff.
+do
+  local ccLoaded = Plugin.load({ plugins = { "control_center" } }, {
+    roots = { "plugins" },
+    ids = { "control_center" },
+  })
+  local cc = assert(ccLoaded.byId.control_center, "control_center plugin did not load")
+  assert(cc.widget and cc.panel and cc.actions and cc.actions.toggle, "control_center shape")
+
+  local toggledPanel
+  local btPowered, wifiEnabled, idleToggled, nlToggled, dndToggled, mutedSink, briSet, volSet
+  local unsubCount = 0
+  local openId = "control_center"
+
+  local function stubSvc(state, extra)
+    local svc = {
+      get = function() return state end,
+      subscribe = function()
+        return function() unsubCount = unsubCount + 1 end
+      end,
+    }
+    for k, v in pairs(extra or {}) do svc[k] = v end
+    return svc
+  end
+
+  local mockShell = {
+    icons = require("lib.bar_icons"),
+    panel = {
+      toggle = function(id) toggledPanel = id; openId = id end,
+      close = function() openId = nil end,
+      openId = function() return openId end,
+    },
+    bluetooth = stubSvc({
+      available = true, powered = true, discovering = false,
+      connected = { { path = "/bt/1", name = "AirPods", connected = true, battery = 80 } },
+      paired = { { path = "/bt/1", name = "AirPods", connected = true, battery = 80 } },
+    }, {
+      setPowered = function(v) btPowered = v end,
+      setDiscovering = function() end,
+      disconnect = function() end,
+      connect = function() end,
+    }),
+    network = stubSvc({
+      connected = true, wifi_enabled = true,
+      primary = { type = "wifi", ssid = "HomeNet", signal = 84, ip4 = "192.168.1.10", iface = "wlan0" },
+      access_points = { { ssid = "HomeNet", signal = 84 }, { ssid = "Guest", signal = 50 } },
+    }, {
+      setWifiEnabled = function(v) wifiEnabled = v end,
+      setWatchAps = function() end,
+      requestScan = function() end,
+      connectWifi = function() end,
+      disconnectDevice = function() end,
+    }),
+    notifications = stubSvc({
+      available = true, dnd = false, unread = 2, count = 2,
+      items = { { id = 1, app_name = "Mail", summary = "Hello" } },
+    }, {
+      toggleDnd = function() dndToggled = true end,
+      markAllRead = function() end,
+      clearAll = function() end,
+      dismiss = function() end,
+    }),
+    brightness = stubSvc({
+      available = true,
+      primary = { name = "eDP-1", percent = 65 },
+      displays = { { name = "eDP-1", percent = 65 } },
+    }, {
+      setPercent = function(_, n) briSet = n end,
+      toggleDim = function() end,
+      step = function() return 5 end,
+      minPercent = function() return 1 end,
+    }),
+    audio = stubSvc({
+      available = true,
+      sink = { id = 1, name = "Speakers", percent = 50, muted = false },
+      sinks = { { id = 1, name = "Speakers", is_default = true } },
+      source = { id = 2, name = "Built-in Mic", percent = 70, muted = false },
+      sources = { { id = 2, name = "Built-in Mic", is_default = true } },
+    }, {
+      setVolume = function(_, n) volSet = n end,
+      toggleMute = function() mutedSink = true end,
+      setDefault = function() end,
+      maxVolume = function() return 150 end,
+    }),
+    idle = stubSvc({ enabled = false }, { toggle = function() idleToggled = true end }),
+    nightlight = stubSvc({ enabled = false, temp = 3500 }, { toggle = function() nlToggled = true end }),
+    battery = stubSvc({ available = true, laptop = { percent = 88, charging = false } }),
+    power = { formatUptime = function() return "up 2h" end },
+  }
+
+  local ccView = Controls.view({}, nil)
+  cc.panel.open(ccView, mockShell)
+
+  local function findButton(prefix)
+    for _, it in ipairs(ccView._items) do
+      if it.kind == "button" and it.props and type(it.props.label) == "string"
+        and it.props.label:find(prefix, 1, true) then
+        return it
+      end
+    end
+  end
+
+  -- Sidebar items with live info + Power & Settings buttons exist
+  assert(findButton("Main · "), "sidebar Main missing")
+  assert(findButton("Bluetooth · AirPods"), "sidebar Bluetooth info missing")
+  assert(findButton("Wi-Fi · HomeNet"), "sidebar Wi-Fi info missing")
+  assert(findButton("Notifications · 2"), "sidebar Notifications info missing")
+  assert(findButton("Brightness · 65%"), "sidebar Brightness info missing")
+  assert(findButton("Volume · 50%"), "sidebar Volume info missing")
+  assert(findButton("Power"), "sidebar Power button missing")
+  assert(findButton("Settings"), "sidebar Settings button missing")
+
+  -- Main quick toggles fire service actions
+  findButton("Keep Awake · Auto").props.onClick()
+  assertEq(idleToggled, true, "Keep Awake toggle")
+  findButton("Night Light · Off").props.onClick()
+  assertEq(nlToggled, true, "Night Light toggle")
+  findButton("Do Not Disturb · Off").props.onClick()
+  assertEq(dndToggled, true, "DND toggle")
+  findButton("Sound · On").props.onClick()
+  assertEq(mutedSink, true, "Audio mute toggle")
+
+  -- Switch through every sidebar menu
+  findButton("Bluetooth · AirPods").props.onClick()
+  assert(findButton("Bluetooth · On"), "Bluetooth tab rendered")
+  findButton("Wi-Fi · HomeNet").props.onClick()
+  assert(findButton("Guest  ·  50%"), "Wi-Fi tab rendered")
+  findButton("Notifications · 2").props.onClick()
+  assert(findButton("Mail: Hello"), "Notifications tab rendered")
+  findButton("Brightness · 65%").props.onClick()
+  assert(findButton("Dim 20%"), "Brightness tab rendered")
+  findButton("Volume · 50%").props.onClick()
+  assert(findButton("Mute"), "Volume tab rendered")
+
+  -- Power & Settings buttons switch panels and clean up subscriptions
+  findButton("Power").props.onClick()
+  assertEq(toggledPanel, "power", "Power button opens power panel")
+  assert(unsubCount >= 8, "subscriptions cleaned up on panel switch")
+
+  -- Reopen and test Settings button
+  openId = "control_center"
+  cc.panel.open(ccView, mockShell)
+  findButton("Settings").props.onClick()
+  assertEq(toggledPanel, "settings", "Settings button opens settings panel")
+end
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

@@ -610,7 +610,7 @@ local function make(ctx, parent, root, extra)
         row:addChild(Modal.text(toolkit, tostring(label or ""), { color = opts.color }))
       end
     else
-      self:button(tostring(label or (checked and "On" or "Off")), {
+      view:button(tostring(label or (checked and "On" or "Off")), {
         width = opts.width or 360,
         onClick = function()
           item:set(not checked)

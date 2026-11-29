@@ -78,6 +78,7 @@ return {
           end,
         }
       },
+      "control_center",
       "power",
     },
   },
