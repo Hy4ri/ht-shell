@@ -212,11 +212,16 @@ return {
         v:text(player.title or player.name or "Nothing playing")
         if player.artist then v:text(player.artist) end
         local bus = player.bus or player.name
-        v:button("Previous", { onClick = function() if media.previous then media.previous(bus) end end })
-        v:button(player.status == "Playing" and "Pause" or "Play", { onClick = function()
+        local transport = v:row(8)
+        transport:button("Previous", { width = 110, onClick = function()
+          if media.previous then media.previous(bus) end
+        end })
+        transport:button(player.status == "Playing" and "Pause" or "Play", { width = 110, onClick = function()
           if media.playPause then media.playPause(bus) end
         end })
-        v:button("Next", { onClick = function() if media.next then media.next(bus) end end })
+        transport:button("Next", { width = 110, onClick = function()
+          if media.next then media.next(bus) end
+        end })
         for _, p in ipairs(st.players or {}) do
           v:button(p.identity or p.name or "Player", { onClick = function()
             if media.selectPlayer and p.name then media.selectPlayer(p.name) end

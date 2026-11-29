@@ -22,16 +22,21 @@ local function paint(view, shell, draft, problems, note)
       local raw = draft[field.id]
       if raw == nil then raw = field.base or "" end
       local problem = bad[field.id]
-      view:text((problem and "● " or "") .. (field.title or field.id or "Field"),
-        { role = "caption", color = problem and colors.text.warning or nil })
+      local title = (problem and "● " or "") .. (field.title or field.id or "Field")
+      local warn = problem and colors.text.warning or nil
       if field.rule == "boolean" then
-        view:button(tostring(raw) == "true" and "On" or "Off", { onClick = function()
-          local nextValue = tostring(raw) == "true" and "false" or "true"
-          if nextValue == tostring(field.base) then draft[field.id] = nil
-          else draft[field.id] = nextValue end
-          paint(view, shell, draft, nil, nil)
-        end })
+        view:toggle(title, {
+          value = tostring(raw) == "true",
+          color = warn,
+          onChange = function(on)
+            local nextValue = on and "true" or "false"
+            if nextValue == tostring(field.base) then draft[field.id] = nil
+            else draft[field.id] = nextValue end
+            paint(view, shell, draft, nil, nil)
+          end,
+        })
       else
+        view:text(title, { role = "caption", color = warn })
         view:input({
           value = tostring(raw),
           placeholder = field.title or "",

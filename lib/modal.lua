@@ -220,16 +220,17 @@ function Modal.input(ht, opts)
     :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h))
     :commence()
   if ht.TextboxBuilder then
-    local box = ht.TextboxBuilder.begin()
+    local builder = ht.TextboxBuilder.begin()
       :placeholder(opts.placeholder or "")
       :defaultText(opts.value or "")
-      :multiline(false)
+      :multiline(opts.multiline and true or false)
       :onTextEdited(function(_, txt)
         if opts.onChange then opts.onChange(txt) end
         if opts.onSubmit then opts.onSubmit(txt) end
       end)
       :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, math.max(16, h - 8)))
-      :commence()
+    if opts.password then pcall(function() builder:password(true) end) end
+    local box = builder:commence()
     box:setPositionMode(ht.HT_POSITION_ABSOLUTE)
     box:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
     box:setMargin(8)

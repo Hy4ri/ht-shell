@@ -67,8 +67,10 @@ return {
       local bat = shell.battery or {}
       view:bind(bat, function(v, st)
         local dev = st.primary or (st.devices and st.devices[1]) or {}
+        local pct = dev.percent or dev.percentage or st.percent
         v:text(dev.name or "Battery")
-        v:text(string.format("%s%%", tostring(dev.percent or st.percent or "--")))
+        v:text(string.format("%s%%", tostring(pct or "--")))
+        if pct then v:progress({ value = pct }) end
         if bat.formatState then v:text(bat.formatState(st) or "") end
         if dev.time_to_empty and bat.formatDuration then v:text(bat.formatDuration(dev.time_to_empty)) end
       end)

@@ -70,10 +70,12 @@ return {
     open = function(view, shell)
       local bt = shell.bluetooth or {}
       view:bind(bt, function(v, st)
-        v:text(st.powered and "Bluetooth on" or "Bluetooth off")
-        v:button(st.powered and "Turn off" or "Turn on", { onClick = function()
-          if bt.setPowered then bt.setPowered(not st.powered) end
-        end })
+        v:toggle(st.powered and "Bluetooth on" or "Bluetooth off", {
+          value = st.powered and true or false,
+          onChange = function(on)
+            if bt.setPowered then bt.setPowered(on) end
+          end,
+        })
         v:button(st.discovering and "Stop scan" or "Scan", { onClick = function()
           if bt.setDiscovering then bt.setDiscovering(not st.discovering) end
         end })

@@ -178,7 +178,12 @@ panel:toggle("demo")
 assertEq(panel.openId, "demo", "first toggle opens")
 local view = opened[1].view
 assert(view.ht == nil, "view passed to panel.open must not carry ht")
-for _, name in ipairs({ "button", "text", "row", "column", "scroll", "input", "slider", "image", "split" }) do
+for _, name in ipairs({
+  "text", "heading", "button", "check", "radio", "toggle", "choice",
+  "slider", "progress", "select", "spin", "input", "image", "icon",
+  "row", "column", "split", "scroll", "separator", "spacer",
+  "swatch", "date", "color",
+}) do
   assert(type(view[name]) == "function", "view:" .. name .. " missing")
 end
 view:text("hi")
@@ -281,6 +286,154 @@ local acts = Plugin.load({}, { roots = { tree }, ids = { "acts" } })
 local result = acts.byId.acts.actions.toggle({ name = "shell" }, { name = "output" })
 assertEq(result.shell.name, "shell", "actions.toggle shell")
 assertEq(result.output.name, "output", "actions.toggle output")
+
+-- 8. Panel controls paint through the toolkit and never hand an element back.
+local function element()
+  return setmetatable({}, { __index = function() return function() end end })
+end
+local calls = {}
+local function builder(tag)
+  local b = { tag = tag }
+  return setmetatable(b, {
+    __index = function(_, key)
+      return function(_, ...)
+        calls[#calls + 1] = { tag = tag, key = key, args = { ... } }
+        if key == "commence" then return element() end
+        return b
+      end
+    end,
+  })
+end
+local toolkit = setmetatable({
+  color = function() return {} end,
+  dynamicSize = function() return {} end,
+  fontSize = function() return {} end,
+  vec2 = function(x, y) return { x = x, y = y } end,
+  HT_SIZE_ABSOLUTE = 0, HT_SIZE_PERCENT = 1, HT_SIZE_AUTO = 2,
+  HT_FONT_SMALL = 1, HT_FONT_H3 = 2,
+  HT_POSITION_FLAG_VCENTER = 1, HT_POSITION_FLAG_CENTER = 2,
+  HT_POSITION_FLAG_LEFT = 4, HT_POSITION_FLAG_RIGHT = 8,
+  HT_POSITION_ABSOLUTE = 1,
+  HT_CHECKBOX_STYLE_RADIO = 1,
+  IMAGE_FIT_MODE_CONTAIN = 2,
+  Animation = { Fast = 1 },
+}, {
+  __index = function(_, key)
+    if key:find("Builder$") then
+      return { begin = function() return builder(key) end }
+    end
+  end,
+})
+local Controls = require("lib.controls")
+local parent = element()
+local controls = Controls.view({ ht = toolkit }, parent)
+assert(controls.ht == nil, "control view must not expose ht")
+local function last(tag, key)
+  for i = #calls, 1, -1 do
+    if calls[i].tag == tag and calls[i].key == key then return calls[i] end
+  end
+end
+local changed
+local slider = controls:slider({
+  value = 10, min = 0, max = 20, step = 5,
+  onChange = function(n) changed = n end,
+})
+assertEq(slider.kind, "slider", "slider kind")
+assertEq(slider.props.engine, "native", "slider uses SliderBuilder")
+assert(slider.el == nil and slider.ht == nil, "slider must not carry an element")
+local onChanged = last("SliderBuilder", "onChanged").args[1]
+onChanged({ sliding = function() return true end }, 14)
+assertEq(changed, 14, "slider onChange receives the number")
+assert(controls:clear() == false, "bind must not rebuild a slider mid-drag")
+onChanged({ sliding = function() return false end }, 16)
+assertEq(changed, 16, "slider release still reports the number")
+assert(controls:clear() == true, "clear proceeds after the drag")
+
+local picked
+controls:select({
+  { label = "Speakers", value = "sp" },
+  { label = "Headphones", value = "hp" },
+}, { value = "hp", onChange = function(value, index, label)
+  picked = { value, index, label }
+end })
+last("ComboboxBuilder", "onChanged").args[1]({}, 1)
+assertEq(picked[1], "sp", "select onChange value")
+assertEq(picked[2], 1, "select onChange index")
+assertEq(picked[3], "Speakers", "select onChange label")
+
+local choice
+controls:choice({ "Left", "Right" }, {
+  value = "Left",
+  onChange = function(value) choice = value end,
+})
+local toggles = {}
+for i = #calls, 1, -1 do
+  if calls[i].tag == "CheckboxBuilder" and calls[i].key == "onToggled" then
+    toggles[#toggles + 1] = calls[i].args[1]
+  end
+end
+assert(#toggles >= 2, "choice paints a radio per item")
+toggles[1]({}, true)
+assertEq(choice, "Right", "choice reports the selected value")
+
+local row = controls:row(4)
+row:text("in row")
+assertEq(row.kind, "row", "row is a nested view")
+local split = controls:split(32, 4)
+split.left:text("L")
+split.right:button("R", { onClick = function() end })
+assert(split.left.ht == nil and split.right.ht == nil, "split sides must not expose ht")
+controls:progress({ value = 40 })
+assert(last("ProgressBarBuilder", "value"), "progress paints")
+controls:image("/tmp/x.png", { fit = "contain" })
+controls:icon("volume_high")
+controls:check("On", { value = true })
+controls:toggle("Wi-Fi", { value = false })
+controls:spin({ "a", "b" }, { value = "b" })
+controls:heading("Title")
+controls:separator()
+controls:spacer(12)
+controls:input({ value = "secret", password = true })
+assert(last("TextboxBuilder", "password"), "password input")
+local pickedDate
+local when = controls:date({
+  mode = "both",
+  value = "2026-11-29 15:40",
+  onChange = function(value) pickedDate = value end,
+})
+assertEq(when.kind, "date", "date kind")
+assertEq(when.props.mode, "both", "date mode both")
+assertEq(when.props.value, "2026-11-29 15:40", "date keeps date and time")
+assert(when.ht == nil and when.el == nil, "date must not carry an element")
+when:set("3:05 PM")
+assertEq(when.props.value:match("%d%d:%d%d$"), "15:05", "PM parses to 24h")
+local timeOnly = controls:date({ mode = "time", value = "09:05" })
+assertEq(timeOnly.props.value, "09:05", "time only")
+local dateOnly = controls:date({ date = true, time = false, value = "2026-01-02 09:05" })
+assertEq(dateOnly.props.mode, "date", "date flag wins")
+assertEq(dateOnly.props.value, "2026-01-02", "date only drops the clock")
+local changedColor
+local ink = controls:color({
+  value = "rgb(204, 34, 34)",
+  onChange = function(hex, rgb) changedColor = { hex, rgb.r, rgb.g, rgb.b } end,
+})
+assertEq(ink.props.value, "#CC2222", "color accepts rgb()")
+assert(ink.el == nil, "color must not carry an element")
+ink:set("#abc")
+assertEq(ink.props.value, "#AABBCC", "short hex expands")
+ink:set({ r = 1, g = 2, b = 3 })
+assertEq(ink.props.value, "#010203", "color table")
+assert(changedColor == nil, "set does not fire onChange")
+local hexInput
+for i = #controls._items, 1, -1 do
+  local it = controls._items[i]
+  if it.kind == "input" and it.props and it.props.onChange and not hexInput then
+    hexInput = it
+  end
+end
+hexInput.props.onChange("#112233")
+assertEq(changedColor[1], "#112233", "hex field sets the color")
+assertEq(changedColor[2], 17, "hex red")
 
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

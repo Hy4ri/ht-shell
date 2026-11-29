@@ -1,5 +1,8 @@
 -- Host controls. The table returned to a plugin never carries a hyprtoolkit element.
 local Modal = require("lib.modal")
+local colors = require("colors")
+local icons = require("lib.bar_icons")
+local util = require("lib.util")
 
 local M = {}
 
@@ -7,9 +10,169 @@ local function plain(kind, props)
   return { kind = kind, props = props or {} }
 end
 
+local function entry(item, index)
+  if type(item) == "table" then
+    local label = item.label or item.text or item.name or tostring(item.value or index)
+    local value = item.value
+    if value == nil then value = item.label or item.text or item.name or item end
+    return tostring(label), value
+  end
+  return tostring(item), item
+end
+
+local MONTHS = {
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+}
+local WEEKDAYS = { "S", "M", "T", "W", "T", "F", "S" }
+local MONTH_DAYS = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
+
+local function leap(year)
+  return (year % 4 == 0 and year % 100 ~= 0) or year % 400 == 0
+end
+
+local function daysIn(year, month)
+  if month == 2 and leap(year) then return 29 end
+  return MONTH_DAYS[month] or 30
+end
+
+local function weekday(year, month, day)
+  local t = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 }
+  local y = year
+  if month < 3 then y = y - 1 end
+  return (y + math.floor(y / 4) - math.floor(y / 100) + math.floor(y / 400) + t[month] + day) % 7
+end
+
+local function dateMode(opts)
+  local mode = opts.mode or opts.pick
+  if mode == "datetime" then return "both" end
+  if mode == "date" or mode == "time" or mode == "both" then return mode end
+  if type(opts.date) == "boolean" or type(opts.time) == "boolean" then
+    local wantDate = opts.date ~= false
+    local wantTime = opts.time and true or false
+    if wantDate and wantTime then return "both" end
+    if wantTime then return "time" end
+    return "date"
+  end
+  return "date"
+end
+
+local function nowParts()
+  local t = os.date("*t")
+  return { year = t.year, month = t.month, day = t.day, hour = t.hour, minute = t.min }
+end
+
+local function clampParts(parts)
+  parts.year = math.max(1, math.min(9999, tonumber(parts.year) or 1970))
+  parts.month = math.max(1, math.min(12, tonumber(parts.month) or 1))
+  parts.day = math.max(1, math.min(daysIn(parts.year, parts.month), tonumber(parts.day) or 1))
+  parts.hour = math.max(0, math.min(23, tonumber(parts.hour) or 0))
+  parts.minute = math.max(0, math.min(59, tonumber(parts.minute) or 0))
+  return parts
+end
+
+local function parseWhen(value)
+  local parts = nowParts()
+  if type(value) == "table" then
+    parts.year = value.year or parts.year
+    parts.month = value.month or parts.month
+    parts.day = value.day or parts.day
+    parts.hour = value.hour or parts.hour
+    parts.minute = value.minute or value.min or parts.minute
+    return clampParts(parts)
+  end
+  if type(value) ~= "string" then return clampParts(parts) end
+  local y, mo, d = value:match("(%d%d%d%d)%-(%d%d?)%-(%d%d?)")
+  if y then
+    parts.year, parts.month, parts.day = tonumber(y), tonumber(mo), tonumber(d)
+  end
+  local h, mi, ap = value:match("(%d%d?):(%d%d)%s*([AaPp][Mm])")
+  if not h then h, mi = value:match("(%d%d?):(%d%d)") end
+  if h then
+    h, mi = tonumber(h), tonumber(mi)
+    if ap then
+      ap = ap:upper()
+      if ap == "PM" and h < 12 then h = h + 12 end
+      if ap == "AM" and h == 12 then h = 0 end
+    end
+    parts.hour, parts.minute = h, mi
+  end
+  return clampParts(parts)
+end
+
+local function formatWhen(parts, mode)
+  local date = string.format("%04d-%02d-%02d", parts.year, parts.month, parts.day)
+  local time = string.format("%02d:%02d", parts.hour, parts.minute)
+  if mode == "time" then return time end
+  if mode == "both" then return date .. " " .. time end
+  return date
+end
+
+local function clampChannel(n)
+  n = tonumber(n) or 0
+  if n < 0 then return 0 end
+  if n > 255 then return 255 end
+  return math.floor(n + 0.5)
+end
+
+local function parseColor(value)
+  if type(value) == "table" then
+    local r = value.r or value[1]
+    local g = value.g or value[2]
+    local b = value.b or value[3]
+    if r == nil or g == nil or b == nil then return nil end
+    return { r = clampChannel(r), g = clampChannel(g), b = clampChannel(b) }
+  end
+  if type(value) ~= "string" then return nil end
+  local hex = value:gsub("#", ""):gsub("%s", "")
+  if hex:match("^%x%x%x$") then
+    hex = hex:sub(1, 1):rep(2) .. hex:sub(2, 2):rep(2) .. hex:sub(3, 3):rep(2)
+  elseif hex:match("^%x%x%x%x%x%x%x%x$") then
+    hex = hex:sub(1, 6)
+  end
+  if hex:match("^%x%x%x%x%x%x$") then
+    return {
+      r = tonumber(hex:sub(1, 2), 16),
+      g = tonumber(hex:sub(3, 4), 16),
+      b = tonumber(hex:sub(5, 6), 16),
+    }
+  end
+  local r, g, b = value:match("(%d+)%D+(%d+)%D+(%d+)")
+  if not r then return nil end
+  return { r = clampChannel(r), g = clampChannel(g), b = clampChannel(b) }
+end
+
+local function toHex(rgb)
+  return string.format("#%02X%02X%02X", rgb.r, rgb.g, rgb.b)
+end
+
+local function hslHex(h, s, l)
+  local function channel(n)
+    local k = (n + h / 30) % 12
+    local a = s * math.min(l, 1 - l)
+    local c = l - a * math.max(-1, math.min(k - 3, 9 - k, 1))
+    return clampChannel(c * 255)
+  end
+  return toHex({ r = channel(0), g = channel(8), b = channel(4) })
+end
+
+local function fraction(opts, value)
+  if opts.fraction then
+    return math.max(0, math.min(1, tonumber(value) or 0))
+  end
+  local min = opts.min or 0
+  local max = opts.max or 100
+  local n = tonumber(value)
+  if n == nil then n = min end
+  if max == min then return 0 end
+  return math.max(0, math.min(1, (n - min) / (max - min)))
+end
+
 local function make(ctx, parent, root)
   local body = parent
   local view = { _items = {} }
+  local owner = root or view
+
   local function add(el)
     if body and el and body.addChild then body:addChild(el) end
   end
@@ -18,108 +181,745 @@ local function make(ctx, parent, root)
     if root and root ~= view then root._items[#root._items + 1] = item end
     return item
   end
+  local function ht()
+    return ctx and ctx.ht
+  end
+  local function absSize(w, h)
+    local toolkit = ht()
+    return toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, w, h)
+  end
+  local function fillHeight(h)
+    local toolkit = ht()
+    return toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
+  end
 
   function view:clear()
+    if owner._dragging then return false end
     view._items = {}
     if root and root ~= view then root._items = {} end
+    if body and body.clearChildren then pcall(function() body:clearChildren() end) end
+    return true
+  end
+
+  function view:redraw()
+    view._items = {}
     if body and body.clearChildren then pcall(function() body:clearChildren() end) end
   end
 
   function view:text(str, opts)
     opts = opts or {}
-    if ctx and ctx.ht then add(Modal.text(ctx.ht, tostring(str or ""), opts)) end
-    return remember(plain("text", { text = str, role = opts.role }))
+    if ht() then add(Modal.text(ht(), tostring(str or ""), opts)) end
+    return remember(plain("text", { text = str, role = opts.role, color = opts.color }))
+  end
+
+  function view:heading(str, opts)
+    opts = opts or {}
+    local toolkit = ht()
+    return self:text(str, {
+      role = "title",
+      color = opts.color or colors.fg_strong,
+      font_size = opts.font_size or (toolkit and toolkit.HT_FONT_H3),
+      vcenter = false,
+    })
   end
 
   function view:button(label, opts)
     opts = opts or {}
-    if ctx and ctx.ht then
-      add(Modal.button(ctx.ht, tostring(label or ""), {
-        onClick = opts.onClick,
+    local click = opts.enabled == false and nil or opts.onClick
+    if ht() then
+      add(Modal.button(ht(), tostring(label or ""), {
+        onClick = click,
         variant = opts.variant or "row",
         selected = opts.selected,
         enabled = opts.enabled,
         fill = opts.width == nil,
         width = opts.width or 360,
         height = opts.height or 36,
+        bg = opts.bg,
+        hover = opts.hover,
+        active = opts.active,
+        border = opts.border,
+        fg = opts.enabled == false and colors.fg_muted or (opts.fg or opts.color),
       }))
     end
-    return remember(plain("button", { label = label, onClick = opts.onClick, variant = opts.variant }))
+    return remember(plain("button", {
+      label = label,
+      onClick = click,
+      variant = opts.variant,
+      enabled = opts.enabled ~= false,
+    }))
+  end
+
+  local function layout(which, gap)
+    local toolkit = ht()
+    local Builder = toolkit and (which == "row" and toolkit.RowLayoutBuilder or toolkit.ColumnLayoutBuilder)
+    local child
+    if not Builder then
+      child = make(ctx, nil, owner)
+    else
+      local box = Builder.begin():gap(gap or 8)
+        :size(toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)):commence()
+      add(box)
+      child = make(ctx, box, owner)
+    end
+    child.kind = which
+    child.props = { gap = gap }
+    return child
   end
 
   function view:row(gap)
-    return remember(plain("row", { gap = gap }))
+    return layout("row", gap)
   end
 
   function view:column(gap)
-    if not (ctx and ctx.ht) then return make(ctx, nil, root or view) end
-    local ht = ctx.ht
-    local col = ht.ColumnLayoutBuilder.begin():gap(gap or 8)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)):commence()
-    add(col)
-    return make(ctx, col, root or view)
+    return layout("column", gap)
   end
 
   function view:split(height, gap)
-    if ctx and ctx.ht then
-      local row = Modal.splitRow(ctx.ht, height, gap)
-      add(row.el)
+    local item = plain("split", { height = height, gap = gap })
+    local toolkit = ht()
+    if toolkit then
+      local ok, row = pcall(Modal.splitRow, toolkit, height, gap)
+      if ok and row and row.el then
+        add(row.el)
+        item.left = make(ctx, row.left, owner)
+        item.right = make(ctx, row.right, owner)
+      end
     end
-    return remember(plain("split", { height = height, gap = gap }))
+    if not item.left then
+      item.left = make(ctx, nil, owner)
+      item.right = make(ctx, nil, owner)
+    end
+    item.left.kind = "row"
+    item.right.kind = "row"
+    return remember(item)
   end
 
   function view:scroll(opts)
     opts = opts or {}
-    if not (ctx and ctx.ht) then return make(ctx, nil, root or view) end
-    local list = Modal.scrollList(ctx.ht, body, {
+    if not ht() then return make(ctx, nil, owner) end
+    local list = Modal.scrollList(ht(), body, {
       width = opts.width or 380,
       height = opts.height or 220,
       gap = opts.gap or 8,
     })
-    return make(ctx, list.column, root or view)
+    local child = make(ctx, list.column, owner)
+    child.kind = "scroll"
+    return child
+  end
+
+  function view:spacer(px)
+    px = tonumber(px) or 8
+    local toolkit = ht()
+    if toolkit and toolkit.NullBuilder then
+      local ok, el = pcall(function()
+        return toolkit.NullBuilder.begin():size(fillHeight(px)):commence()
+      end)
+      if ok then add(el) end
+    end
+    return remember(plain("spacer", { size = px }))
+  end
+
+  function view:separator()
+    local toolkit = ht()
+    if toolkit and toolkit.LineBuilder then
+      local ok, el = pcall(function()
+        return toolkit.LineBuilder.begin()
+          :color(function() return util.hex(toolkit, colors.border) end)
+          :thick(1)
+          :points({ toolkit.vec2(0, 0.5), toolkit.vec2(1, 0.5) })
+          :size(fillHeight(8))
+          :commence()
+      end)
+      if ok then add(el) end
+    elseif toolkit and toolkit.RectangleBuilder then
+      local ok, el = pcall(function()
+        return toolkit.RectangleBuilder.begin()
+          :color(function() return util.hex(toolkit, colors.border) end)
+          :size(fillHeight(1))
+          :commence()
+      end)
+      if ok then add(el) end
+    end
+    return remember(plain("separator"))
   end
 
   function view:input(opts)
     opts = opts or {}
-    if ctx and ctx.ht then add(Modal.input(ctx.ht, opts)) end
-    return remember(plain("input", { value = opts.value, onSubmit = opts.onSubmit, onChange = opts.onChange }))
+    local toolkit = ht()
+    if toolkit then add(Modal.input(toolkit, opts)) end
+    return remember(plain("input", {
+      value = opts.value,
+      password = opts.password and true or false,
+      onSubmit = opts.onSubmit,
+      onChange = opts.onChange,
+    }))
+  end
+
+  function view:image(path, opts)
+    opts = opts or {}
+    local toolkit = ht()
+    local w, h = opts.width or 64, opts.height or 64
+    if toolkit and toolkit.ImageBuilder and path and path ~= "" then
+      local ok, el = pcall(function()
+        local builder = toolkit.ImageBuilder.begin():path(tostring(path)):size(absSize(w, h))
+        local mode = opts.fit and toolkit["IMAGE_FIT_MODE_" .. string.upper(tostring(opts.fit))]
+        if mode and builder.fitMode then builder:fitMode(mode) end
+        return builder:commence()
+      end)
+      if ok then add(el) end
+    end
+    return remember(plain("image", { path = path, width = w, height = h }))
+  end
+
+  function view:icon(name, opts)
+    opts = opts or {}
+    local toolkit = ht()
+    local px = opts.size or 16
+    local icon = type(name) == "table" and name or icons[name]
+    local painted = false
+    if toolkit and toolkit.ImageBuilder and icon then
+      local svg = icons.svg(icon, opts.color or colors.fg, px)
+      if svg then
+        local ok, el = pcall(function()
+          return toolkit.ImageBuilder.begin():data(svg):size(absSize(px, px)):commence()
+        end)
+        if ok and el then add(el); painted = true end
+      end
+    end
+    if not painted and type(name) == "string" and name ~= "" then
+      self:text(name, { color = opts.color })
+    end
+    return remember(plain("icon", { name = name, size = px }))
+  end
+
+  local function boolControl(kind, label, opts)
+    opts = opts or {}
+    local checked = opts.value and true or false
+    local item = plain(kind, { label = label, value = checked })
+    local el
+    local quiet = false
+    function item:set(on)
+      checked = on and true or false
+      item.props.value = checked
+      if el and el.setState then
+        quiet = true
+        pcall(function() el:setState(checked) end)
+        quiet = false
+      end
+    end
+    local toolkit = ht()
+    if toolkit and toolkit.CheckboxBuilder and toolkit.RowLayoutBuilder then
+      local row = toolkit.RowLayoutBuilder.begin():gap(8)
+        :size(toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)):commence()
+      add(row)
+      local ok, box = pcall(function()
+        local builder = toolkit.CheckboxBuilder.begin()
+          :toggled(checked)
+          :size(absSize(opts.size or 22, opts.size or 22))
+        if kind == "radio" and toolkit.HT_CHECKBOX_STYLE_RADIO then
+          builder:style(toolkit.HT_CHECKBOX_STYLE_RADIO)
+        end
+        builder:onToggled(function(_, on)
+          if quiet then return end
+          checked = on and true or false
+          item.props.value = checked
+          if opts.onChange then opts.onChange(checked) end
+        end)
+        return builder:commence()
+      end)
+      if ok and box then
+        el = box
+        row:addChild(box)
+        row:addChild(Modal.text(toolkit, tostring(label or ""), { color = opts.color }))
+      end
+    else
+      self:button(tostring(label or (checked and "On" or "Off")), {
+        width = opts.width or 360,
+        onClick = function()
+          item:set(not checked)
+          if opts.onChange then opts.onChange(checked) end
+        end,
+      })
+    end
+    return remember(item)
+  end
+
+  function view:check(label, opts)
+    return boolControl("check", label, opts)
+  end
+
+  function view:radio(label, opts)
+    return boolControl("radio", label, opts)
+  end
+
+  function view:toggle(label, opts)
+    return boolControl("toggle", label, opts)
+  end
+
+  function view:choice(items, opts)
+    opts = opts or {}
+    local selected = opts.value
+    local nodes = {}
+    for index, item in ipairs(items or {}) do
+      local label, value = entry(item, index)
+      local node
+      node = self:radio(label, {
+        value = value == selected,
+        onChange = function(on)
+          if not on then
+            if selected == value then node:set(true) end
+            return
+          end
+          selected = value
+          for _, other in ipairs(nodes) do
+            if other ~= node then other:set(false) end
+          end
+          if opts.onChange then opts.onChange(value, index, label) end
+        end,
+      })
+      node.value = value
+      nodes[#nodes + 1] = node
+    end
+    local handle = remember(plain("choice", { value = selected, items = items }))
+    function handle:set(value)
+      selected = value
+      handle.props.value = value
+      for _, node in ipairs(nodes) do node:set(node.value == value) end
+    end
+    return handle
   end
 
   function view:slider(opts)
     opts = opts or {}
-    local value = Modal.snap(opts.value, opts.min, opts.max, opts.step)
-    if ctx and ctx.ht then
-      add(Modal.slider(ctx.ht, {
+    local min = opts.min or 0
+    local max = opts.max or 100
+    local value = Modal.snap(opts.value, min, max, opts.step)
+    local item = plain("slider", { value = value, min = min, max = max, label = opts.label })
+    local toolkit = ht()
+    local function clamp(nextValue)
+      value = math.max(min, math.min(max, tonumber(nextValue) or value))
+      item.props.value = value
+      return value
+    end
+    local function emit(nextValue)
+      if opts.onChange then opts.onChange(clamp(nextValue)) end
+    end
+    function item:set(nextValue)
+      clamp(nextValue)
+    end
+    if opts.label and opts.label ~= "" then
+      self:text(opts.label, { role = "caption" })
+    end
+    if toolkit and toolkit.SliderBuilder then
+      local ok, el = pcall(function()
+        local builder = toolkit.SliderBuilder.begin()
+          :min(min)
+          :max(max)
+          :val(value)
+          :snapInt(opts.snap ~= false and (opts.step or 1) == math.floor(opts.step or 1))
+          :size(fillHeight(opts.height or 28))
+        builder:onChanged(function(el, nextValue)
+          local dragging = false
+          if el and el.sliding then
+            local slid, live = pcall(function() return el:sliding() end)
+            dragging = slid and live and true or false
+          end
+          owner._dragging = dragging
+          emit(nextValue)
+        end)
+        return builder:commence()
+      end)
+      if ok and el then
+        add(el)
+        item.props.engine = "native"
+        return remember(item)
+      end
+    end
+    if toolkit then
+      add(Modal.slider(toolkit, {
         value = value,
-        min = opts.min,
-        max = opts.max,
+        min = min,
+        max = max,
         step = opts.step,
         label = opts.label,
         width = opts.width,
-        onChange = function(n)
-          value = n
-          if opts.onChange then opts.onChange(n) end
-        end,
+        onChange = emit,
       }, ctx.backend))
+      item.props.engine = "modal"
+      return remember(item)
     end
-    return remember(plain("slider", { value = value }))
+    local step = opts.step or 5
+    self:button("-", { width = 48, onClick = function() emit(value - step) end })
+    self:text(tostring(value))
+    self:button("+", { width = 48, onClick = function() emit(value + step) end })
+    item.props.engine = "steps"
+    return remember(item)
   end
 
-  function view:image(path, opts)
-    return remember(plain("image", { path = path, opts = opts }))
+  function view:progress(opts)
+    opts = opts or {}
+    local value = tonumber(opts.value) or 0
+    local item = plain("progress", { value = value, indeterminate = opts.indeterminate and true or false })
+    local el
+    local toolkit = ht()
+    local function paint(nextValue, indeterminate)
+      value = tonumber(nextValue) or 0
+      item.props.value = value
+      item.props.indeterminate = indeterminate and true or false
+      if el and el.setValue and not indeterminate then
+        pcall(function() el:setValue(fraction(opts, value)) end)
+      end
+    end
+    function item:set(nextValue)
+      paint(nextValue, item.props.indeterminate)
+    end
+    if toolkit and toolkit.ProgressBarBuilder then
+      local ok, bar = pcall(function()
+        local builder = toolkit.ProgressBarBuilder.begin()
+          :value(fraction(opts, value))
+          :size(fillHeight(opts.height or 8))
+        if opts.indeterminate and builder.indeterminate then builder:indeterminate(true) end
+        return builder:commence()
+      end)
+      if ok and bar then el = bar; add(bar) end
+    end
+    return remember(item)
   end
 
-  function view:icon(name)
-    return remember(plain("icon", { name = name }))
+  local function indexed(kind, items, opts, mount)
+    opts = opts or {}
+    local labels, values = {}, {}
+    local index = 1
+    for i, item in ipairs(items or {}) do
+      labels[i], values[i] = entry(item, i)
+      if opts.value == values[i] or opts.value == labels[i] or opts.index == i then index = i end
+    end
+    local handle = plain(kind, { value = values[index], index = index, items = items })
+    function handle:set(value)
+      for i, candidate in ipairs(values) do
+        if candidate == value or labels[i] == value then
+          handle.props.value = values[i]
+          handle.props.index = i
+          if mount then mount(i, true) end
+          return
+        end
+      end
+    end
+    if #labels > 0 then mount(index, false, labels, values, handle) end
+    return remember(handle)
+  end
+
+  function view:select(items, opts)
+    opts = opts or {}
+    local toolkit = ht()
+    local current
+    return indexed("select", items, opts, function(index, fromSet, labels, values)
+      if fromSet then
+        if current and current.setCurrent then pcall(function() current:setCurrent(index) end) end
+        return
+      end
+      if toolkit and toolkit.ComboboxBuilder then
+        local ok, box = pcall(function()
+          local builder = toolkit.ComboboxBuilder.begin()
+            :items(labels)
+            :currentItem(index)
+            :size(absSize(opts.width or 360, opts.height or 32))
+          builder:onChanged(function(_, picked)
+            if type(picked) ~= "number" or not labels[picked] then return end
+            if opts.onChange then opts.onChange(values[picked], picked, labels[picked]) end
+          end)
+          return builder:commence()
+        end)
+        if ok and box then
+          current = box
+          add(box)
+          return
+        end
+      end
+      for i, label in ipairs(labels) do
+        local mark = i == index and "● " or ""
+        self:button(mark .. label, {
+          width = opts.width or 360,
+          onClick = function()
+            if opts.onChange then opts.onChange(values[i], i, label) end
+          end,
+        })
+      end
+    end)
+  end
+
+  function view:spin(items, opts)
+    opts = opts or {}
+    local toolkit = ht()
+    local current
+    return indexed("spin", items, opts, function(index, fromSet, labels, values)
+      if fromSet then
+        if current and current.setCurrent then pcall(function() current:setCurrent(index) end) end
+        return
+      end
+      if toolkit and toolkit.SpinboxBuilder then
+        local ok, box = pcall(function()
+          local builder = toolkit.SpinboxBuilder.begin()
+            :label(tostring(opts.label or ""))
+            :items(labels)
+            :currentItem(index)
+            :size(absSize(opts.width or 360, opts.height or 32))
+          builder:onChanged(function(_, picked)
+            if type(picked) ~= "number" or not labels[picked] then return end
+            if opts.onChange then opts.onChange(values[picked], picked, labels[picked]) end
+          end)
+          return builder:commence()
+        end)
+        if ok and box then
+          current = box
+          add(box)
+          return
+        end
+      end
+      local function pick(at)
+        at = ((at - 1) % #labels) + 1
+        if opts.onChange then opts.onChange(values[at], at, labels[at]) end
+      end
+      local row = self:row(8)
+      row:button("<", { width = 48, onClick = function() pick(index - 1) end })
+      row:text(labels[index] or "")
+      row:button(">", { width = 48, onClick = function() pick(index + 1) end })
+    end)
+  end
+
+  function view:swatch(value, opts)
+    opts = opts or {}
+    local rgb = parseColor(value) or parseColor(colors.accent_bright)
+    local item = plain("swatch", { value = toHex(rgb) })
+    local toolkit = ht()
+    local w, h = opts.width or 36, opts.height or 36
+    if toolkit and toolkit.RectangleBuilder then
+      local ok, el = pcall(function()
+        local box = toolkit.RectangleBuilder.begin()
+          :color(function() return util.hex(toolkit, item.props.value) end)
+          :borderColor(function() return util.hex(toolkit, opts.border or colors.border) end)
+          :borderThickness(opts.border_width or 1)
+          :rounding(opts.rounding or 6)
+          :size(absSize(w, h))
+          :commence()
+        if opts.onClick then
+          box:setReceivesMouse(true)
+          box:setMouseButton(function(btn, down)
+            if btn == 1 and down then opts.onClick(item.props.value) end
+          end)
+        end
+        return box
+      end)
+      if ok and el then
+        add(el)
+        function item:set(nextValue)
+          local parsed = parseColor(nextValue)
+          if not parsed then return end
+          item.props.value = toHex(parsed)
+          if el.rebuild then pcall(function() el:rebuild():commence() end) end
+        end
+      end
+    end
+    if not item.set then
+      function item:set(nextValue)
+        local parsed = parseColor(nextValue)
+        if parsed then item.props.value = toHex(parsed) end
+      end
+    end
+    return remember(item)
+  end
+
+  function view:date(opts)
+    opts = opts or {}
+    local mode = dateMode(opts)
+    local parts = parseWhen(opts.value)
+    local item = plain("date", { mode = mode, value = formatWhen(parts, mode) })
+    local function snapshot()
+      return {
+        year = parts.year, month = parts.month, day = parts.day,
+        hour = parts.hour, minute = parts.minute,
+      }
+    end
+    local function emit()
+      item.props.value = formatWhen(parts, mode)
+      item.props.mode = mode
+      if opts.onChange then opts.onChange(item.props.value, snapshot()) end
+    end
+    local calendar = mode ~= "time" and self:column(4) or nil
+    local clock = mode ~= "date" and self:column(4) or nil
+    local paintCalendar, paintClock
+    local function step(field, delta)
+      parts[field] = parts[field] + delta
+      if field == "hour" then parts.hour = (parts.hour % 24 + 24) % 24 end
+      if field == "minute" then parts.minute = (parts.minute % 60 + 60) % 60 end
+      emit()
+      paintClock()
+    end
+    paintCalendar = function()
+      if not calendar then return end
+      calendar:redraw()
+      local title = calendar:row(6)
+      title:button("<", { width = 36, height = 28, onClick = function()
+        parts.month = parts.month - 1
+        if parts.month < 1 then parts.month, parts.year = 12, parts.year - 1 end
+        parts = clampParts(parts)
+        emit()
+        paintCalendar()
+      end })
+      title:text(MONTHS[parts.month] .. " " .. parts.year, { color = colors.fg_strong })
+      title:button(">", { width = 36, height = 28, onClick = function()
+        parts.month = parts.month + 1
+        if parts.month > 12 then parts.month, parts.year = 1, parts.year + 1 end
+        parts = clampParts(parts)
+        emit()
+        paintCalendar()
+      end })
+      local names = calendar:row(4)
+      for _, name in ipairs(WEEKDAYS) do
+        names:button(name, { width = 40, height = 22, enabled = false })
+      end
+      local today = os.date("*t")
+      local cells = {}
+      for _ = 1, weekday(parts.year, parts.month, 1) do cells[#cells + 1] = false end
+      for day = 1, daysIn(parts.year, parts.month) do cells[#cells + 1] = day end
+      while #cells % 7 ~= 0 do cells[#cells + 1] = false end
+      for start = 1, #cells, 7 do
+        local week = calendar:row(4)
+        for offset = 0, 6 do
+          local day = cells[start + offset]
+          if not day then
+            week:button(" ", { width = 40, height = 28, enabled = false })
+          else
+            local selected = day == parts.day
+            local isToday = today.year == parts.year and today.month == parts.month and today.day == day
+            week:button(tostring(day), {
+              width = 40,
+              height = 28,
+              bg = selected and colors.accent or colors.surface,
+              fg = selected and colors.fg_strong or colors.fg,
+              border = isToday and colors.accent_bright or colors.border,
+              onClick = function()
+                parts.day = day
+                emit()
+                paintCalendar()
+              end,
+            })
+          end
+        end
+      end
+    end
+    paintClock = function()
+      if not clock then return end
+      clock:redraw()
+      local shown = util.formatClock(string.format("%02d:%02d", parts.hour, parts.minute), opts.use24h)
+      clock:text(shown, { color = colors.fg_strong })
+      local hours = clock:row(6)
+      hours:text("Hour")
+      hours:button("-", { width = 36, onClick = function() step("hour", -1) end })
+      hours:button("+", { width = 36, onClick = function() step("hour", 1) end })
+      if not opts.use24h then
+        hours:button(parts.hour >= 12 and "PM" or "AM", { width = 56, onClick = function()
+          parts.hour = (parts.hour + 12) % 24
+          emit()
+          paintClock()
+        end })
+      end
+      local mins = clock:row(6)
+      mins:text("Min")
+      mins:button("-", { width = 36, onClick = function() step("minute", -(opts.minuteStep or 1)) end })
+      mins:button("+", { width = 36, onClick = function() step("minute", opts.minuteStep or 1) end })
+    end
+    function item:set(value)
+      local nextParts = parseWhen(value)
+      if type(value) == "string" then
+        if not value:match("%d%d%d%d%-%d") then
+          nextParts.year, nextParts.month, nextParts.day = parts.year, parts.month, parts.day
+        end
+        if not value:match("%d%d?:%d%d") then
+          nextParts.hour, nextParts.minute = parts.hour, parts.minute
+        end
+      end
+      parts = nextParts
+      item.props.value = formatWhen(parts, mode)
+      paintCalendar()
+      paintClock()
+    end
+    paintCalendar()
+    paintClock()
+    return remember(item)
+  end
+
+  function view:color(opts)
+    opts = opts or {}
+    local rgb = parseColor(opts.value) or parseColor(colors.accent_bright)
+    local item = plain("color", { value = toHex(rgb), rgb = { r = rgb.r, g = rgb.g, b = rgb.b } })
+    local function commit(nextValue, notify)
+      local parsed = parseColor(nextValue)
+      if not parsed then return false end
+      rgb = parsed
+      item.props.value = toHex(rgb)
+      item.props.rgb = { r = rgb.r, g = rgb.g, b = rgb.b }
+      if notify and opts.onChange then opts.onChange(item.props.value, item.props.rgb) end
+      return true
+    end
+    local well = self:column(8)
+    local function paintWell()
+      well:redraw()
+      local row = well:row(8)
+      row:swatch(item.props.value, {
+        width = opts.swatch or 48,
+        height = opts.swatch or 48,
+        onClick = function()
+          if opts.onChange then opts.onChange(item.props.value, item.props.rgb) end
+        end,
+      })
+      row:text(item.props.value, { color = colors.fg_strong })
+      local chips = well:row(6)
+      local palette = {
+        colors.bg, colors.fg, colors.accent, colors.accent_bright,
+        colors.status_warning, colors.status_active,
+      }
+      for hue = 0, 300, 30 do palette[#palette + 1] = hslHex(hue, 0.72, 0.48) end
+      for _, hex in ipairs(palette) do
+        chips:swatch(hex, {
+          width = 22,
+          height = 22,
+          rounding = 4,
+          border = hex == item.props.value and colors.fg_strong or colors.border,
+          onClick = function()
+            commit(hex, true)
+            paintWell()
+          end,
+        })
+      end
+    end
+    self:input({
+      placeholder = "#RRGGBB",
+      value = item.props.value,
+      onChange = function(txt)
+        if commit(txt, true) then paintWell() end
+      end,
+    })
+    self:input({
+      placeholder = "R, G, B",
+      value = string.format("%d, %d, %d", rgb.r, rgb.g, rgb.b),
+      onChange = function(txt)
+        if commit(txt, true) then paintWell() end
+      end,
+    })
+    function item:set(value)
+      if commit(value, false) then paintWell() end
+    end
+    paintWell()
+    return remember(item)
   end
 
   function view:bind(service, render)
     local function paint(st)
-      self:clear()
+      if self:clear() == false then return end
       local ok, err = pcall(render, self, st or {})
-      if not ok then
-        self:text(tostring(err))
-      end
+      if not ok then self:text(tostring(err)) end
     end
     if service and service.subscribe then
       service.subscribe(paint)

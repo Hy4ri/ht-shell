@@ -106,8 +106,13 @@ return {
 
 Plugins may `require("colors")`. They may not `require("hyprtoolkit")` or `require("lib.*")`.
 Services are `w.shell.audio`, `w.shell.hypr`, and the rest of the host facades. Icons are
-`w.shell.icons`. A panel `view` has `text`, `button`, `row`, `column`, `scroll`, `input`,
-`slider`, `image`, `icon`, `split`, and `bind`. It never returns a hyprtoolkit element.
+`w.shell.icons`. A panel `view` has `text`, `heading`, `button`, `check`, `radio`, `toggle`,
+`choice`, `slider`, `progress`, `select`, `spin`, `input`, `image`, `icon`, `row`, `column`,
+`split`, `scroll`, `separator`, `spacer`, and `bind`. `row`, `column`, `scroll`, and `split`
+(`.left` / `.right`) return another view. Nothing returned is a hyprtoolkit element.
+`slider` is a real slider. A drag does not let `bind` rebuild the panel out from under it.
+`view:date({ mode = "date"|"time"|"both", value, onChange })` paints a calendar, a clock, or both.
+`view:color({ value, onChange })` paints a swatch you click, a chip row, a hex field, and an `R, G, B` field.
 Use `w:tip(text)` for the host tooltip. Do not call `WindowBuilder`, `setReceivesMouse`,
 `setTooltip`, or `noEllipsize`.
 

@@ -85,9 +85,12 @@ return {
         local p = st.primary
         v:text(p and (p.ssid or p.name or p.iface) or "Disconnected")
         if p and p.ip4 then v:text(p.ip4) end
-        v:button(st.wifi_enabled == false and "Enable Wi-Fi" or "Disable Wi-Fi", { onClick = function()
-          if net.setWifiEnabled then net.setWifiEnabled(st.wifi_enabled == false) end
-        end })
+        v:toggle("Wi-Fi", {
+          value = st.wifi_enabled ~= false,
+          onChange = function(on)
+            if net.setWifiEnabled then net.setWifiEnabled(on) end
+          end,
+        })
         v:button("Scan", { onClick = function() if net.requestScan then net.requestScan() end end })
         if p and p.iface and net.disconnectDevice then
           v:button("Disconnect", { onClick = function() net.disconnectDevice(p.path, p.iface) end })

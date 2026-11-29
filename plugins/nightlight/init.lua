@@ -68,10 +68,9 @@ return {
     open = function(view, shell)
       local nl = shell.nightlight or {}
       view:bind(nl, function(v, st)
-        v:text(st.enabled and "Night light on" or "Night light off", { role = "caption" })
-        v:button(st.enabled and "Disable" or "Enable", {
-          variant = st.enabled and "row" or "primary",
-          onClick = function()
+        v:toggle(st.enabled and "Night light on" or "Night light off", {
+          value = st.enabled and true or false,
+          onChange = function()
             if nl.toggle then nl.toggle() end
           end,
         })
@@ -82,9 +81,12 @@ return {
             if nl.setTemp then nl.setTemp(n, true) end
           end,
         })
-        v:button(st.auto and "Auto off" or "Auto on", { onClick = function()
-          if nl.toggleAuto then nl.toggleAuto() end
-        end })
+        v:toggle(st.auto and "Auto on" or "Auto off", {
+          value = st.auto and true or false,
+          onChange = function()
+            if nl.toggleAuto then nl.toggleAuto() end
+          end,
+        })
       end)
     end,
   },
