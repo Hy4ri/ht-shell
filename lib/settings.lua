@@ -272,6 +272,7 @@ local function add(model, g, id, definition, value, apply)
   local f = {id = id, title = definition[3], rule = definition[2], base = encode(value), apply = apply}
   g.fields[#g.fields + 1] = f
   model.fields[#model.fields + 1] = f
+  model.fieldById[id] = f
 end
 
 local function bindings(model, g, root, definitions, prefix, pathPrefix, fallback)
@@ -303,10 +304,57 @@ local function discover(bind, defaults, basePath, rules)
   end
 end
 
+-- Column ids stay start/center/end so saved settings and config.lua match the bar.
+-- The settings window labels center as Middle.
+M.columns = {"start", "center", "end"}
+M.columnLabel = {start = "Start", center = "Middle", ["end"] = "End"}
+
+local function byOrder(a, b)
+  if a.order == b.order then return a.sequence < b.sequence end
+  return a.order < b.order
+end
+
+-- Visible column order. sectionOf/orderOf let the editor preview unsaved overrides.
+function M.arrange(entries, sectionOf, orderOf)
+  local wrapped = {start = {}, center = {}, ["end"] = {}}
+  for _, e in ipairs(entries) do
+    if e.placeable then
+      local list = wrapped[sectionOf(e)]
+      if list then
+        list[#list + 1] = {e = e, order = tonumber(orderOf(e)) or 999, sequence = e.sequence or 0}
+      end
+    end
+  end
+  local cols = {start = {}, center = {}, ["end"] = {}}
+  for _, name in ipairs(M.columns) do
+    table.sort(wrapped[name], function(a, b)
+      if a.order == b.order then return a.sequence < b.sequence end
+      return a.order < b.order
+    end)
+    for i, item in ipairs(wrapped[name]) do cols[name][i] = item.e end
+  end
+  return cols
+end
+
+-- Renumber a column snapshot so bar order is the column order, top to bottom.
+function M.placementValues(cols)
+  local values = {}
+  for _, name in ipairs(M.columns) do
+    for i, e in ipairs(cols[name] or {}) do
+      values[e.sectionId] = name
+      values[e.orderId] = tostring(i)
+    end
+  end
+  return values
+end
+
 -- Build bindings from the underlying Lua layout, not the rearranged layout. This
 -- lets a hidden/moved instance retain its original Lua options and callbacks.
-function M.model(config)
-  local model = {groups = {Bar = {}, Widgets = {}, Shell = {}}, fields = {}}
+function M.model(config, values)
+  local model = {groups = {Bar = {}, Widgets = {}, Shell = {}}, fields = {}, fieldById = {}, catalog = widgets}
+  local positions = group(model, "Bar", "Widget positions",
+    "Bar order matches these columns. The same widget can be added more than once.")
+  positions.layoutEditor = true
   bindings(model, group(model, "Bar", "Layout & style"), config, bar, "", "")
   local styling = group(model, "Bar", "Widget defaults", "A widget's own colors and spacing override these defaults.")
   bindings(model, styling, config, style, "", "style.")
@@ -317,16 +365,28 @@ function M.model(config)
   end
 
   local seen, entries, layoutEdited = {}, {}, false
+  local customN = 0
+  local function push(raw, spec, name, idx, section, order, added, placeId)
+    local e = {
+      raw = raw, spec = spec, name = name, idx = idx, section = section, order = order,
+      added = added and true or false, placeId = placeId, custom = placeId ~= nil,
+    }
+    entries[#entries + 1] = e
+    return e
+  end
   local function entry(raw, section, order)
     local spec = type(raw) == "table" and util.merge(raw) or {raw}
     local name = spec.widget or spec[1]
     if spec.setup or not widgetNames[name] then name = nil end
-    local idx
+    local idx, placeId
     if name then
       seen[name] = (seen[name] or 0) + 1
       idx = seen[name]
+    else
+      customN = customN + 1
+      placeId = customN
     end
-    entries[#entries + 1] = {raw = raw, spec = spec, name = name, idx = idx, section = section, order = order}
+    return push(raw, spec, name, idx, section, order, false, placeId)
   end
   for _, section in ipairs(sections) do
     local list = config.layout[section]
@@ -337,6 +397,28 @@ function M.model(config)
   for _, item in ipairs(widgets) do
     if not seen[item[1]] then entry(item[1], "hidden", 999) end
   end
+  -- Copies added in settings are not in config.lua. A placed section key is the
+  -- membership signal; hidden or unknown keys must not resurrect a removed copy.
+  if type(values) == "table" then
+    local pending = {}
+    for key, raw in pairs(values) do
+      local name, idx = key:match("^widget%.(%a%w*)%.(%d+)%.section$")
+      idx = tonumber(idx)
+      if name and widgetNames[name] and idx and idx > (seen[name] or 0)
+          and (raw == "start" or raw == "center" or raw == "end") then
+        pending[#pending + 1] = {name, idx}
+      end
+    end
+    table.sort(pending, function(a, b)
+      if a[1] == b[1] then return a[2] < b[2] end
+      return a[1] < b[1]
+    end)
+    for _, item in ipairs(pending) do
+      local name, idx = item[1], item[2]
+      seen[name] = idx
+      push(name, {name}, name, idx, "hidden", 999, true, nil)
+    end
+  end
   local sorted = {}
   for i, e in ipairs(entries) do
     e.sequence = i
@@ -346,19 +428,28 @@ function M.model(config)
     if a.name == b.name then return a.idx < b.idx end
     return widgetNames[a.name] < widgetNames[b.name]
   end)
-  for _, e in ipairs(sorted) do
-    local title = widgetNames[e.name]
-    if seen[e.name] > 1 then title = ("%s (%d)"):format(title, e.idx) end
-    local panel = widgetPanels[e.name]
-    local g = group(model, "Widgets", title, "Lower numbers appear first. Ties keep Lua order.",
-      panel and panel[1], panel and panel[2])
-    local prefix = ("widget.%s.%d."):format(e.name, e.idx)
-    add(model, g, prefix .. "section", field("section", placement, "Bar section"), e.section, function(v)
+
+  local function bindPlacement(e, g, prefix)
+    e.prefix, e.placeable = prefix, true
+    e.sectionId, e.orderId = prefix .. "section", prefix .. "order"
+    add(model, g, e.sectionId, field("section", placement, "Bar section"), e.section, function(v)
       e.section = v; layoutEdited = true
     end)
-    add(model, g, prefix .. "order", field("order", number(1, 9999), "Order within section"), e.order, function(v)
+    add(model, g, e.orderId, field("order", number(1, 9999), "Order within section"), e.order, function(v)
       e.order = v; layoutEdited = true
     end)
+  end
+
+  local function bindNamed(e)
+    local title = widgetNames[e.name]
+    e.label = title
+    if seen[e.name] > 1 then title = ("%s (%d)"):format(title, e.idx) end
+    local opener = widgetPanels[e.name]
+    local g = group(model, "Widgets", title, "Position is set in Bar, Widget positions.",
+      opener and opener[1], opener and opener[2])
+    g.entry = e
+    local prefix = ("widget.%s.%d."):format(e.name, e.idx)
+    bindPlacement(e, g, prefix)
     local ok, mod = pcall(require, "widgets." .. e.name)
     e.defaults = ok and mod.defaults or {}
     local function bindOption(d, path, fallback, mergeNested)
@@ -385,6 +476,53 @@ function M.model(config)
     for _, d in ipairs(style) do bindOption(d, "style.", ok and {style = mod.style} or nil) end
   end
 
+  for _, e in ipairs(sorted) do bindNamed(e) end
+  for _, e in ipairs(entries) do
+    if e.custom then
+      e.label = (e.spec.name and e.spec.name ~= "inline") and e.spec.name or "Custom"
+      bindPlacement(e, positions, ("layout.custom.%d."):format(e.placeId))
+    end
+  end
+  model.entries = entries
+
+  function model:admit(name)
+    if not widgetNames[name] then return nil end
+    local idx = (seen[name] or 0) + 1
+    seen[name] = idx
+    local e = push(name, {name}, name, idx, "hidden", 999, true, nil)
+    e.sequence = #entries
+    bindNamed(e)
+    return e
+  end
+
+  function model:drop(e)
+    if not e or not e.added then return end
+    for i = #entries, 1, -1 do
+      if entries[i] == e then table.remove(entries, i) end
+    end
+    local prefix = e.prefix or ""
+    for i = #model.fields, 1, -1 do
+      local id = model.fields[i].id
+      if prefix ~= "" and id:sub(1, #prefix) == prefix then
+        model.fieldById[id] = nil
+        table.remove(model.fields, i)
+      end
+    end
+    local groups = model.groups.Widgets
+    for i = #groups, 1, -1 do
+      local g = groups[i]
+      if g.entry == e then
+        for _, f in ipairs(g.fields) do model.fieldById[f.id] = nil end
+        table.remove(groups, i)
+      end
+    end
+    local maxIdx = 0
+    for _, item in ipairs(entries) do
+      if item.name == e.name and item.idx and item.idx > maxIdx then maxIdx = item.idx end
+    end
+    seen[e.name] = maxIdx
+  end
+
   function model.apply(values)
     for _, f in ipairs(model.fields) do
       local raw = values[f.id]
@@ -395,10 +533,7 @@ function M.model(config)
       end
     end
     if not layoutEdited then return end
-    table.sort(entries, function(a, b)
-      if a.order == b.order then return a.sequence < b.sequence end
-      return a.order < b.order
-    end)
+    table.sort(entries, byOrder)
     local lists = { start = {}, center = {}, ["end"] = {} }
     for _, e in ipairs(entries) do
       local list = lists[e.section]

@@ -12,8 +12,10 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 ## Settings
 
 Open **Apps → Settings** from the launcher, or run `./settings.sh` (you can bind it in Hyprland).
-**Bar** controls placement, geometry, monitors, and shared widget styling. **Widgets** controls
-which built-in widgets appear, their section and order, and each instance's options. **Shell**
+**Bar** opens on **Widget positions**: Start, Middle, and End columns. Add a widget to a
+column, more than once if you want it twice. The bar uses that column order. The same
+page still has geometry, monitors, and shared widget styling. **Widgets** edits each
+copy's options. **Shell**
 contains service preferences such as clock format, wallpaper, notifications, audio, and night light.
 Pick a section in the sidebar, then scroll through its settings. Edit text directly or open a choice menu in its row. Save and Close stay in view.
 Shell lists and pickers also scroll continuously, with search and controls pinned.

@@ -197,6 +197,53 @@ local function testSettings()
   eq(cfg.layout.center[2].format, "%H:%M")
   eq(cfg.layout["end"][1].icons.wifi, "Wi-Fi"); eq(cfg.layout["end"][1].icons.offline, nil) -- nil uses the stock vector icon
   eq(cfg.layout["end"][1].show_signal, true)
+
+  local dupPath = os.tmpname()
+  os.remove(dupPath)
+  local _, dup = Config.load(configPath, dupPath)
+  eq(dup.groups.Bar[1].title, "Widget positions")
+  eq(Settings.columnLabel.center, "Middle")
+  local cols = Settings.arrange(dup.entries, function(e) return e.section end, function(e) return e.order end)
+  local added = dup:admit("clock")
+  eq(added.added, true); eq(added.idx, 3)
+  cols["end"][#cols["end"] + 1] = added
+  -- Put the duplicate first in End, ahead of the Lua network widget.
+  cols["end"][1], cols["end"][2] = cols["end"][2], cols["end"][1]
+  local placed = Settings.placementValues(cols)
+  placed["widget.clock.3.options.format"] = "%M"
+  local cfg2, model2 = dup.build(placed)
+  local shown = Settings.arrange(model2.entries, function(e) return e.section end, function(e) return e.order end)
+  local function rawName(raw)
+    if type(raw) ~= "table" then return raw end
+    return raw.widget or raw[1] or raw.name or "inline"
+  end
+  for _, section in ipairs(Settings.columns) do
+    local col = {}
+    for i, e in ipairs(shown[section]) do
+      col[i] = e.name or e.spec.name or e.spec[1] or "inline"
+    end
+    local laid = {}
+    for i, raw in ipairs(cfg2.layout[section]) do laid[i] = rawName(raw) end
+    eq(table.concat(laid, ","), table.concat(col, ","))
+  end
+  eq(rawName(cfg2.layout["end"][1]), "clock")
+  eq(cfg2.layout["end"][1].format, "%M")
+  eq(rawName(cfg2.layout["end"][2]), "network")
+  local without = {}
+  for k, v in pairs(placed) do
+    if not k:match("^widget%.clock%.3%.") then without[k] = v end
+  end
+  local cfg3 = model2.build(without)
+  local clocks = 0
+  for _, section in ipairs(Settings.columns) do
+    for _, raw in ipairs(cfg3.layout[section]) do
+      if rawName(raw) == "clock" then clocks = clocks + 1 end
+    end
+  end
+  eq(clocks, 2)
+  local ghost = model2.build({["widget.emoji.4.section"] = "hidden", ["widget.clock.9.section"] = "nope"})
+  eq(ghost.layout["end"][1].show_signal, true)
+  os.remove(dupPath)
   local original = assert(io.open(configPath))
   eq(original:read("a"), source); original:close()
 

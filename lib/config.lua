@@ -193,7 +193,7 @@ function M.load(configPath, settingsPath)
   -- Use copy-on-write bindings so the original tables and callbacks stay intact.
   local function build(values)
     local effective = util.merge(config)
-    local preferences = Settings.model(effective)
+    local preferences = Settings.model(effective, values)
     preferences.path, preferences.build = path, build
     preferences.apply(values)
     for _, name in ipairs({"weather", "prayers", "nightlight"}) do
