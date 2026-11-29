@@ -131,7 +131,7 @@ local bar = {
 local style = {
   field("fg", "color?", "Text color"), field("bg", "color?", "Background"),
   field("hover", "color?", "Hover color"), field("active", "color?", "Pressed color"),
-  field("selected", "color?", "Selected color"), field("rounding", number(0, 128), "Corner radius"),
+  field("selected", "color?", "Selected color"), field("rounding", number(0, 128), "Corner radius (px)"),
 }
 local genericWidget = {
   field("padding", number(0, 128, "integer?"), "Padding (px)"), field("width", number(1, 4096, "integer?"), "Fixed length (px)"),

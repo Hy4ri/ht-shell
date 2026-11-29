@@ -51,8 +51,20 @@ local function shown(field, problems)
   end
 end
 
-local function hasChanges(draft)
-  for _ in pairs(draft) do return true end
+local function copyMap(tbl)
+  local out = {}
+  for k, v in pairs(tbl or {}) do out[k] = v end
+  return out
+end
+
+local function hasChanges(draft, saved)
+  saved = saved or {}
+  for k, v in pairs(draft or {}) do
+    if saved[k] ~= v then return true end
+  end
+  for k, v in pairs(saved) do
+    if (draft or {})[k] ~= v then return true end
+  end
   return false
 end
 
@@ -162,21 +174,25 @@ local function paintMinimal(view, shell, draft, problems, note)
 end
 
 local function openWindow(view, shell)
+  local initPrefs = shell.preferences and shell.preferences()
+  local initSaved = copyMap(initPrefs and initPrefs.saved)
+
   if not (view.split and view.row and view.column and view.form and view.scroll) then
-    paintMinimal(view, shell, {}, nil, nil)
+    paintMinimal(view, shell, copyMap(initSaved), nil, nil)
     return
   end
 
   local state = {
     category = "Bar",
     selected = { Bar = 1, Widgets = 1, Shell = 1, Plugins = 1 },
-    draft = {},
+    saved = initSaved,
+    draft = copyMap(initSaved),
     problems = nil,
     note = nil,
     noteWarn = false,
     expanded = nil,
     confirmClose = false,
-    selectedPlace = nil,
+    selectedPlaceKey = nil,
     addingCol = nil,
     formOffset = 1,
     railOffset = {},
@@ -213,10 +229,10 @@ local function openWindow(view, shell)
   end
 
   local function findSelected(prefs, cols)
-    if not state.selectedPlace then return nil end
+    if not state.selectedPlaceKey then return nil end
     for _, name in ipairs(prefs.columns or { "start", "center", "end" }) do
       for idx, entry in ipairs(cols[name] or {}) do
-        if entry == state.selectedPlace then return name, idx, entry end
+        if entry.sectionId == state.selectedPlaceKey then return name, idx, entry end
       end
     end
   end
@@ -300,7 +316,7 @@ local function openWindow(view, shell)
       paint(1)
       return
     end
-    state.draft = {}
+    state.saved = copyMap(state.draft)
     state.problems = nil
     state.expanded = nil
     state.note = "Saved and applied."
@@ -315,50 +331,71 @@ local function openWindow(view, shell)
     local selCol, selIdx, selEntry = findSelected(prefs, cols)
 
     local bar = pane:split(36, 8)
-    if not selCol then
+    if state.addingCol then
+      bar.left:text("Pick a widget to add to " .. (colLabels[state.addingCol] or state.addingCol) .. ", or click Back.", {
+        role = "caption", clamp = PANE_W - 12,
+      })
+    elseif not selCol then
       bar.left:text("Select a widget below to move, reorder, or remove it.", {
         role = "caption", clamp = PANE_W - 12,
       })
     else
       for _, name in ipairs(colNames) do
         bar.left:button(colLabels[name], {
-          width = 82, height = 32,
-          variant = name == selCol and "secondary" or "ghost",
+          width = 80, height = 32,
+          variant = "secondary",
           selected = name == selCol,
           onClick = function()
-            if name == selCol then return end
-            table.remove(cols[selCol], selIdx)
-            cols[name][#cols[name] + 1] = selEntry
-            commitColumns(prefs, cols)
+            local livePrefs = shell.preferences and shell.preferences() or prefs
+            local liveCols = arrangedColumns(livePrefs)
+            local c, idx, entry = findSelected(livePrefs, liveCols)
+            if not c or name == c then return end
+            table.remove(liveCols[c], idx)
+            liveCols[name][#liveCols[name] + 1] = entry
+            commitColumns(livePrefs, liveCols)
             paint()
           end,
         })
       end
       bar.left:button("Up", {
-        width = 56, height = 32,
+        width = 60, height = 32,
+        variant = "secondary",
         enabled = selIdx > 1,
         onClick = function()
-          cols[selCol][selIdx], cols[selCol][selIdx - 1] = cols[selCol][selIdx - 1], cols[selCol][selIdx]
-          commitColumns(prefs, cols)
+          local livePrefs = shell.preferences and shell.preferences() or prefs
+          local liveCols = arrangedColumns(livePrefs)
+          local c, idx = findSelected(livePrefs, liveCols)
+          if not c or idx <= 1 then return end
+          liveCols[c][idx], liveCols[c][idx - 1] = liveCols[c][idx - 1], liveCols[c][idx]
+          commitColumns(livePrefs, liveCols)
           paint()
         end,
       })
       bar.left:button("Down", {
-        width = 68, height = 32,
+        width = 76, height = 32,
+        variant = "secondary",
         enabled = selIdx < #cols[selCol],
         onClick = function()
-          cols[selCol][selIdx], cols[selCol][selIdx + 1] = cols[selCol][selIdx + 1], cols[selCol][selIdx]
-          commitColumns(prefs, cols)
+          local livePrefs = shell.preferences and shell.preferences() or prefs
+          local liveCols = arrangedColumns(livePrefs)
+          local c, idx = findSelected(livePrefs, liveCols)
+          if not c or idx >= #liveCols[c] then return end
+          liveCols[c][idx], liveCols[c][idx + 1] = liveCols[c][idx + 1], liveCols[c][idx]
+          commitColumns(livePrefs, liveCols)
           paint()
         end,
       })
       bar.right:button("Remove", {
-        width = 84, height = 32,
+        width = 96, height = 32,
         variant = "danger",
         onClick = function()
-          table.remove(cols[selCol], selIdx)
-          state.selectedPlace = nil
-          commitColumns(prefs, cols, { selEntry })
+          local livePrefs = shell.preferences and shell.preferences() or prefs
+          local liveCols = arrangedColumns(livePrefs)
+          local c, idx, entry = findSelected(livePrefs, liveCols)
+          if not c then return end
+          table.remove(liveCols[c], idx)
+          state.selectedPlaceKey = nil
+          commitColumns(livePrefs, liveCols, { entry })
           paint()
         end,
       })
@@ -377,10 +414,10 @@ local function openWindow(view, shell)
       head.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], {
         role = "body",
         color = colors.text.emphasis,
-        clamp = colW - 76,
+        clamp = colW - 88,
       })
       head.right:button(picking and "Back" or "+ Add", {
-        width = 66, height = 28,
+        width = 78, height = 28,
         variant = "secondary",
         onClick = function()
           state.addingCol = picking and nil or name
@@ -392,24 +429,26 @@ local function openWindow(view, shell)
         for _, item in ipairs(prefs.catalog or {}) do
           local widgetId, widgetTitle = item[1], item[2]
           local r = list:row()
-          r.left:button(widgetTitle, {
+          r.left:button("+ " .. widgetTitle, {
             width = list.width, height = 32,
             variant = "secondary",
             alignLeft = true,
             onClick = function()
+              local livePrefs = shell.preferences and shell.preferences() or prefs
+              local liveCols = arrangedColumns(livePrefs)
               local entry
-              for _, e in ipairs(prefs.entries or {}) do
-                if e.name == widgetId and fieldValue(prefs, e.sectionId, e.section) == "hidden" then
+              for _, e in ipairs(livePrefs.entries or {}) do
+                if e.name == widgetId and fieldValue(livePrefs, e.sectionId, e.section) == "hidden" then
                   entry = e
                   break
                 end
               end
-              if not entry and prefs.admit then entry = prefs:admit(widgetId) end
+              if not entry and livePrefs.admit then entry = livePrefs:admit(widgetId) end
               if entry then
-                cols[name][#cols[name] + 1] = entry
-                state.selectedPlace = entry
+                liveCols[name][#liveCols[name] + 1] = entry
+                state.selectedPlaceKey = entry.sectionId
                 state.addingCol = nil
-                commitColumns(prefs, cols)
+                commitColumns(livePrefs, liveCols)
                 paint()
               end
             end,
@@ -427,9 +466,9 @@ local function openWindow(view, shell)
               width = list.width, height = 32,
               variant = "secondary",
               alignLeft = true,
-              selected = entry == state.selectedPlace,
+              selected = entry.sectionId == state.selectedPlaceKey,
               onClick = function()
-                state.selectedPlace = (state.selectedPlace == entry) and nil or entry
+                state.selectedPlaceKey = (state.selectedPlaceKey == entry.sectionId) and nil or entry.sectionId
                 paint()
               end,
             })
@@ -457,7 +496,7 @@ local function openWindow(view, shell)
       local half = math.floor((CTRL_W - 6) / 2)
       row.right:button("Off", {
         width = half, height = 34,
-        variant = isOn and "ghost" or "secondary",
+        variant = "secondary",
         selected = not isOn,
         onClick = function()
           setDraft(field, "false")
@@ -466,7 +505,7 @@ local function openWindow(view, shell)
       })
       row.right:button("On", {
         width = half, height = 34,
-        variant = isOn and "secondary" or "ghost",
+        variant = "secondary",
         selected = isOn,
         onClick = function()
           setDraft(field, "true")
@@ -484,7 +523,7 @@ local function openWindow(view, shell)
           local active = item[1] == tostring(raw)
           row.right:button(item[2], {
             width = segW, height = 34,
-            variant = active and "secondary" or "ghost",
+            variant = "secondary",
             selected = active,
             onClick = function()
               setDraft(field, item[1])
@@ -531,7 +570,7 @@ local function openWindow(view, shell)
       width = CTRL_W,
       height = 34,
       value = tostring(raw),
-      placeholder = field.rule == "list" and "All monitors" or (field.title or "Default"),
+      placeholder = field.rule == "list" and "All monitors" or "Default",
       onChange = function(txt)
         setDraft(field, txt)
       end,
@@ -551,22 +590,14 @@ local function openWindow(view, shell)
           local row = form:row()
           row.left:text(id .. "  (" .. pluginSummary(mod) .. ")", {
             role = "body",
-            clamp = form.width - 196,
-          })
-          row.right:button("Inspect", {
-            width = 86, height = 32,
-            variant = "secondary",
-            onClick = function()
-              state.selected.Plugins = i + 1
-              paint(1)
-            end,
+            clamp = form.width - 236,
           })
           if mod.panel and id ~= "settings" then
-            row.right:button("Open", {
-              width = 82, height = 32,
+            row.right:button("Open panel", {
+              width = 124, height = 32,
               variant = "secondary",
               onClick = function()
-                if hasChanges(state.draft) then
+                if hasChanges(state.draft, state.saved) then
                   state.note = "Save or reset unsaved changes before opening another panel."
                   state.noteWarn = true
                   paint(form:getOffset())
@@ -576,6 +607,14 @@ local function openWindow(view, shell)
               end,
             })
           end
+          row.right:button("Inspect", {
+            width = 86, height = 32,
+            variant = "secondary",
+            onClick = function()
+              state.selected.Plugins = i + 1
+              paint(1)
+            end,
+          })
         end
       end
       form:finish(state.formOffset)
@@ -645,6 +684,8 @@ local function openWindow(view, shell)
       end
     end
 
+    local dirty = hasChanges(state.draft, state.saved)
+
     -- 1. Header
     local header = view:split(38, 10)
     header.left:text("Settings", { role = "title" })
@@ -652,7 +693,7 @@ local function openWindow(view, shell)
       width = 76, height = 32,
       variant = "secondary",
       onClick = function()
-        if hasChanges(state.draft) and not state.confirmClose then
+        if hasChanges(state.draft, state.saved) and not state.confirmClose then
           state.confirmClose = true
           paint(state.formOffset)
           return
@@ -704,7 +745,7 @@ local function openWindow(view, shell)
         end,
       })
     end
-    if hasChanges(state.draft) then
+    if dirty then
       tabBar.right:text("● Unsaved changes", { role = "caption", color = warnColor() })
     end
 
@@ -754,17 +795,17 @@ local function openWindow(view, shell)
 
       local paneHead = pane:split(38, 8)
       if chosen == 1 then
-        paneHead.left:text("Loaded plugins", { role = "heading" })
+        paneHead.left:text(("Loaded plugins (%d)"):format(#order), { role = "heading" })
       else
         local pid = order[chosen - 1]
         local mod = pid and plugins and plugins.byId[pid]
         paneHead.left:text(pid or "Plugin", { role = "heading" })
         if mod and mod.panel and pid ~= "settings" then
           paneHead.right:button("Open panel", {
-            width = 132, height = 32,
+            width = 124, height = 32,
             variant = "secondary",
             onClick = function()
-              if hasChanges(state.draft) then
+              if hasChanges(state.draft, state.saved) then
                 state.note = "Save or reset unsaved changes before opening another panel."
                 state.noteWarn = true
                 paint(state.formOffset)
@@ -808,18 +849,20 @@ local function openWindow(view, shell)
       rail:finish(state.railOffset[state.category] or 1)
 
       if activeGroupObj then
+        local actionLabel = activeGroupObj.actionLabel or "Open panel"
+        local actionW = activeGroupObj.action and math.max(140, math.min(230, #actionLabel * 9 + 34)) or 0
         local paneHead = pane:split(38, 8)
         paneHead.left:text(activeGroupObj.title or state.category, {
           role = "heading",
-          clamp = PANE_W - (activeGroupObj.action and 172 or 12),
+          clamp = PANE_W - (actionW > 0 and (actionW + 14) or 12),
         })
         local targetPanel = activeGroupObj.action and ACTION_PANEL[activeGroupObj.action]
         if targetPanel then
-          paneHead.right:button(activeGroupObj.actionLabel or "Open panel", {
-            width = 160, height = 32,
+          paneHead.right:button(actionLabel, {
+            width = actionW, height = 32,
             variant = "secondary",
             onClick = function()
-              if hasChanges(state.draft) then
+              if hasChanges(state.draft, state.saved) then
                 state.note = "Save or reset unsaved changes before opening another panel."
                 state.noteWarn = true
                 paint(activeForm and activeForm:getOffset() or state.formOffset)
@@ -862,17 +905,17 @@ local function openWindow(view, shell)
     local footer = view:split(40, 10)
     local statusText = state.note
     if not statusText then
-      statusText = hasChanges(state.draft) and "Unsaved changes" or "Changes apply when saved."
+      statusText = dirty and "Unsaved changes" or "Changes apply when saved."
     end
     footer.left:text(statusText, {
       role = "caption",
       color = state.noteWarn and warnColor() or mutedColor(),
-      clamp = INNER_W - 260,
+      clamp = INNER_W - 280,
     })
 
     if activeGroupObj then
       footer.right:button(activeGroupObj.layoutEditor and "Reset order" or "Reset section", {
-        width = 124, height = 34,
+        width = 144, height = 34,
         variant = "secondary",
         onClick = function()
           if activeGroupObj.layoutEditor and prefs and prefs.entries then
@@ -897,7 +940,7 @@ local function openWindow(view, shell)
 
     footer.right:button("Save", {
       width = 104, height = 34,
-      variant = "primary",
+      variant = dirty and "primary" or "secondary",
       onClick = saveChanges,
     })
 

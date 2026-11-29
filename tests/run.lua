@@ -619,6 +619,98 @@ local function testSettingsWindow()
   eq(marked, true)
 end
 
+local function testSettingsReorderAndPersist()
+  local Config = require("lib.config")
+  local Settings = require("lib.settings")
+  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local prefsPath = "/tmp/ht-shell-test-reorder-" .. tostring(os.time()) .. ".tsv"
+  os.remove(prefsPath)
+
+  local _, prefs = Config.load("config.lua", prefsPath)
+  local buttons = {}
+  local function makeView()
+    local v = {}
+    function v:clear() buttons = {} end
+    function v:text() end
+    function v:separator() end
+    function v:spacer() end
+    function v:relayout() end
+    function v:input() end
+    function v:button(label, opts)
+      buttons[#buttons + 1] = { label = label, opts = opts or {} }
+    end
+    function v:row() return makeView() end
+    function v:column() return makeView() end
+    function v:scroll() return makeView() end
+    function v:split() return { left = makeView(), right = makeView() } end
+    function v:form()
+      local f = { width = 200 }
+      function f:row() return { left = makeView(), right = makeView() } end
+      function f:finish() end
+      function f:getOffset() return 1 end
+      return f
+    end
+    return v
+  end
+
+  local shell = {
+    preferences = function() return prefs end,
+    plugins = function() return { order = {}, byId = {} } end,
+    saveSettings = function(values)
+      local _, rev = Settings.read(prefs.path)
+      local ok, err = Settings.commit(prefs, values, rev)
+      if not ok then return nil, err end
+      local _, nextPrefs = prefs.build(values)
+      prefs = nextPrefs
+      return true
+    end,
+    panel = { close = function() end },
+  }
+
+  local function findBtn(label)
+    for _, b in ipairs(buttons) do
+      if b.label == label then return b end
+    end
+  end
+
+  local function startLabels()
+    local cols = Settings.arrange(prefs.entries,
+      function(e) return (prefs.saved or {})[e.sectionId] or e.section end,
+      function(e) return (prefs.saved or {})[e.orderId] or tostring(e.order) end)
+    local out = {}
+    for _, e in ipairs(cols.start) do out[#out + 1] = e.label end
+    return out
+  end
+
+  local initial = startLabels()
+  assert(#initial >= 3, "expected at least 3 widgets in start column")
+  local firstLabel = initial[1]
+
+  -- Open Settings, select first widget, click Down TWICE (even reusing the same callback).
+  mod.panel.open(makeView(), shell)
+  assert(findBtn(firstLabel), "first widget button missing").opts.onClick()
+  local downBtn = assert(findBtn("Down"), "Down button missing")
+  downBtn.opts.onClick()
+  downBtn.opts.onClick()
+  assert(findBtn("Save"), "Save button missing").opts.onClick()
+
+  -- Verify saved order moved firstLabel to position 3.
+  local afterSave = startLabels()
+  eq(afterSave[3], firstLabel)
+
+  -- Reopen Settings and verify the rendered buttons reflect the saved order, not config.lua order.
+  mod.panel.open(makeView(), shell)
+  local firstPos, secondPos, thirdPos
+  for idx, b in ipairs(buttons) do
+    if b.label == afterSave[1] and not firstPos then firstPos = idx end
+    if b.label == afterSave[2] and not secondPos then secondPos = idx end
+    if b.label == afterSave[3] and not thirdPos then thirdPos = idx end
+  end
+  assert(firstPos and secondPos and thirdPos and firstPos < secondPos and secondPos < thirdPos,
+    "reopened Settings must preserve saved widget order")
+  os.remove(prefsPath)
+end
+
 local function testColorRoles()
   local colors = require("colors")
   local function differs(a, b, what)
@@ -640,6 +732,7 @@ end
 
 testColorRoles()
 testSettingsWindow()
+testSettingsReorderAndPersist()
 testTriggers()
 testPower()
 testBrightness()

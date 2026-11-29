@@ -202,6 +202,7 @@ function M.load(configPath, settingsPath)
     local effective = util.merge(config)
     local preferences = Settings.model(effective, values)
     preferences.path, preferences.build = path, build
+    preferences.saved = util.merge(values)
     preferences.apply(values)
     for _, name in ipairs({"weather", "prayers", "nightlight"}) do
       if effective[name].format_24h == nil then

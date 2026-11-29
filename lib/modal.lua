@@ -61,12 +61,12 @@ local BUTTONS = {
   },
   primary = {
     bg = colors.accent, hover = colors.button.danger, active = colors.danger,
-    fg = colors.fg_strong, border = colors.accent, align_left = true,
+    fg = colors.fg_strong, border = colors.accent, align_left = false,
   },
   danger = {
     bg = colors.danger, hover = colors.button.danger, active = colors.danger,
     fg = colors.button.danger_fg, hover_fg = colors.fg_strong, border = colors.card.border_critical,
-    align_left = true,
+    align_left = false,
   },
   ghost = {
     bg = colors.transparent, hover = colors.hover, active = colors.active,
@@ -116,12 +116,12 @@ function Modal.button(ht, label, opts)
   if alignLeft == nil then alignLeft = variant.align_left end
   local hovered, pressed = false, false
   local selected = opts.selected and true or false
-  local bgNorm = util.hex(ht, selected and colors.bar.selected or (opts.bg or variant.bg))
+  local bgNorm = util.hex(ht, not enabled and colors.card.bg or (selected and colors.bar.selected or (opts.bg or variant.bg)))
   local bgHov = util.hex(ht, opts.hover or variant.hover)
   local bgAct = util.hex(ht, opts.active or variant.active)
-  local fgRest = util.hex(ht, enabled and (opts.fg or variant.fg) or colors.fg_muted)
-  local fgHov = util.hex(ht, opts.hover_fg or variant.hover_fg or opts.fg or variant.fg)
-  local borderCol = util.hex(ht, selected and colors.accent or (opts.border or variant.border))
+  local fgRest = util.hex(ht, not enabled and colors.fg_muted or (selected and colors.fg_strong or (opts.fg or variant.fg)))
+  local fgHov = util.hex(ht, opts.hover_fg or variant.hover_fg or (selected and colors.fg_strong or (opts.fg or variant.fg)))
+  local borderCol = util.hex(ht, not enabled and colors.border_subtle or (selected and colors.accent or (opts.border or variant.border)))
   local focusCol = util.hex(ht, opts.focus_color or colors.accent_bright)
   local borderW = opts.border_width
   if borderW == nil then borderW = selected and 1 or (variant.border_width ~= nil and variant.border_width or 1) end
@@ -176,10 +176,17 @@ function Modal.button(ht, label, opts)
     end)
     box:setMouseButton(function(btn, down)
       if btn ~= 1 then return end
-      pressed = down and true or false
-      box:rebuild():commence()
-      pcall(function() txt:rebuild():commence() end)
-      if down and opts.onClick then opts.onClick() end
+      if down then
+        pressed = true
+        box:rebuild():commence()
+        pcall(function() txt:rebuild():commence() end)
+      else
+        local wasPressed = pressed
+        pressed = false
+        box:rebuild():commence()
+        pcall(function() txt:rebuild():commence() end)
+        if wasPressed and opts.onClick then opts.onClick() end
+      end
     end)
   end
 
@@ -224,9 +231,8 @@ function Modal.input(ht, opts)
     and ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width, h)
     or ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h)
   local well = ht.RectangleBuilder.begin()
-    :color(function() return util.hex(ht, colors.bg_deep) end)
-    :borderColor(function() return util.hex(ht, colors.border) end)
-    :borderThickness(1)
+    :color(function() return util.hex(ht, colors.transparent) end)
+    :borderThickness(0)
     :rounding(T.control_radius)
     :size(wellSize)
     :commence()
@@ -240,12 +246,11 @@ function Modal.input(ht, opts)
         if opts.onChange then opts.onChange(txt) end
         if opts.onSubmit then opts.onSubmit(txt) end
       end)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, math.max(16, h - 8)))
+      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     if opts.password then pcall(function() builder:password(true) end) end
     box = builder:commence()
     box:setPositionMode(ht.HT_POSITION_ABSOLUTE)
     box:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-    box:setMargin(8)
     well:addChild(box)
   end
   return well, box
