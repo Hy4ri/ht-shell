@@ -227,6 +227,13 @@ local function fixedIconLabel(self, o)
   local iconSpace = iconPx + gap
   local halfIcon = math.floor(iconSpace / 2)
   local glyphShift = iconSpace - halfIcon - math.floor(iconPx / 2)
+  local align = o.align or (self.opts and self.opts.align) or "center"
+  local posFlag = ht.HT_POSITION_FLAG_CENTER
+  if align == "left" and ht.HT_POSITION_FLAG_LEFT and ht.HT_POSITION_FLAG_VCENTER then
+    posFlag = ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER
+  elseif align == "right" and ht.HT_POSITION_FLAG_RIGHT and ht.HT_POSITION_FLAG_VCENTER then
+    posFlag = ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER
+  end
 
   local slot = ht.NullBuilder.begin()
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
@@ -239,10 +246,19 @@ local function fixedIconLabel(self, o)
   local function alignPair()
     if not txt or not txt.setAbsolutePosition then return end
     if hasIcon and glyph then
-      local w = txt.size and txt:size().x or 0
-      txt:setAbsolutePosition(ht.vec2(halfIcon, 0))
-      if glyph.setAbsolutePosition then
-        glyph:setAbsolutePosition(ht.vec2(-(math.floor(w / 2) + glyphShift), 0))
+      if align == "left" then
+        if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(0, 0)) end
+        txt:setAbsolutePosition(ht.vec2(iconSpace, 0))
+      elseif align == "right" then
+        local w = txt.size and txt:size().x or 0
+        txt:setAbsolutePosition(ht.vec2(0, 0))
+        if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(-(w + gap), 0)) end
+      else
+        local w = txt.size and txt:size().x or 0
+        txt:setAbsolutePosition(ht.vec2(halfIcon, 0))
+        if glyph.setAbsolutePosition then
+          glyph:setAbsolutePosition(ht.vec2(-(math.floor(w / 2) + glyphShift), 0))
+        end
       end
     else
       txt:setAbsolutePosition(ht.vec2(0, 0))
@@ -258,7 +274,7 @@ local function fixedIconLabel(self, o)
       callback = alignPair,
     })
     if t.setPositionMode then t:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
-    if t.setPositionFlag then t:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true) end
+    if t.setPositionFlag then t:setPositionFlag(posFlag, true) end
     return t
   end
 
@@ -282,7 +298,7 @@ local function fixedIconLabel(self, o)
           local opts = util.merge(o, color and { color = color })
           glyph = self:icon(icon, opts)
           if glyph.setPositionMode then glyph:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
-          if glyph.setPositionFlag then glyph:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true) end
+          if glyph.setPositionFlag then glyph:setPositionFlag(posFlag, true) end
           slot:addChild(glyph)
           lastGlyphIcon, lastGlyphColor = icon, color
         end
