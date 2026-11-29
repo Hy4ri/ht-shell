@@ -168,10 +168,15 @@ local function fraction(opts, value)
   return math.max(0, math.min(1, (n - min) / (max - min)))
 end
 
-local function make(ctx, parent, root)
+local function make(ctx, parent, root, extra)
   local body = parent
   local view = { _items = {} }
   local owner = root or view
+  extra = extra or {}
+  local modal = extra.modal
+  local onWheel = extra.onWheel
+  local rowInputs = extra.rowInputs
+  local inSplit = extra.inSplit
 
   local function add(el)
     if body and el and body.addChild then body:addChild(el) end
@@ -206,9 +211,28 @@ local function make(ctx, parent, root)
     if body and body.clearChildren then pcall(function() body:clearChildren() end) end
   end
 
+  function view:relayout()
+    if modal and modal.relayout then pcall(function() modal:relayout() end) end
+  end
+
   function view:text(str, opts)
     opts = opts or {}
-    if ht() then add(Modal.text(ht(), tostring(str or ""), opts)) end
+    local toolkit = ht()
+    if toolkit then
+      local renderOpts = opts
+      if type(opts.clamp) == "number" or (inSplit and opts.fill == nil) then
+        renderOpts = {}
+        for k, v in pairs(opts) do renderOpts[k] = v end
+        if type(opts.clamp) == "number" then
+          renderOpts.clamp = toolkit.vec2(math.max(24, opts.clamp), opts.clampHeight or 28)
+        end
+        if inSplit and renderOpts.fill == nil then
+          renderOpts.fill = false
+          if renderOpts.vcenter == nil then renderOpts.vcenter = true end
+        end
+      end
+      add(Modal.text(toolkit, tostring(str or ""), renderOpts))
+    end
     return remember(plain("text", { text = str, role = opts.role, color = opts.color }))
   end
 
@@ -227,11 +251,12 @@ local function make(ctx, parent, root)
     opts = opts or {}
     local click = opts.enabled == false and nil or opts.onClick
     if ht() then
-      add(Modal.button(ht(), tostring(label or ""), {
+      local btn = Modal.button(ht(), tostring(label or ""), {
         onClick = click,
         variant = opts.variant or "row",
         selected = opts.selected,
         enabled = opts.enabled,
+        align_left = opts.alignLeft,
         fill = opts.width == nil,
         width = opts.width or 360,
         height = opts.height or 36,
@@ -240,7 +265,9 @@ local function make(ctx, parent, root)
         active = opts.active,
         border = opts.border,
         fg = opts.enabled == false and colors.fg_muted or (opts.fg or opts.color),
-      }))
+      })
+      if onWheel and btn and btn.setMouseAxis then btn:setMouseAxis(onWheel) end
+      add(btn)
     end
     return remember(plain("button", {
       label = label,
@@ -250,45 +277,58 @@ local function make(ctx, parent, root)
     }))
   end
 
-  local function layout(which, gap)
+  local function layout(which, opts)
+    local gap = type(opts) == "number" and opts or (type(opts) == "table" and opts.gap) or 8
+    local w = type(opts) == "table" and opts.width or nil
+    local h = type(opts) == "table" and opts.height or nil
     local toolkit = ht()
     local Builder = toolkit and (which == "row" and toolkit.RowLayoutBuilder or toolkit.ColumnLayoutBuilder)
     local child
     if not Builder then
-      child = make(ctx, nil, owner)
+      child = make(ctx, nil, owner, extra)
     else
-      local box = Builder.begin():gap(gap or 8)
-        :size(toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)):commence()
+      local size
+      if w and h then
+        size = toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, w, h)
+      elseif w then
+        size = toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_AUTO, w, 0)
+      elseif h then
+        size = toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
+      else
+        size = toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)
+      end
+      local box = Builder.begin():gap(gap):size(size):commence()
       add(box)
-      child = make(ctx, box, owner)
+      child = make(ctx, box, owner, { modal = modal, onWheel = onWheel, rowInputs = rowInputs })
     end
     child.kind = which
     child.props = { gap = gap }
     return child
   end
 
-  function view:row(gap)
-    return layout("row", gap)
+  function view:row(opts)
+    return layout("row", opts)
   end
 
-  function view:column(gap)
-    return layout("column", gap)
+  function view:column(opts)
+    return layout("column", opts)
   end
 
   function view:split(height, gap)
     local item = plain("split", { height = height, gap = gap })
     local toolkit = ht()
+    local splitExtra = { modal = modal, onWheel = onWheel, rowInputs = rowInputs, inSplit = true }
     if toolkit then
       local ok, row = pcall(Modal.splitRow, toolkit, height, gap)
       if ok and row and row.el then
         add(row.el)
-        item.left = make(ctx, row.left, owner)
-        item.right = make(ctx, row.right, owner)
+        item.left = make(ctx, row.left, owner, splitExtra)
+        item.right = make(ctx, row.right, owner, splitExtra)
       end
     end
     if not item.left then
-      item.left = make(ctx, nil, owner)
-      item.right = make(ctx, nil, owner)
+      item.left = make(ctx, nil, owner, splitExtra)
+      item.right = make(ctx, nil, owner, splitExtra)
     end
     item.left.kind = "row"
     item.right.kind = "row"
@@ -320,9 +360,32 @@ local function make(ctx, parent, root)
     return remember(plain("spacer", { size = px }))
   end
 
-  function view:separator()
+  function view:separator(opts)
+    opts = opts or {}
     local toolkit = ht()
-    if toolkit and toolkit.LineBuilder then
+    if opts.vertical then
+      if toolkit and toolkit.RectangleBuilder then
+        local ok, el = pcall(function()
+          return toolkit.RectangleBuilder.begin()
+            :color(function() return util.hex(toolkit, opts.color or colors.border_subtle) end)
+            :borderThickness(0)
+            :size(absSize(1, opts.height or 200))
+            :commence()
+        end)
+        if ok then add(el) end
+      end
+      return remember(plain("separator", { vertical = true }))
+    end
+    if toolkit and toolkit.RectangleBuilder then
+      local ok, el = pcall(function()
+        return toolkit.RectangleBuilder.begin()
+          :color(function() return util.hex(toolkit, opts.color or colors.border_subtle) end)
+          :borderThickness(0)
+          :size(fillHeight(1))
+          :commence()
+      end)
+      if ok then add(el) end
+    elseif toolkit and toolkit.LineBuilder then
       local ok, el = pcall(function()
         return toolkit.LineBuilder.begin()
           :color(function() return util.hex(toolkit, colors.border) end)
@@ -332,22 +395,135 @@ local function make(ctx, parent, root)
           :commence()
       end)
       if ok then add(el) end
-    elseif toolkit and toolkit.RectangleBuilder then
-      local ok, el = pcall(function()
-        return toolkit.RectangleBuilder.begin()
-          :color(function() return util.hex(toolkit, colors.border) end)
-          :size(fillHeight(1))
-          :commence()
-      end)
-      if ok then add(el) end
     end
     return remember(plain("separator"))
+  end
+
+  -- Clipped virtualized row container for forms and sidebar lists.
+  -- Hyprtoolkit's ScrollArea does not clip TextboxBuilder backgrounds, so only
+  -- rows completely inside the viewport are mounted.
+  function view:form(opts)
+    opts = opts or {}
+    local width = opts.width or 680
+    local height = opts.height or 400
+    local rowH = opts.rowHeight or 46
+    local scrollGap = opts.scrollGap or 12
+    local contentW = math.max(120, width - scrollGap)
+    local shown = math.max(1, math.floor(height / rowH))
+    local toolkit = ht()
+
+    if not toolkit then
+      local stub = { width = contentW, height = height, rowHeight = rowH }
+      function stub:row()
+        return {
+          left = make(ctx, nil, owner, { modal = modal, inSplit = true }),
+          right = make(ctx, nil, owner, { modal = modal, inSplit = true }),
+        }
+      end
+      function stub:finish() end
+      function stub:getOffset() return 1 end
+      function stub:reveal() end
+      return stub
+    end
+
+    local frame = toolkit.NullBuilder.begin()
+      :size(absSize(width, height))
+      :commence()
+    frame:setReceivesMouse(true)
+    add(frame)
+
+    local rows = {}
+    local first, last, wheel = 1, 0, 0
+    local thumb, thumbH
+
+    local function scrollToRow(targetStart)
+      local limit = math.max(1, #rows - shown + 1)
+      local start = math.max(1, math.min(limit, math.floor(targetStart or 1)))
+      local finish = math.min(#rows, start + shown - 1)
+      if start == first and finish == last then return end
+      for i = first, last do
+        if i < start or i > finish then
+          local r = rows[i]
+          for _, inp in ipairs(r.inputs) do pcall(function() inp:focus(false) end) end
+          pcall(function() frame:removeChild(r.el) end)
+        end
+      end
+      for i = start, finish do
+        local el = rows[i].el
+        el:setAbsolutePosition(toolkit.vec2(0, (i - start) * rowH))
+        if i < first or i > last then frame:addChild(el) end
+      end
+      first, last = start, finish
+      if not thumb and limit > 1 then
+        local col = util.hex(toolkit, colors.fg_muted)
+        thumbH = math.max(24, math.floor(height * shown / #rows))
+        thumb = toolkit.RectangleBuilder.begin()
+          :color(function() return col end)
+          :rounding(2)
+          :borderThickness(0)
+          :size(absSize(5, thumbH))
+          :commence()
+        thumb:setPositionMode(toolkit.HT_POSITION_ABSOLUTE)
+        thumb:setPositionFlag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
+        frame:addChild(thumb)
+      end
+      if thumb and limit > 1 then
+        thumb:setAbsolutePosition(toolkit.vec2(width - 6,
+          math.floor((start - 1) * (height - thumbH) / (limit - 1))))
+      end
+      frame:forceReposition()
+    end
+
+    local function handleWheel(axis, delta)
+      if axis == toolkit.AXIS_AXIS_HORIZONTAL or delta == 0 then return end
+      if wheel * delta < 0 then wheel = 0 end
+      wheel = wheel + delta
+      local steps = math.modf(wheel / 15)
+      if steps == 0 then return end
+      wheel = wheel - steps * 15
+      scrollToRow(first + steps)
+    end
+    frame:setMouseAxis(handleWheel)
+
+    local form = { width = contentW, height = height, rowHeight = rowH }
+    function form:row()
+      local split = Modal.splitRow(toolkit, rowH, 8)
+      split.el:rebuild():size(absSize(contentW, rowH)):commence()
+      split.el:setPositionMode(toolkit.HT_POSITION_ABSOLUTE)
+      split.el:setPositionFlag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
+      local inputs = {}
+      rows[#rows + 1] = { el = split.el, inputs = inputs }
+      local rowExtra = { modal = modal, onWheel = handleWheel, rowInputs = inputs, inSplit = true }
+      return {
+        left = make(ctx, split.left, owner, rowExtra),
+        right = make(ctx, split.right, owner, rowExtra),
+      }
+    end
+    function form:finish(startRow)
+      first, last = 1, 0
+      scrollToRow(startRow or 1)
+    end
+    function form:getOffset()
+      return first
+    end
+    function form:reveal(rowIndex)
+      if not rowIndex then return end
+      if rowIndex < first then scrollToRow(rowIndex)
+      elseif rowIndex > last then scrollToRow(rowIndex - shown + 1) end
+    end
+    return form
   end
 
   function view:input(opts)
     opts = opts or {}
     local toolkit = ht()
-    if toolkit then add(Modal.input(toolkit, opts)) end
+    if toolkit then
+      local well, box = Modal.input(toolkit, opts)
+      if onWheel and well and well.setMouseAxis then well:setMouseAxis(onWheel) end
+      if onWheel and box and box.setMouseAxis then box:setMouseAxis(onWheel) end
+      if rowInputs and box then rowInputs[#rowInputs + 1] = box end
+      add(well)
+    end
     return remember(plain("input", {
       value = opts.value,
       password = opts.password and true or false,
@@ -931,8 +1107,8 @@ local function make(ctx, parent, root)
   return view
 end
 
-function M.view(ctx, parent)
-  return make(ctx, parent, nil)
+function M.view(ctx, parent, modal)
+  return make(ctx, parent, nil, { modal = modal })
 end
 
 return M

@@ -1,5 +1,44 @@
 local colors = require("colors")
 
+local WIDTH, HEIGHT, PAD, GAP = 980, 660, 18, 8
+local INNER_W = WIDTH - PAD * 2
+local RAIL_W = 214
+local BODY_H = 464
+local PANE_W = INNER_W - RAIL_W - 1 - 28
+local ROW_H = 46
+local CTRL_W = 300
+
+local CATEGORIES = { "Bar", "Widgets", "Shell", "Plugins" }
+
+-- Map legacy group.action names to plugin panel ids for "Open <panel>" buttons.
+local ACTION_PANEL = {
+  toggleBattery = "battery",
+  toggleBluetooth = "bluetooth",
+  toggleBrightness = "brightness",
+  toggleClipboard = "clipboard",
+  toggleEmoji = "emoji",
+  toggleIdle = "idle",
+  toggleMedia = "media",
+  toggleNetwork = "network",
+  toggleNightLight = "nightlight",
+  toggleNotifications = "notifications",
+  togglePower = "power",
+  togglePrayers = "prayers",
+  toggleAudio = "volume",
+  togglePicker = "wallpaper",
+  toggleWeather = "weather",
+}
+
+local function warnColor()
+  if colors.text and colors.text.warning then return colors.text.warning end
+  return colors.status_warning
+end
+
+local function mutedColor()
+  if colors.text and colors.text.muted then return colors.text.muted end
+  return colors.fg_muted
+end
+
 local function placement(id)
   return type(id) == "string" and (id:match("%.section$") or id:match("%.order$"))
 end
@@ -11,9 +50,58 @@ local function shown(field, problems)
   end
 end
 
-local function paint(view, shell, draft, problems, note)
+local function hasChanges(draft)
+  for _ in pairs(draft) do return true end
+  return false
+end
+
+local function fieldOptions(f)
+  if type(f.rule) ~= "table" or not f.rule.choices then return nil end
+  local items = {}
+  for _, item in ipairs(f.rule.choices) do
+    if type(item) == "string" then
+      items[#items + 1] = { item, item:gsub("^%l", string.upper) }
+    else
+      items[#items + 1] = item
+    end
+  end
+  if f.rule.special == "text?" then
+    table.insert(items, 1, { "", "Default" })
+  end
+  return items
+end
+
+local function shortSegmented(items)
+  if #items < 2 or #items > 3 then return false end
+  for _, item in ipairs(items) do
+    if #(item[2] or "") > 13 then return false end
+  end
+  return true
+end
+
+local function pluginSummary(mod)
+  local parts = {}
+  if mod.widget then parts[#parts + 1] = "Widget" end
+  if mod.panel then parts[#parts + 1] = "Panel" end
+  if mod.provides and #mod.provides > 0 then
+    parts[#parts + 1] = "Seat: " .. table.concat(mod.provides, ", ")
+  end
+  if #parts == 0 then parts[1] = "Background" end
+  return table.concat(parts, " · ")
+end
+
+local function sortedKeys(tbl)
+  local out = {}
+  for k in pairs(tbl or {}) do out[#out + 1] = k end
+  table.sort(out)
+  return out
+end
+
+-- Minimal fallback for headless unit tests that stub only text/button/input.
+local function paintMinimal(view, shell, draft, problems, note)
   if view.clear then view:clear() end
-  if note then view:text(note, { role = "caption", color = colors.text.warning }) end
+  view:text("Settings")
+  if note then view:text(note, { color = warnColor() }) end
   local prefs = shell.preferences and shell.preferences()
   local bad = {}
   for _, problem in ipairs(problems or {}) do bad[problem.id] = problem end
@@ -22,21 +110,16 @@ local function paint(view, shell, draft, problems, note)
       local raw = draft[field.id]
       if raw == nil then raw = field.base or "" end
       local problem = bad[field.id]
-      local title = (problem and "● " or "") .. (field.title or field.id or "Field")
-      local warn = problem and colors.text.warning or nil
+      view:text((problem and "● " or "") .. (field.title or field.id or "Field"),
+        problem and { color = warnColor() } or nil)
       if field.rule == "boolean" then
-        view:toggle(title, {
-          value = tostring(raw) == "true",
-          color = warn,
-          onChange = function(on)
-            local nextValue = on and "true" or "false"
-            if nextValue == tostring(field.base) then draft[field.id] = nil
-            else draft[field.id] = nextValue end
-            paint(view, shell, draft, nil, nil)
-          end,
-        })
+        view:button(tostring(raw) == "true" and "On" or "Off", { onClick = function()
+          local nextValue = tostring(raw) == "true" and "false" or "true"
+          if nextValue == tostring(field.base) then draft[field.id] = nil
+          else draft[field.id] = nextValue end
+          paintMinimal(view, shell, draft, nil, nil)
+        end })
       else
-        view:text(title, { role = "caption", color = warn })
         view:input({
           value = tostring(raw),
           placeholder = field.title or "",
@@ -48,43 +131,779 @@ local function paint(view, shell, draft, problems, note)
       end
     end
   end
-  local plugins = shell.plugins and shell.plugins()
-  if plugins then
-    for _, id in ipairs(plugins.order or {}) do
-      local mod = plugins.byId[id]
-      for _, field in ipairs(mod.settings or {}) do
-        local value = shell.config and shell.config(id, field.key) or field.default
-        view:text(id .. " " .. field.key .. " = " .. tostring(value))
-      end
-    end
-  end
   view:button("Save", { variant = "primary", onClick = function()
     local current = shell.preferences and shell.preferences()
     if not current or not current.validate then
-      paint(view, shell, draft, nil, "Not saved. Settings are not loaded.")
+      paintMinimal(view, shell, draft, nil, "Not saved. Settings are not loaded.")
       return
     end
     local ok, err, _, found = current.validate(draft)
     if not ok then
       local text = "Not saved. " .. (err or "Invalid value.")
       if found and #found > 1 then text = text .. ("  (+%d more)"):format(#found - 1) end
-      paint(view, shell, draft, found, text)
+      paintMinimal(view, shell, draft, found, text)
       return
     end
     if not shell.saveSettings then
-      paint(view, shell, draft, nil, "Not saved. Settings cannot be written.")
+      paintMinimal(view, shell, draft, nil, "Not saved. Settings cannot be written.")
       return
     end
     local saved, saveErr, _, saveProblems = shell.saveSettings(draft)
     if not saved then
-      paint(view, shell, draft, saveProblems, "Not saved. " .. tostring(saveErr))
+      paintMinimal(view, shell, draft, saveProblems, "Not saved. " .. tostring(saveErr))
       return
     end
-    paint(view, shell, draft, nil, "Saved.")
+    paintMinimal(view, shell, draft, nil, "Saved.")
   end })
   view:button("Close", { variant = "ghost", onClick = function()
     if shell.panel and shell.panel.close then shell.panel.close() end
   end })
+end
+
+local function openWindow(view, shell)
+  if not (view.split and view.row and view.column and view.form and view.scroll) then
+    paintMinimal(view, shell, {}, nil, nil)
+    return
+  end
+
+  local state = {
+    category = "Bar",
+    selected = { Bar = 1, Widgets = 1, Shell = 1, Plugins = 1 },
+    draft = {},
+    problems = nil,
+    note = nil,
+    noteWarn = false,
+    expanded = nil,
+    confirmClose = false,
+    selectedPlace = nil,
+    addingCol = nil,
+    formOffset = 1,
+    railOffset = {},
+  }
+
+  local activeForm, activeRail
+
+  local function setDraft(field, value)
+    if value == (field.base or "") then
+      state.draft[field.id] = nil
+    else
+      state.draft[field.id] = value
+    end
+    state.note = nil
+    state.noteWarn = false
+  end
+
+  local function fieldValue(prefs, id, fallback)
+    if state.draft[id] ~= nil then return state.draft[id] end
+    local f = prefs and prefs.fieldById and prefs.fieldById[id]
+    if f then return f.base end
+    return fallback
+  end
+
+  local function arrangedColumns(prefs)
+    if not (prefs and prefs.arrange and prefs.entries) then
+      return { start = {}, center = {}, ["end"] = {} }
+    end
+    return prefs.arrange(
+      prefs.entries,
+      function(e) return fieldValue(prefs, e.sectionId, e.section) end,
+      function(e) return fieldValue(prefs, e.orderId, tostring(e.order)) end
+    )
+  end
+
+  local function findSelected(prefs, cols)
+    if not state.selectedPlace then return nil end
+    for _, name in ipairs(prefs.columns or { "start", "center", "end" }) do
+      for idx, entry in ipairs(cols[name] or {}) do
+        if entry == state.selectedPlace then return name, idx, entry end
+      end
+    end
+  end
+
+  local function commitColumns(prefs, cols, hidden)
+    if not (prefs and prefs.placementValues) then return end
+    local values = prefs.placementValues(cols)
+    for id, value in pairs(values) do
+      local f = prefs.fieldById and prefs.fieldById[id]
+      if f then setDraft(f, value) end
+    end
+    for _, e in ipairs(hidden or {}) do
+      if e.added and prefs.drop then
+        local prefix = e.prefix or ""
+        for k in pairs(state.draft) do
+          if prefix ~= "" and k:sub(1, #prefix) == prefix then state.draft[k] = nil end
+        end
+        prefs:drop(e)
+      else
+        local sec = prefs.fieldById and prefs.fieldById[e.sectionId]
+        if sec then setDraft(sec, "hidden") end
+        local ord = prefs.fieldById and prefs.fieldById[e.orderId]
+        if ord then setDraft(ord, "999") end
+      end
+    end
+  end
+
+  local function placeLabel(entry)
+    local label = entry.label or entry.name or "Widget"
+    if entry.idx and entry.idx > 1 then
+      label = ("%s (%d)"):format(label, entry.idx)
+    end
+    return label
+  end
+
+  local paint
+
+  local function saveChanges()
+    local prefs = shell.preferences and shell.preferences()
+    if not prefs or not prefs.validate then
+      state.note = "Not saved. Settings are not loaded."
+      state.noteWarn = true
+      paint(state.formOffset)
+      return
+    end
+    local ok, err, firstId, found = prefs.validate(state.draft)
+    if not ok then
+      local text = "Not saved. " .. (err or "Invalid value.")
+      if found and #found > 1 then text = text .. ("  (+%d more)"):format(#found - 1) end
+      state.problems = found
+      state.note = text
+      state.noteWarn = true
+      if firstId and prefs.locate then
+        local where = prefs.locate(firstId)
+        if where then
+          state.category = where.category
+          state.selected[where.category] = where.group
+        end
+      end
+      paint(1)
+      return
+    end
+    if not shell.saveSettings then
+      state.note = "Not saved. Settings cannot be written."
+      state.noteWarn = true
+      paint(state.formOffset)
+      return
+    end
+    local saved, saveErr, firstSaveId, saveProblems = shell.saveSettings(state.draft)
+    if not saved then
+      state.problems = saveProblems
+      state.note = "Not saved. " .. tostring(saveErr)
+      state.noteWarn = true
+      if firstSaveId and prefs.locate then
+        local where = prefs.locate(firstSaveId)
+        if where then
+          state.category = where.category
+          state.selected[where.category] = where.group
+        end
+      end
+      paint(1)
+      return
+    end
+    state.draft = {}
+    state.problems = nil
+    state.expanded = nil
+    state.note = "Saved and applied."
+    state.noteWarn = false
+    paint(state.formOffset)
+  end
+
+  local function paintPositions(pane, prefs, contentH)
+    local cols = arrangedColumns(prefs)
+    local colNames = prefs.columns or { "start", "center", "end" }
+    local colLabels = prefs.columnLabel or { start = "Start", center = "Middle", ["end"] = "End" }
+    local selCol, selIdx, selEntry = findSelected(prefs, cols)
+
+    local bar = pane:split(36, 8)
+    if not selCol then
+      bar.left:text("Select a widget below to move, reorder, or remove it.", {
+        role = "caption", clamp = PANE_W - 12,
+      })
+    else
+      for _, name in ipairs(colNames) do
+        bar.left:button(colLabels[name], {
+          width = 82, height = 32,
+          variant = name == selCol and "secondary" or "ghost",
+          selected = name == selCol,
+          onClick = function()
+            if name == selCol then return end
+            table.remove(cols[selCol], selIdx)
+            cols[name][#cols[name] + 1] = selEntry
+            commitColumns(prefs, cols)
+            paint()
+          end,
+        })
+      end
+      bar.left:button("Up", {
+        width = 56, height = 32,
+        enabled = selIdx > 1,
+        onClick = function()
+          cols[selCol][selIdx], cols[selCol][selIdx - 1] = cols[selCol][selIdx - 1], cols[selCol][selIdx]
+          commitColumns(prefs, cols)
+          paint()
+        end,
+      })
+      bar.left:button("Down", {
+        width = 68, height = 32,
+        enabled = selIdx < #cols[selCol],
+        onClick = function()
+          cols[selCol][selIdx], cols[selCol][selIdx + 1] = cols[selCol][selIdx + 1], cols[selCol][selIdx]
+          commitColumns(prefs, cols)
+          paint()
+        end,
+      })
+      bar.right:button("Remove", {
+        width = 84, height = 32,
+        variant = "danger",
+        onClick = function()
+          table.remove(cols[selCol], selIdx)
+          state.selectedPlace = nil
+          commitColumns(prefs, cols, { selEntry })
+          paint()
+        end,
+      })
+    end
+
+    local gridH = math.max(120, contentH - 46)
+    local colW = math.floor((PANE_W - 42) / 3)
+    local grid = pane:row({ gap = 10, width = PANE_W, height = gridH })
+    for ci, name in ipairs(colNames) do
+      if ci > 1 then
+        grid:separator({ vertical = true, height = gridH })
+      end
+      local col = grid:column({ gap = 8, width = colW, height = gridH })
+      local picking = state.addingCol == name
+      local head = col:split(30, 6)
+      head.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], {
+        role = "body",
+        color = colors.text.emphasis,
+        clamp = colW - 76,
+      })
+      head.right:button(picking and "Back" or "+ Add", {
+        width = 66, height = 28,
+        variant = "secondary",
+        onClick = function()
+          state.addingCol = picking and nil or name
+          paint()
+        end,
+      })
+      local list = col:form({ width = colW, height = gridH - 42, rowHeight = 36, scrollGap = 10 })
+      if picking then
+        for _, item in ipairs(prefs.catalog or {}) do
+          local widgetId, widgetTitle = item[1], item[2]
+          local r = list:row()
+          r.left:button(widgetTitle, {
+            width = list.width, height = 32,
+            variant = "secondary",
+            alignLeft = true,
+            onClick = function()
+              local entry
+              for _, e in ipairs(prefs.entries or {}) do
+                if e.name == widgetId and fieldValue(prefs, e.sectionId, e.section) == "hidden" then
+                  entry = e
+                  break
+                end
+              end
+              if not entry and prefs.admit then entry = prefs:admit(widgetId) end
+              if entry then
+                cols[name][#cols[name] + 1] = entry
+                state.selectedPlace = entry
+                state.addingCol = nil
+                commitColumns(prefs, cols)
+                paint()
+              end
+            end,
+          })
+        end
+      else
+        local items = cols[name] or {}
+        if #items == 0 then
+          local r = list:row()
+          r.left:text("No widgets", { role = "caption", clamp = list.width - 8 })
+        else
+          for _, entry in ipairs(items) do
+            local r = list:row()
+            r.left:button(placeLabel(entry), {
+              width = list.width, height = 32,
+              variant = "secondary",
+              alignLeft = true,
+              selected = entry == state.selectedPlace,
+              onClick = function()
+                state.selectedPlace = (state.selectedPlace == entry) and nil or entry
+                paint()
+              end,
+            })
+          end
+        end
+      end
+      list:finish(1)
+    end
+  end
+
+  local function paintFieldRow(form, field, bad, formOffsetFn)
+    local raw = state.draft[field.id]
+    if raw == nil then raw = field.base or "" end
+    local problem = bad[field.id]
+    local row = form:row()
+    local labelText = (problem and "● " or "") .. (field.title or field.id or "Field")
+    row.left:text(labelText, {
+      role = "body",
+      color = problem and warnColor() or colors.text.primary,
+      clamp = form.width - CTRL_W - 18,
+    })
+
+    if field.rule == "boolean" then
+      local isOn = tostring(raw) == "true"
+      local half = math.floor((CTRL_W - 6) / 2)
+      row.right:button("Off", {
+        width = half, height = 34,
+        variant = isOn and "ghost" or "secondary",
+        selected = not isOn,
+        onClick = function()
+          setDraft(field, "false")
+          paint(formOffsetFn())
+        end,
+      })
+      row.right:button("On", {
+        width = half, height = 34,
+        variant = isOn and "secondary" or "ghost",
+        selected = isOn,
+        onClick = function()
+          setDraft(field, "true")
+          paint(formOffsetFn())
+        end,
+      })
+      return
+    end
+
+    local items = fieldOptions(field)
+    if items then
+      if shortSegmented(items) then
+        local segW = math.floor((CTRL_W - (#items - 1) * 6) / #items)
+        for _, item in ipairs(items) do
+          local active = item[1] == tostring(raw)
+          row.right:button(item[2], {
+            width = segW, height = 34,
+            variant = active and "secondary" or "ghost",
+            selected = active,
+            onClick = function()
+              setDraft(field, item[1])
+              paint(formOffsetFn())
+            end,
+          })
+        end
+      else
+        local expanded = state.expanded == field.id
+        local display = tostring(raw) ~= "" and tostring(raw) or "Choose..."
+        for _, item in ipairs(items) do
+          if item[1] == tostring(raw) then display = item[2]; break end
+        end
+        row.right:button(display .. (expanded and "  ▴" or "  ▾"), {
+          width = CTRL_W, height = 34,
+          variant = "secondary",
+          alignLeft = true,
+          onClick = function()
+            state.expanded = not expanded and field.id or nil
+            paint(formOffsetFn())
+          end,
+        })
+        if expanded then
+          for _, item in ipairs(items) do
+            local optRow = form:row()
+            optRow.right:button(item[2], {
+              width = CTRL_W, height = 32,
+              variant = item[1] == tostring(raw) and "secondary" or "ghost",
+              selected = item[1] == tostring(raw),
+              alignLeft = true,
+              onClick = function()
+                setDraft(field, item[1])
+                state.expanded = nil
+                paint(formOffsetFn())
+              end,
+            })
+          end
+        end
+      end
+      return
+    end
+
+    row.right:input({
+      width = CTRL_W,
+      height = 34,
+      value = tostring(raw),
+      placeholder = field.rule == "list" and "All monitors" or (field.title or "Default"),
+      onChange = function(txt)
+        setDraft(field, txt)
+      end,
+    })
+  end
+
+  local function paintPluginsPane(pane, plugins, chosenIdx, contentH)
+    local order = plugins and plugins.order or {}
+    local byId = plugins and plugins.byId or {}
+
+    if chosenIdx == 1 then
+      local form = pane:form({ width = PANE_W, height = contentH, rowHeight = ROW_H })
+      activeForm = form
+      for i, id in ipairs(order) do
+        local mod = byId[id]
+        if mod then
+          local row = form:row()
+          row.left:text(id .. "  (" .. pluginSummary(mod) .. ")", {
+            role = "body",
+            clamp = form.width - 196,
+          })
+          row.right:button("Inspect", {
+            width = 86, height = 32,
+            variant = "secondary",
+            onClick = function()
+              state.selected.Plugins = i + 1
+              paint(1)
+            end,
+          })
+          if mod.panel and id ~= "settings" then
+            row.right:button("Open", {
+              width = 82, height = 32,
+              variant = "secondary",
+              onClick = function()
+                if hasChanges(state.draft) then
+                  state.note = "Save or reset unsaved changes before opening another panel."
+                  state.noteWarn = true
+                  paint(form:getOffset())
+                  return
+                end
+                if shell.panel and shell.panel.toggle then shell.panel.toggle(id) end
+              end,
+            })
+          end
+        end
+      end
+      form:finish(state.formOffset)
+      return
+    end
+
+    local id = order[chosenIdx - 1]
+    local mod = id and byId[id]
+    if not mod then
+      pane:text("Plugin not loaded.", { role = "caption" })
+      return
+    end
+
+    local form = pane:form({ width = PANE_W, height = contentH, rowHeight = ROW_H })
+    activeForm = form
+
+    local capRow = form:row()
+    capRow.left:text("Capabilities", { role = "caption", clamp = 220 })
+    capRow.right:text(pluginSummary(mod), { role = "body", clamp = 420 })
+
+    local actions = sortedKeys(mod.actions)
+    if #actions > 0 then
+      local actRow = form:row()
+      actRow.left:text("Actions", { role = "caption", clamp = 220 })
+      actRow.right:text(table.concat(actions, ", "), { role = "body", clamp = 420 })
+    end
+
+    local declared = mod.settings or {}
+    if #declared == 0 then
+      local emptyRow = form:row()
+      emptyRow.left:text("No plugin-specific schema settings declared.", {
+        role = "caption", clamp = form.width - 20,
+      })
+    else
+      for _, field in ipairs(declared) do
+        local sRow = form:row()
+        local val = shell.config and shell.config(id, field.key)
+        if val == nil then val = field.default end
+        sRow.left:text(("%s  (%s · %s)"):format(field.key, field.scope or "plugin", field.type or "text"), {
+          role = "body", clamp = form.width - 240,
+        })
+        sRow.right:text(tostring(val == nil and "default" or val), {
+          role = "caption", clamp = 220,
+        })
+      end
+    end
+    form:finish(state.formOffset)
+  end
+
+  paint = function(keepOffset)
+    if activeRail and activeRail.getOffset then
+      state.railOffset[state.category] = activeRail:getOffset()
+    end
+    state.formOffset = keepOffset or 1
+    activeForm, activeRail = nil, nil
+    view:clear()
+
+    local prefs = shell.preferences and shell.preferences()
+    local plugins = shell.plugins and shell.plugins()
+
+    local bad, badCat, badGroup = {}, {}, {}
+    for _, problem in ipairs(state.problems or {}) do
+      bad[problem.id] = problem
+      if problem.category then badCat[problem.category] = true end
+      if problem.category and problem.group then
+        badGroup[problem.category .. "::" .. problem.group] = true
+      end
+    end
+
+    -- 1. Header
+    local header = view:split(38, 10)
+    header.left:text("Settings", { role = "title" })
+    header.right:button("Close", {
+      width = 76, height = 32,
+      variant = "secondary",
+      onClick = function()
+        if hasChanges(state.draft) and not state.confirmClose then
+          state.confirmClose = true
+          paint(state.formOffset)
+          return
+        end
+        if shell.panel and shell.panel.close then shell.panel.close() end
+      end,
+    })
+
+    if state.confirmClose then
+      view:separator()
+      view:spacer(24)
+      view:text("Close without saving changes?", { role = "heading" })
+      view:text("You have unsaved settings changes that will be lost.", { role = "caption" })
+      view:spacer(8)
+      local confirmRow = view:split(40, 10)
+      confirmRow.left:button("Keep editing", {
+        width = 136, height = 36,
+        variant = "secondary",
+        onClick = function()
+          state.confirmClose = false
+          paint(state.formOffset)
+        end,
+      })
+      confirmRow.left:button("Discard & close", {
+        width = 152, height = 36,
+        variant = "danger",
+        onClick = function()
+          if shell.panel and shell.panel.close then shell.panel.close() end
+        end,
+      })
+      if view.relayout then view:relayout() end
+      return
+    end
+
+    -- 2. Top Category Tabs
+    local tabBar = view:split(38, 8)
+    for _, cat in ipairs(CATEGORIES) do
+      local label = (badCat[cat] and "● " or "") .. cat
+      tabBar.left:button(label, {
+        width = 116, height = 34,
+        variant = "ghost",
+        selected = state.category == cat,
+        onClick = function()
+          if state.category == cat then return end
+          state.category = cat
+          state.expanded = nil
+          state.addingCol = nil
+          paint(1)
+        end,
+      })
+    end
+    if hasChanges(state.draft) then
+      tabBar.right:text("● Unsaved changes", { role = "caption", color = warnColor() })
+    end
+
+    -- 3. Top hairline
+    view:separator()
+
+    -- 4. Main two-column split (Left sidebar rail + vertical rule + Right pane)
+    local mainRow = view:row({ gap = 14, width = INNER_W, height = BODY_H })
+    local rail = mainRow:form({ width = RAIL_W, height = BODY_H, rowHeight = 38, scrollGap = 10 })
+    activeRail = rail
+    mainRow:separator({ vertical = true, height = BODY_H })
+    local pane = mainRow:column({ gap = 6, width = PANE_W, height = BODY_H })
+
+    local activeGroupObj = nil
+
+    if state.category == "Plugins" then
+      local order = plugins and plugins.order or {}
+      local count = #order + 1
+      local chosen = state.selected.Plugins or 1
+      if chosen > count then chosen = 1; state.selected.Plugins = 1 end
+
+      local ovRow = rail:row()
+      ovRow.left:button(("Overview (%d)"):format(#order), {
+        width = rail.width, height = 34,
+        variant = chosen == 1 and "active" or "ghost",
+        alignLeft = true,
+        onClick = function()
+          if chosen == 1 then return end
+          state.selected.Plugins = 1
+          paint(1)
+        end,
+      })
+      for i, id in ipairs(order) do
+        local pRow = rail:row()
+        pRow.left:button(id, {
+          width = rail.width, height = 34,
+          variant = chosen == (i + 1) and "active" or "ghost",
+          alignLeft = true,
+          onClick = function()
+            if chosen == (i + 1) then return end
+            state.selected.Plugins = i + 1
+            paint(1)
+          end,
+        })
+      end
+      rail:finish(state.railOffset[state.category] or 1)
+
+      local paneHead = pane:split(38, 8)
+      if chosen == 1 then
+        paneHead.left:text("Loaded plugins", { role = "heading" })
+      else
+        local pid = order[chosen - 1]
+        local mod = pid and plugins and plugins.byId[pid]
+        paneHead.left:text(pid or "Plugin", { role = "heading" })
+        if mod and mod.panel and pid ~= "settings" then
+          paneHead.right:button("Open panel", {
+            width = 132, height = 32,
+            variant = "secondary",
+            onClick = function()
+              if hasChanges(state.draft) then
+                state.note = "Save or reset unsaved changes before opening another panel."
+                state.noteWarn = true
+                paint(state.formOffset)
+                return
+              end
+              if shell.panel and shell.panel.toggle then shell.panel.toggle(pid) end
+            end,
+          })
+        end
+      end
+
+      local hintRow = pane:split(22, 0)
+      hintRow.left:text(
+        chosen == 1 and "Plugins enabled in config.lua. Inspect one or open its panel directly."
+          or "Plugin capabilities, actions, and declared schema settings.",
+        { role = "caption", clamp = PANE_W - 8 }
+      )
+      paintPluginsPane(pane, plugins, chosen, BODY_H - 38 - 22 - 12)
+    else
+      local groups = prefs and prefs.groups and prefs.groups[state.category] or {}
+      local chosen = state.selected[state.category] or 1
+      if chosen > #groups then chosen = 1; state.selected[state.category] = 1 end
+      activeGroupObj = groups[chosen]
+
+      for i, g in ipairs(groups) do
+        local flagged = badGroup[state.category .. "::" .. (g.title or "")]
+        local gRow = rail:row()
+        gRow.left:button((flagged and "● " or "") .. (g.title or "Section"), {
+          width = rail.width, height = 34,
+          variant = i == chosen and "active" or "ghost",
+          alignLeft = true,
+          onClick = function()
+            if chosen == i then return end
+            state.selected[state.category] = i
+            state.expanded = nil
+            state.addingCol = nil
+            paint(1)
+          end,
+        })
+      end
+      rail:finish(state.railOffset[state.category] or 1)
+
+      if activeGroupObj then
+        local paneHead = pane:split(38, 8)
+        paneHead.left:text(activeGroupObj.title or state.category, {
+          role = "heading",
+          clamp = PANE_W - (activeGroupObj.action and 172 or 12),
+        })
+        local targetPanel = activeGroupObj.action and ACTION_PANEL[activeGroupObj.action]
+        if targetPanel then
+          paneHead.right:button(activeGroupObj.actionLabel or "Open panel", {
+            width = 160, height = 32,
+            variant = "secondary",
+            onClick = function()
+              if hasChanges(state.draft) then
+                state.note = "Save or reset unsaved changes before opening another panel."
+                state.noteWarn = true
+                paint(activeForm and activeForm:getOffset() or state.formOffset)
+                return
+              end
+              if shell.panel and shell.panel.toggle then shell.panel.toggle(targetPanel) end
+            end,
+          })
+        end
+
+        local hasHint = activeGroupObj.hint and activeGroupObj.hint ~= ""
+        if hasHint then
+          local hintRow = pane:split(22, 0)
+          hintRow.left:text(activeGroupObj.hint, { role = "caption", clamp = PANE_W - 8 })
+        end
+        local contentH = BODY_H - 38 - 6 - (hasHint and 28 or 0)
+
+        if activeGroupObj.layoutEditor then
+          paintPositions(pane, prefs, contentH)
+        else
+          local form = pane:form({ width = PANE_W, height = contentH, rowHeight = ROW_H })
+          activeForm = form
+          local function offsetFn() return form:getOffset() end
+          for _, field in ipairs(activeGroupObj.fields or {}) do
+            if shown(field, state.problems) then
+              paintFieldRow(form, field, bad, offsetFn)
+            end
+          end
+          form:finish(state.formOffset)
+        end
+      else
+        pane:text("No settings in this section.", { role = "caption" })
+      end
+    end
+
+    -- 5. Bottom hairline
+    view:separator()
+
+    -- 6. Footer
+    local footer = view:split(40, 10)
+    local statusText = state.note
+    if not statusText then
+      statusText = hasChanges(state.draft) and "Unsaved changes" or "Changes apply when saved."
+    end
+    footer.left:text(statusText, {
+      role = "caption",
+      color = state.noteWarn and warnColor() or mutedColor(),
+      clamp = INNER_W - 260,
+    })
+
+    if activeGroupObj then
+      footer.right:button(activeGroupObj.layoutEditor and "Reset order" or "Reset section", {
+        width = 124, height = 34,
+        variant = "secondary",
+        onClick = function()
+          if activeGroupObj.layoutEditor and prefs and prefs.entries then
+            for _, e in ipairs(prefs.entries) do
+              if e.placeable then
+                state.draft[e.sectionId] = nil
+                state.draft[e.orderId] = nil
+              end
+            end
+          else
+            for _, f in ipairs(activeGroupObj.fields or {}) do
+              state.draft[f.id] = nil
+            end
+          end
+          state.expanded = nil
+          state.note = nil
+          state.noteWarn = false
+          paint(activeForm and activeForm:getOffset() or 1)
+        end,
+      })
+    end
+
+    footer.right:button("Save", {
+      width = 104, height = 34,
+      variant = "primary",
+      onClick = saveChanges,
+    })
+
+    if view.relayout then view:relayout() end
+  end
+
+  paint(1)
 end
 
 return {
@@ -95,12 +914,12 @@ return {
   },
   panel = {
     title = "Settings",
-    width = 480,
-    height = 560,
+    header = false,
+    width = WIDTH,
+    height = HEIGHT,
+    padding = PAD,
+    gap = GAP,
     placement = "center",
-    open = function(view, shell)
-      local list = view:scroll({ width = 440, height = 500, gap = 8 })
-      paint(list, shell, {}, nil, nil)
-    end,
+    open = openWindow,
   },
 }

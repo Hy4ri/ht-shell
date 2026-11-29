@@ -51,6 +51,14 @@ local BUTTONS = {
     bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
     fg = colors.button.fg, border = colors.card.border, align_left = false,
   },
+  secondary = {
+    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
+    fg = colors.button.fg, border = colors.button.border, align_left = false,
+  },
+  active = {
+    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
+    fg = colors.fg_strong, border = colors.border_hover, align_left = false,
+  },
   primary = {
     bg = colors.accent, hover = colors.button.danger, active = colors.danger,
     fg = colors.fg_strong, border = colors.accent, align_left = true,
@@ -212,13 +220,17 @@ function Modal.input(ht, opts)
   opts = opts or {}
   local T = Modal.THEME
   local h = opts.height or T.control_h
+  local wellSize = opts.width
+    and ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width, h)
+    or ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h)
   local well = ht.RectangleBuilder.begin()
     :color(function() return util.hex(ht, colors.bg_deep) end)
     :borderColor(function() return util.hex(ht, colors.border) end)
     :borderThickness(1)
     :rounding(T.control_radius)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h))
+    :size(wellSize)
     :commence()
+  local box
   if ht.TextboxBuilder then
     local builder = ht.TextboxBuilder.begin()
       :placeholder(opts.placeholder or "")
@@ -230,13 +242,13 @@ function Modal.input(ht, opts)
       end)
       :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, math.max(16, h - 8)))
     if opts.password then pcall(function() builder:password(true) end) end
-    local box = builder:commence()
+    box = builder:commence()
     box:setPositionMode(ht.HT_POSITION_ABSOLUTE)
     box:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
     box:setMargin(8)
     well:addChild(box)
   end
-  return well
+  return well, box
 end
 
 local function sliderFormat(n, step)

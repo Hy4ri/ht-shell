@@ -65,8 +65,11 @@ function Panel:toggle(id, output)
   if self.app.ctx and self.app.ctx.ht and self.app.ctx.ht.WindowBuilder then
     local modal = require("lib.modal").new(self.app.ctx, {
       title = plugin.panel.title or id,
+      header = plugin.panel.header,
       width = plugin.panel.width or 420,
       height = plugin.panel.height or 360,
+      padding = plugin.panel.padding,
+      gap = plugin.panel.gap,
       output = output,
       namespace = "ht-" .. id,
       on_close = function()
@@ -79,7 +82,7 @@ function Panel:toggle(id, output)
     parent = modal.body
     modal:open()
   end
-  local view = Controls.view(self.app.ctx, parent)
+  local view = Controls.view(self.app.ctx, parent, self.modal)
   if plugin.panel.open then
     local opened, err = pcall(plugin.panel.open, view, self.app.shell)
     if not opened then util.log("error", "%s.panel: %s", id, tostring(err)) end

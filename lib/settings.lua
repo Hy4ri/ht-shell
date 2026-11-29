@@ -572,6 +572,11 @@ function M.model(config, values)
     local first = problems[1]
     return nil, first.where .. ": " .. first.message, first.id, problems
   end
+  model.columns = M.columns
+  model.columnLabel = M.columnLabel
+  model.arrange = M.arrange
+  model.placementValues = M.placementValues
+  model.locate = function(id) return M.locate(model, id) end
   return model
 end
 
