@@ -34,6 +34,7 @@ function Widget.new(bar, spec, mod)
     length = opts.width,
     align = opts.align,
     tooltip = opts.tooltip,
+    animate = opts.animate,
   })
   setmetatable(self, Widget)
   self.bar = bar
@@ -147,11 +148,12 @@ function Widget:text(str, o)
   o = o or {}
   local ht, palette = self.ctx.ht, self.ctx.palette
   local color = util.hex(ht, o.color or self.style.fg)
-  return ht.TextBuilder.begin()
+  local b = ht.TextBuilder.begin()
     :text(str or "")
     :color(function() return color or palette:text() end)
     :fontSize(ht.fontSize(o.size or ht.HT_FONT_SMALL))
-    :commence()
+  if o.async ~= nil and b.async then b:async(o.async) end
+  return b:commence()
   -- Not noEllipsize(true): in hyprtoolkit that also enables wrapping, and a
   -- wrapped bar label grows taller than the bar (UPSTREAM.md #10).
 end
@@ -251,6 +253,8 @@ function Widget:item(o)
     align = o.align,
     tooltip = o.tooltip,
     data = o.data,
+    selected = o.selected,
+    animate = o.animate ~= nil and o.animate or self.opts.animate,
   })
   if o.content then it:setContent(o.content) end
   self.items[#self.items + 1] = it

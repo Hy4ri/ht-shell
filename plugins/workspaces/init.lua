@@ -22,7 +22,9 @@ local function render(w, st)
           name = tostring(ws.id),
           data = ws,
           padding = w.opts.item_padding,
-          content = w:text(ws.name),
+          content = w:text(ws.name, { async = false }),
+          selected = ws.id == active,
+          animate = w.opts.animate,
           tooltip = w.opts.tooltips and (ws.windows .. " window(s)") or nil,
         })
         box:addChild(it.el)
@@ -36,7 +38,7 @@ end
 
 return {
   api = 1,
-  defaults = { gap = 2, item_padding = 9, padding = 0, tooltips = false },
+  defaults = { gap = 2, item_padding = 9, padding = 0, tooltips = false, animate = false },
   style = { selected = colors.bar.selected },
   setup = function(w)
     w.data = {}

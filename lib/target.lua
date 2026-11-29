@@ -34,6 +34,7 @@ function Target.new(ctx, opts)
     handlers = opts.handlers or {},     -- ordered list of handler tables
     style = util.merge(ctx.style, opts.style),
     vertical = opts.vertical,
+    selected = opts.selected and true or false,
     hovered = false,
     pressed = {},                       -- button name -> {x, y}
     pos = { x = 0, y = 0 },
@@ -69,7 +70,9 @@ function Target.new(ctx, opts)
       :commence()
   end
   self.paintedColor = self:currentColor()
-  pcall(function() self.el:animateColor(ht.Animation.Fast) end)
+  if opts.animate ~= false then
+    pcall(function() self.el:animateColor(ht.Animation.Fast) end)
+  end
 
   -- Inner flow: [pad] content [pad]. Spacers pad inside the hover box;
   -- setMargin would inset the box itself, shrinking the clickable area.

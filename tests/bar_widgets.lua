@@ -18,6 +18,7 @@ local function builder(kind)
     local b = {}
     for _, k in ipairs({ "size", "gap", "color", "fontSize" }) do b[k] = function() return b end end
     function b:text(value) el.value = value; return b end
+    function b:async(flag) el.async = flag; return b end
     function b:data(data) el.data = data; return b end
     function b:commence() return el end
     return b
@@ -130,4 +131,37 @@ bri.update({ available = true, primary = { percent = 15 } })
 assert(bri.presentation[1] == icons.brightness_low and bri.presentation[2] == "15%")
 bri.update({ available = false })
 assert(bri.presentation[1] == icons.brightness_low and bri.presentation[3] == colors.fg_muted)
+local syncTxt = widget:text("1", { async = false })
+assert(syncTxt.value == "1" and syncTxt.async == false)
+local wsMod = pluginWidget("workspaces")
+assert(wsMod.defaults.animate == false)
+local wsItems, wsTexts = {}, {}
+local wsW = {
+  output = "eDP-1",
+  shell = { hypr = {} },
+  opts = require("lib.util").merge(wsMod.defaults),
+  items = wsItems,
+  clearItems = function(self) for i = #self.items, 1, -1 do self.items[i] = nil end end,
+  box = function() return { children = {}, addChild = function(self, c) self.children[#self.children + 1] = c end } end,
+  text = function(_, s, o) local t = { text = s, async = o and o.async }; wsTexts[#wsTexts + 1] = t; return t end,
+  item = function(self, o)
+    local it = { data = o.data, selected = o.selected, animate = o.animate, content = o.content, el = o }
+    function it:setSelected(on) self.selected = on and true or false end
+    self.items[#self.items + 1] = it
+    return it
+  end,
+  setContent = function(self, c) self.content = c end,
+  subscribe = function(self, _, fn) self.update = function(st) fn(self, st) end end,
+}
+wsMod.setup(wsW)
+wsW.update({
+  active = { ["eDP-1"] = 2 },
+  workspaces = {
+    { id = 1, name = "1", monitor = "eDP-1", windows = 1 },
+    { id = 2, name = "2", monitor = "eDP-1", windows = 0 },
+  },
+})
+assert(#wsItems == 2)
+assert(wsItems[1].animate == false and wsItems[1].selected == false and wsItems[1].content.async == false)
+assert(wsItems[2].animate == false and wsItems[2].selected == true and wsItems[2].content.async == false)
 print("bar widget visual regressions passed")
