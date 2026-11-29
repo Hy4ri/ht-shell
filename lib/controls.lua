@@ -198,15 +198,70 @@ local function make(ctx, parent, root, extra)
     return toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
   end
 
-  function view:clear()
-    if owner._dragging then return false end
+  local function stopDragWatch()
+    if owner._dragTimer then
+      pcall(function() owner._dragTimer:cancel() end)
+      owner._dragTimer = nil
+    end
+  end
+
+  local function isDragging()
+    local sliderEl = owner._activeSlider
+    if sliderEl and sliderEl.sliding then
+      local ok, live = pcall(function() return sliderEl:sliding() end)
+      if ok and live then return true end
+      owner._activeSlider = nil
+      owner._dragging = false
+      stopDragWatch()
+      return false
+    end
+    return owner._dragging == true
+  end
+
+  local function flushAfterDrag()
+    local pending = owner._afterDrag
+    owner._afterDrag = nil
+    if type(pending) == "function" then
+      pcall(pending)
+    end
+  end
+
+  local function watchDragEnd()
+    if owner._dragTimer then return end
+    local backend = ctx and ctx.backend
+    if not (backend and backend.addTimer) then return end
+    local function poll()
+      owner._dragTimer = nil
+      if isDragging() then
+        owner._dragTimer = backend:addTimer(35, poll)
+      else
+        flushAfterDrag()
+      end
+    end
+    owner._dragTimer = backend:addTimer(35, poll)
+  end
+
+  function view:clear(retryFn)
+    if isDragging() then
+      if type(retryFn) == "function" then owner._afterDrag = retryFn end
+      return false
+    end
+    owner._afterDrag = nil
     view._items = {}
     if root and root ~= view then root._items = {} end
     if body and body.clearChildren then pcall(function() body:clearChildren() end) end
     return true
   end
 
+  function view:destroy()
+    stopDragWatch()
+    owner._activeSlider = nil
+    owner._dragging = false
+    owner._afterDrag = nil
+  end
+
   function view:redraw()
+    view:destroy()
     view._items = {}
     if body and body.clearChildren then pcall(function() body:clearChildren() end) end
   end
@@ -218,6 +273,7 @@ local function make(ctx, parent, root, extra)
   function view:text(str, opts)
     opts = opts or {}
     local toolkit = ht()
+    local el = nil
     if toolkit then
       local renderOpts = opts
       if type(opts.clamp) == "number" or (inSplit and opts.fill == nil) then
@@ -231,9 +287,19 @@ local function make(ctx, parent, root, extra)
           if renderOpts.vcenter == nil then renderOpts.vcenter = true end
         end
       end
-      add(Modal.text(toolkit, tostring(str or ""), renderOpts))
+      el = Modal.text(toolkit, tostring(str or ""), renderOpts)
+      add(el)
     end
-    return remember(plain("text", { text = str, role = opts.role, color = opts.color }))
+    local item = remember(plain("text", { text = str, role = opts.role, color = opts.color }))
+    function item:set(nextText)
+      local s = tostring(nextText or "")
+      if item.props.text == s then return end
+      item.props.text = s
+      if el and el.rebuild then
+        pcall(function() el:rebuild():text(s):commence() end)
+      end
+    end
+    return item
   end
 
   function view:heading(str, opts)
@@ -671,21 +737,43 @@ local function make(ctx, parent, root, extra)
     local min = opts.min or 0
     local max = opts.max or 100
     local value = Modal.snap(opts.value, min, max, opts.step)
-    local item = plain("slider", { value = value, min = min, max = max, label = opts.label })
+    local initialLabel = opts.label
+    if (not initialLabel or initialLabel == "") and type(opts.formatLabel) == "function" then
+      local okLbl, formatted = pcall(opts.formatLabel, value)
+      if okLbl and formatted then initialLabel = tostring(formatted) end
+    end
+    local item = plain("slider", { value = value, min = min, max = max, label = initialLabel })
     local toolkit = ht()
+    local labelItem = nil
+    local lastEmitted = value
     local function clamp(nextValue)
       value = math.max(min, math.min(max, tonumber(nextValue) or value))
       item.props.value = value
       return value
     end
+    local function updateLabel(v)
+      if labelItem and type(opts.formatLabel) == "function" then
+        local okLbl, formatted = pcall(opts.formatLabel, v)
+        if okLbl and formatted then
+          item.props.label = tostring(formatted)
+          labelItem:set(formatted)
+        end
+      end
+    end
     local function emit(nextValue)
-      if opts.onChange then opts.onChange(clamp(nextValue)) end
+      local nextClamped = clamp(nextValue)
+      if nextClamped == lastEmitted then return end
+      lastEmitted = nextClamped
+      updateLabel(nextClamped)
+      if opts.onChange then opts.onChange(nextClamped) end
     end
     function item:set(nextValue)
-      clamp(nextValue)
+      local nextClamped = clamp(nextValue)
+      lastEmitted = nextClamped
+      updateLabel(nextClamped)
     end
-    if opts.label and opts.label ~= "" then
-      self:text(opts.label, { role = "caption" })
+    if initialLabel and initialLabel ~= "" then
+      labelItem = self:text(initialLabel, { role = "caption" })
     end
     if toolkit and toolkit.SliderBuilder then
       local ok, el = pcall(function()
@@ -695,14 +783,21 @@ local function make(ctx, parent, root, extra)
           :val(value)
           :snapInt(opts.snap ~= false and (opts.step or 1) == math.floor(opts.step or 1))
           :size(fillHeight(opts.height or 28))
-        builder:onChanged(function(el, nextValue)
+        builder:onChanged(function(sliderEl, nextValue)
           local dragging = false
-          if el and el.sliding then
-            local slid, live = pcall(function() return el:sliding() end)
+          if sliderEl and sliderEl.sliding then
+            local slid, live = pcall(function() return sliderEl:sliding() end)
             dragging = slid and live and true or false
           end
           owner._dragging = dragging
+          owner._activeSlider = dragging and sliderEl or nil
           emit(nextValue)
+          if dragging then
+            watchDragEnd()
+          else
+            stopDragWatch()
+            flushAfterDrag()
+          end
         end)
         return builder:commence()
       end)
@@ -1093,7 +1188,7 @@ local function make(ctx, parent, root, extra)
 
   function view:bind(service, render)
     local function paint(st)
-      if self:clear() == false then return end
+      if self:clear(function() paint(service and service.get and service.get() or {}) end) == false then return end
       local ok, err = pcall(render, self, st or {})
       if not ok then self:text(tostring(err)) end
     end

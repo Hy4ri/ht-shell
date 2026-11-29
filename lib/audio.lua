@@ -23,6 +23,9 @@ local cfg = {
 
 local ctx = nil
 local pollTimer = nil
+local volumeTimers = {}
+local pendingVolumes = {}
+local refreshTimer = nil
 local panelOpen = false
 local lastSig = nil
 local listeners = {}
@@ -284,12 +287,77 @@ function M.setPanelOpen(open)
   schedulePoll()
 end
 
+local function applyOptimisticVolume(t, clamped)
+  local vol = clamped / 100
+  local updated = false
+  if t == "@DEFAULT_AUDIO_SINK@" and state.sink then
+    state.sink.percent = clamped
+    state.sink.volume = vol
+    updated = true
+  elseif t == "@DEFAULT_AUDIO_SOURCE@" and state.source then
+    state.source.percent = clamped
+    state.source.volume = vol
+    updated = true
+  else
+    local id = tonumber(t)
+    if id then
+      for _, list in ipairs({ state.sinks, state.sources, state.streams }) do
+        for _, item in ipairs(list or {}) do
+          if item.id == id then
+            item.percent = clamped
+            item.volume = vol
+            updated = true
+          end
+        end
+      end
+    end
+  end
+  if updated then
+    local sig = computeSig(state)
+    if sig ~= lastSig then
+      lastSig = sig
+      notify()
+    end
+  end
+end
+
+local function scheduleDeferredRefresh(delayMs)
+  if not (ctx and ctx.backend and ctx.backend.addTimer) then return end
+  if refreshTimer then
+    pcall(function() refreshTimer:cancel() end)
+    refreshTimer = nil
+  end
+  refreshTimer = ctx.backend:addTimer(delayMs or 200, function()
+    refreshTimer = nil
+    M.refresh(false)
+  end)
+end
+
 function M.setVolume(target, pct)
   local t = validTarget(target or "@DEFAULT_AUDIO_SINK@")
   if not t then return false end
   local maxPct = math.floor((cfg.max_volume or 1.5) * 100 + 0.5)
   local clamped = math.max(0, math.min(maxPct, math.floor((tonumber(pct) or 0) + 0.5)))
   local val = string.format("%.2f", clamped / 100)
+
+  applyOptimisticVolume(t, clamped)
+
+  if ctx and ctx.backend and ctx.backend.addTimer then
+    pendingVolumes[t] = val
+    if not volumeTimers[t] then
+      volumeTimers[t] = ctx.backend:addTimer(35, function()
+        volumeTimers[t] = nil
+        local latest = pendingVolumes[t]
+        pendingVolumes[t] = nil
+        if latest then
+          os.execute(string.format("wpctl set-volume %s %s >/dev/null 2>&1 &", t, latest))
+        end
+      end)
+    end
+    scheduleDeferredRefresh(220)
+    return true
+  end
+
   os.execute(string.format("wpctl set-volume %s %s >/dev/null 2>&1", t, val))
   M.refresh(false)
   return true

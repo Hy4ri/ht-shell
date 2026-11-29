@@ -28,6 +28,8 @@ local backend = nil
 local pollTimer = nil
 local ddcScanTimer = nil
 local ddcWriteTimers = {}
+local backlightWriteTimers = {}
+local pendingBacklightRaw = {}
 local panelOpen = false
 local lastSig = nil
 local listeners = {}
@@ -384,6 +386,26 @@ local function writeBacklight(d, raw)
     return true
   end
   if not safeName(d.device) then return false end
+  local key = d.id or d.device
+  if backend and backend.addTimer then
+    pendingBacklightRaw[key] = raw
+    if not backlightWriteTimers[key] then
+      backlightWriteTimers[key] = backend:addTimer(35, function()
+        backlightWriteTimers[key] = nil
+        local latest = pendingBacklightRaw[key]
+        pendingBacklightRaw[key] = nil
+        if latest ~= nil then
+          local cmd = string.format(
+            "brightnessctl -q -d %s set %d >/dev/null 2>&1 &",
+            util.shellQuote(d.device),
+            latest
+          )
+          os.execute(cmd)
+        end
+      end)
+    end
+    return true
+  end
   local cmd = string.format(
     "brightnessctl -q -d %s set %d >/dev/null 2>&1",
     util.shellQuote(d.device),

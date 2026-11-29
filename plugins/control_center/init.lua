@@ -244,6 +244,7 @@ local function paintMain(pane, shell)
   local volStep = (shell.config and shell.config("volume", "step")) or 5
   pane:slider({
     label = string.format("Volume (%d%%)", math.floor((sink.percent or 0) + 0.5)),
+    formatLabel = function(n) return string.format("Volume (%d%%)", math.floor(n + 0.5)) end,
     value = sink.percent or 0,
     min = 0,
     max = maxVolumePct(audio),
@@ -260,6 +261,7 @@ local function paintMain(pane, shell)
     pane:spacer(2)
     pane:slider({
       label = string.format("Brightness (%d%%)", math.floor((disp.percent or 0) + 0.5)),
+      formatLabel = function(n) return string.format("Brightness (%d%%)", math.floor(n + 0.5)) end,
       value = disp.percent or 0,
       min = (bri.minPercent and bri.minPercent()) or 1,
       max = 100,
@@ -514,7 +516,7 @@ local function paintBrightness(pane, shell)
       local title = d.label or d.name or d.port or "Display"
       local pct = math.floor((d.percent or 0) + 0.5)
       local dHead = pane:split(32, 8)
-      dHead.left:text(string.format("%s (%d%%)", title, pct), {
+      local dHeadText = dHead.left:text(string.format("%s (%d%%)", title, pct), {
         role = "body",
         clamp = PANE_W - 120,
       })
@@ -531,6 +533,7 @@ local function paintBrightness(pane, shell)
         max = 100,
         step = step,
         onChange = function(n)
+          dHeadText:set(string.format("%s (%d%%)", title, math.floor(n + 0.5)))
           if bri.setPercent then bri.setPercent(d, n) end
         end,
       })
@@ -576,7 +579,7 @@ local function paintVolume(pane, shell)
   -- Output section
   local sink = st.sink or {}
   local outHead = pane:split(34, 8)
-  outHead.left:text(string.format("Output (%d%%)", math.floor((sink.percent or 0) + 0.5)), {
+  local outHeadText = outHead.left:text(string.format("Output (%d%%)", math.floor((sink.percent or 0) + 0.5)), {
     role = "body",
   })
   outHead.right:button(sink.muted and "Unmute" or "Mute", {
@@ -594,6 +597,7 @@ local function paintVolume(pane, shell)
     max = maxVolumePct(audio),
     step = step,
     onChange = function(n)
+      outHeadText:set(string.format("Output (%d%%)", math.floor(n + 0.5)))
       if audio.setVolume then audio.setVolume("@DEFAULT_AUDIO_SINK@", n) end
     end,
   })
@@ -624,7 +628,7 @@ local function paintVolume(pane, shell)
   -- Input / Microphone section
   local src = st.source or {}
   local inHead = pane:split(34, 8)
-  inHead.left:text(string.format("Microphone (%d%%)", math.floor((src.percent or 0) + 0.5)), {
+  local inHeadText = inHead.left:text(string.format("Microphone (%d%%)", math.floor((src.percent or 0) + 0.5)), {
     role = "body",
   })
   inHead.right:button(src.muted and "Unmute" or "Mute", {
@@ -642,6 +646,7 @@ local function paintVolume(pane, shell)
     max = 100,
     step = step,
     onChange = function(n)
+      inHeadText:set(string.format("Microphone (%d%%)", math.floor(n + 0.5)))
       if audio.setVolume then audio.setVolume("@DEFAULT_AUDIO_SOURCE@", n) end
     end,
   })
@@ -709,7 +714,7 @@ local function openPanel(view, shell)
       cleanup()
       return
     end
-    if view:clear() == false then return end
+    if view:clear(paint) == false then return end
 
     local mainRow = view:row({ gap = 14, width = INNER_W, height = INNER_H })
 

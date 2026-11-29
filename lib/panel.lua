@@ -21,6 +21,8 @@ function Panel:close()
   self.output = nil
   local legacy = self.legacyById[id]
   if legacy and legacy.close then pcall(function() legacy:close() end) end
+  if self.view and self.view.destroy then pcall(function() self.view:destroy() end) end
+  self.view = nil
   if self.modal and self.modal.close then pcall(function() self.modal:close() end) end
   self.modal = nil
   if self.onClose then self.onClose(id) end

@@ -349,6 +349,41 @@ onChanged({ sliding = function() return false end }, 16)
 assertEq(changed, 16, "slider release still reports the number")
 assert(controls:clear() == true, "clear proceeds after the drag")
 
+-- Real Hyprtoolkit slider: onChanged does NOT fire on mouse-up, only sliding() flips false.
+do
+  local timers = {}
+  local fakeBackend = {
+    addTimer = function(_, _ms, fn)
+      local t = { fn = fn, cancelled = false }
+      function t:cancel() self.cancelled = true end
+      timers[#timers + 1] = t
+      return t
+    end,
+  }
+  local dragView = Controls.view({ ht = toolkit, backend = fakeBackend }, element())
+  local headTxt = dragView:text("Output (20%)")
+  local dragSlider = dragView:slider({
+    value = 20, min = 0, max = 100, step = 1,
+    formatLabel = function(n) return string.format("Volume (%d%%)", n) end,
+    onChange = function(n) headTxt:set(string.format("Output (%d%%)", n)) end,
+  })
+  local cb = last("SliderBuilder", "onChanged").args[1]
+  local isSliding = true
+  local sliderEl = { sliding = function() return isSliding end }
+  cb(sliderEl, 45)
+  assertEq(dragSlider.props.label, "Volume (45%)", "slider formatLabel updates live during drag")
+  assertEq(headTxt.props.text, "Output (45%)", "text:set updates live during drag")
+  local repainted = 0
+  assertEq(dragView:clear(function() repainted = repainted + 1 end), false, "clear suppresses rebuild while sliding")
+  assert(#timers >= 1, "drag watcher timer scheduled while sliding")
+  -- Release mouse without firing onChanged again:
+  isSliding = false
+  local activeTimer = timers[#timers]
+  activeTimer.fn()
+  assertEq(repainted, 1, "deferred repaint runs once sliding() becomes false")
+  assertEq(dragView:clear(), true, "clear succeeds after mouse-up without second onChanged")
+end
+
 local picked
 controls:select({
   { label = "Speakers", value = "sp" },
