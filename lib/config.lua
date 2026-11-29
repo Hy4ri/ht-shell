@@ -1,6 +1,7 @@
 -- Shell defaults and user config loading; no backend is needed here.
 local colors = require("colors")
 local util = require("lib.util")
+local theme = require("lib.theme")
 local Settings = require("lib.settings")
 
 local M = {}
@@ -8,6 +9,7 @@ local M = {}
 -- Defaults. config.lua is deep-merged on top (arrays replace).
 local function defaults()
   return {
+    rounding = theme.DEFAULT,  -- the one corner radius used everywhere
     bar = {
       position = "top",        -- top | bottom | left | right
       layer = "top",           -- background | bottom | top | overlay
@@ -15,7 +17,6 @@ local function defaults()
       margin = { top = 0, right = 0, bottom = 0, left = 0 },
       padding = 4,             -- inset between bar edge and widgets
       spacing = 4,             -- gap between widgets in a section
-      rounding = 2,
       border_width = 0,
       background = colors.bg,  -- color from colors.lua, or nil = hyprtoolkit palette
       border_color = colors.accent,
@@ -30,7 +31,6 @@ local function defaults()
       hover = colors.hover,
       active = colors.pressed, -- while a bar target is held
       selected = colors.accent_bg,
-      rounding = 2,
       padding = 8,
     },
     events = {
@@ -190,11 +190,15 @@ function M.load(configPath, settingsPath)
     util.log("warn", "bar.position %q invalid, using top", tostring(config.bar.position))
     config.bar.position = "top"
   end
-  for _, k in ipairs({ "size", "padding", "spacing", "rounding", "border_width" }) do
+  for _, k in ipairs({ "size", "padding", "spacing", "border_width" }) do
     if type(config.bar[k]) ~= "number" or config.bar[k] < 0 then
       util.log("warn", "bar.%s invalid, using default", k)
       config.bar[k] = base.bar[k]
     end
+  end
+  if type(config.rounding) ~= "number" or config.rounding < 0 then
+    util.log("warn", "rounding invalid, using default")
+    config.rounding = base.rounding
   end
   if type(config.bar.margin) ~= "table" then
     util.log("warn", "bar.margin invalid, using defaults")

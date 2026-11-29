@@ -28,7 +28,11 @@ created and removed on hotplug. `bar.outputs` or an entry's `outputs` filters th
 An inline `{ setup = fn }` entry is ignored. A one-off UI is a plugin folder.
 
 Per widget: `padding`, `width` (fixed length along the bar), `align` (content inside a fixed
-width), `style = { bg, hover, active, selected, fg, rounding }`, `tooltip`.
+width), `style = { bg, hover, active, selected, fg }`, `tooltip`.
+
+Set `rounding` once at the top of `config.lua` (or use the Corner radius field in Settings).
+It is the single corner radius for the bar, widget targets, panels, toasts, menus and inputs.
+Full-bleed surfaces (wallpaper, lock-screen backgrounds) stay square.
 
 Set `font.family = "Fira Code"` in `config.lua`, or **Font family** in Settings, to change
 the font used by the bar and panels. Pango font descriptions work (for example,

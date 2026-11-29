@@ -16,6 +16,7 @@
 --   m:open()
 local colors = require("colors")
 local util = require("lib.util")
+local theme = require("lib.theme")
 
 local Modal = {}
 Modal.__index = Modal
@@ -34,8 +35,6 @@ Modal.THEME = {
   danger_hover   = colors.danger,
   fg             = colors.fg,
   muted          = colors.muted,
-  radius         = 12,
-  control_radius = 8,
   pad            = 14,
   gap            = 8,
   header         = 44,
@@ -139,7 +138,7 @@ function Modal.button(ht, label, opts)
       return borderCol
     end)
     :borderThickness(borderW)
-    :rounding(opts.rounding ~= nil and opts.rounding or T.control_radius)
+    :rounding(theme.resolve(opts.rounding))
     :size(ht.dynamicSize(sizeW, ht.HT_SIZE_ABSOLUTE, sizeN, h))
     :commence()
   pcall(function() box:animateColor(ht.Animation.Fast) end)
@@ -238,7 +237,7 @@ function Modal.input(ht, opts)
     :color(function() return util.hex(ht, colors.bg_deep) end)
     :borderColor(function() return util.hex(ht, colors.border) end)
     :borderThickness(1)
-    :rounding(T.control_radius)
+    :rounding(theme.resolve(opts.rounding))
     :size(wellSize)
     :commence()
   local box
@@ -274,6 +273,7 @@ function Modal.slider(ht, opts, backend)
   local step = tonumber(opts.step) or 0
   local value = Modal.snap(opts.value, minV, maxV, step)
   local HIT, INSET, THUMB = Modal.THEME.control_h, 8, 16
+  local radius = theme.resolve(opts.rounding)
 
   local wrap = ht.ColumnLayoutBuilder.begin():gap(4)
     :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)):commence()
@@ -301,7 +301,7 @@ function Modal.slider(ht, opts, backend)
     local el = ht.RectangleBuilder.begin()
       :color(function() return util.hex(ht, color) end)
       :borderThickness(0)
-      :rounding(3)
+      :rounding(radius)
       :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, 6))
       :commence()
     el:setPositionMode(ht.HT_POSITION_ABSOLUTE)
@@ -314,7 +314,7 @@ function Modal.slider(ht, opts, backend)
     :color(function() return util.hex(ht, colors.fg) end)
     :borderColor(function() return util.hex(ht, colors.accent) end)
     :borderThickness(2)
-    :rounding(8)
+    :rounding(radius)
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, THUMB, THUMB))
     :commence()
   thumb:setPositionMode(ht.HT_POSITION_ABSOLUTE)
@@ -477,6 +477,7 @@ function Modal.new(ctx, opts)
   opts = opts or {}
   local ht = ctx.ht
   local T = Modal.THEME
+  local radius = theme.from(ctx)
   local layer = type(opts.layer) == "number" and opts.layer or (LAYERS[opts.layer or "overlay"] or LAYERS.overlay)
 
   local self = setmetatable({
@@ -526,7 +527,7 @@ function Modal.new(ctx, opts)
     :color(function() return cardBg end)
     :borderColor(function() return cardBorder end)
     :borderThickness(opts.border_width ~= nil and opts.border_width or 1)
-    :rounding(opts.rounding ~= nil and opts.rounding or T.radius)
+    :rounding(radius)
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, cardW, cardH))
     :commence()
   self.card:setPositionMode(ht.HT_POSITION_ABSOLUTE)
@@ -565,6 +566,7 @@ function Modal.new(ctx, opts)
 
     local close = Modal.button(ht, "Close", {
       variant = "ghost",
+      rounding = radius,
       width = 72,
       height = 28,
       onClick = function() self:close() end,

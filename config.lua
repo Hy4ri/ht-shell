@@ -8,7 +8,11 @@
 -- An inline setup function is ignored. Put a one-off UI in plugins/<id>/.
 --
 -- Per-widget layout/look: padding, width (fixed length), align ("left"|"center"|"right"),
--- tooltip, style = { bg, hover, active, selected, fg, rounding }, outputs = { "eDP-1" }.
+-- tooltip, style = { bg, hover, active, selected, fg }, outputs = { "eDP-1" }.
+--
+-- One corner radius for everything: set `rounding` once below. Bars, widget
+-- targets, panels, toasts, menus and inputs all use this value. Full-bleed
+-- surfaces (wallpaper, lock-screen backgrounds) stay square on purpose.
 --
 -- Events: hover_enter hover_leave hover press release
 --         left_click right_click middle_click click
@@ -18,6 +22,7 @@
 local colors = require("colors")
 
 return {
+  rounding = 8,
   wallpaper = {
     dir = "~/Pictures/wallpapers",
     path = "~/Pictures/wallpapers/cat_window_night.png",
@@ -42,7 +47,6 @@ return {
     fg = colors.fg,
     hover = colors.hover,
     active = colors.pressed,
-    rounding = 6,
     padding = 6,
   },
   layout = {

@@ -50,6 +50,7 @@ local shell = {
     field("font.family", "text?", "Font family (blank = default)"),
     field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
     field("panel.position", choices({"center", "Center"}, {"click", "At click"}), "Panel position"),
+    field("rounding", number(0, 128), "Corner radius (px)"),
   }},
   {"Wallpaper", "wallpaper", {
     field("enabled", "boolean"), field("dir", "text", "Image folder"), field("path", "text?", "Default image path"),
@@ -125,7 +126,6 @@ local bar = {
   field("bar.margin.right", number(0, 512), "Right margin (px)"),
   field("bar.margin.bottom", number(0, 512), "Bottom margin (px)"),
   field("bar.margin.left", number(0, 512), "Left margin (px)"),
-  field("bar.rounding", number(0, 128), "Corner radius (px)"),
   field("bar.border_width", number(0, 32), "Border width (px)"),
   field("bar.background", "color?", "Bar background"), field("bar.border_color", "color?", "Bar border color"),
   field("bar.namespace", "name", "Layer namespace"),
@@ -133,7 +133,7 @@ local bar = {
 local style = {
   field("fg", "color?", "Text color"), field("bg", "color?", "Background"),
   field("hover", "color?", "Hover color"), field("active", "color?", "Pressed color"),
-  field("selected", "color?", "Selected color"), field("rounding", number(0, 128), "Corner radius (px)"),
+  field("selected", "color?", "Selected color"),
 }
 local genericWidget = {
   field("padding", number(0, 128, "integer?"), "Padding (px)"), field("width", number(1, 4096, "integer?"), "Fixed length (px)"),

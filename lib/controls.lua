@@ -3,6 +3,7 @@ local Modal = require("lib.modal")
 local colors = require("colors")
 local icons = require("lib.bar_icons")
 local util = require("lib.util")
+local theme = require("lib.theme")
 
 local M = {}
 
@@ -177,6 +178,7 @@ local function make(ctx, parent, root, extra)
   local onWheel = extra.onWheel
   local rowInputs = extra.rowInputs
   local inSplit = extra.inSplit
+  local radius = theme.from(ctx)
 
   local function add(el)
     if body and el and body.addChild then body:addChild(el) end
@@ -323,6 +325,7 @@ local function make(ctx, parent, root, extra)
         selected = opts.selected,
         enabled = opts.enabled,
         align_left = opts.alignLeft,
+        rounding = radius,
         fill = opts.width == nil,
         width = opts.width or 360,
         height = opts.height or 36,
@@ -525,7 +528,7 @@ local function make(ctx, parent, root, extra)
         thumbH = math.max(24, math.floor(height * shown / #rows))
         thumb = toolkit.RectangleBuilder.begin()
           :color(function() return col end)
-          :rounding(2)
+          :rounding(radius)
           :borderThickness(0)
           :size(absSize(5, thumbH))
           :commence()
@@ -584,7 +587,7 @@ local function make(ctx, parent, root, extra)
     opts = opts or {}
     local toolkit = ht()
     if toolkit then
-      local well, box = Modal.input(toolkit, opts)
+      local well, box = Modal.input(toolkit, util.merge(opts, { rounding = radius }))
       if onWheel and well and well.setMouseAxis then well:setMouseAxis(onWheel) end
       if onWheel and box and box.setMouseAxis then box:setMouseAxis(onWheel) end
       if rowInputs and box then rowInputs[#rowInputs + 1] = box end
@@ -815,6 +818,7 @@ local function make(ctx, parent, root, extra)
         step = opts.step,
         label = opts.label,
         width = opts.width,
+        rounding = radius,
         onChange = emit,
       }, ctx.backend))
       item.props.engine = "modal"
@@ -971,7 +975,7 @@ local function make(ctx, parent, root, extra)
           :color(function() return util.hex(toolkit, item.props.value) end)
           :borderColor(function() return util.hex(toolkit, opts.border or colors.border) end)
           :borderThickness(opts.border_width or 1)
-          :rounding(opts.rounding or 6)
+          :rounding(radius)
           :size(absSize(w, h))
           :commence()
         if opts.onClick then
@@ -1156,7 +1160,6 @@ local function make(ctx, parent, root, extra)
         chips:swatch(hex, {
           width = 22,
           height = 22,
-          rounding = 4,
           border = hex == item.props.value and colors.fg or colors.border,
           onClick = function()
             commit(hex, true)

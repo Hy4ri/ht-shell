@@ -1,6 +1,7 @@
 -- Compose the shared services, panels and surfaces for one shell instance.
 local colors = require("colors")
 local util = require("lib.util")
+local theme = require("lib.theme")
 local hypr = require("lib.hypr")
 local tray = require("lib.tray")
 local network = require("lib.network")
@@ -118,7 +119,7 @@ local function applyFont(palette, defaultFamily, family)
   pcall(function() palette:setVar("fontFamily", family or defaultFamily) end)
 end
 
-local function applyPalette(palette, ht)
+local function applyPalette(palette, ht, radius)
   if not palette or not palette.setColor or not ht then return end
   local map = {
     background = colors.sec_bg,
@@ -136,8 +137,8 @@ local function applyPalette(palette, ht)
   end
   if palette.setVar then
     pcall(function()
-      palette:setVar("bigRounding", 12)
-      palette:setVar("smallRounding", 8)
+      palette:setVar("bigRounding", radius)
+      palette:setVar("smallRounding", radius)
       palette:setVar("fontSize", 14)
       palette:setVar("smallFontSize", 12)
       palette:setVar("h3Size", 16)
@@ -148,7 +149,7 @@ end
 function M.start(ht, backend, config, trace, preferences)
   local palette = backend:getPalette()
   local defaultFont = paletteDefaultFont(palette)
-  applyPalette(palette, ht)
+  applyPalette(palette, ht, theme.from(config))
   applyFont(palette, defaultFont, config.font and config.font.family)
   local ctx = {
     ht = ht,
@@ -156,6 +157,7 @@ function M.start(ht, backend, config, trace, preferences)
     palette = palette,
     defaultFont = defaultFont,
     colors = colors,
+    rounding = theme.from(config),
     style = config.style,
     events = config.events,
     trace = trace,
@@ -224,7 +226,8 @@ function M.start(ht, backend, config, trace, preferences)
   function app.applySettings(nextConfig, model)
     local old = app.config
     local fontChanged = changed(old.font or {}, nextConfig.font or {})
-    local rebuildBar = old.format_24h ~= nextConfig.format_24h
+    local rebuildBar = old.rounding ~= nextConfig.rounding
+      or old.format_24h ~= nextConfig.format_24h
       or changed(old.bar, nextConfig.bar) or changed(old.style, nextConfig.style)
       or changed(old.events, nextConfig.events) or changed(old.layout, nextConfig.layout)
       or fontChanged
@@ -240,6 +243,8 @@ function M.start(ht, backend, config, trace, preferences)
 
     app.config, app.preferences = nextConfig, model
     ctx.style, ctx.events = nextConfig.style, nextConfig.events
+    ctx.rounding = theme.from(nextConfig)
+    applyPalette(ctx.palette, ht, ctx.rounding)
     ctx.format24h = nextConfig.format_24h == true
     ctx.nativeTooltips = nextConfig.bar.native_tooltips == true
     if fontChanged then

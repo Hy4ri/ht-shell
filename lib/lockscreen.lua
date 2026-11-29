@@ -2,6 +2,7 @@
 -- a centered clock, and a password input bar underneath.
 local colors = require("colors")
 local util = require("lib.util")
+local theme = require("lib.theme")
 local Wallpaper = require("lib.wallpaper")
 
 local okAuth, auth = pcall(require, "auth")
@@ -253,6 +254,7 @@ function LockScreen:createSurface(output)
   local root = win:root()
 
   -- 1. Same wallpaper as desktop (fallback background + image).
+  -- Full-bleed layers stay square; the shell's one radius is config.rounding.
   local bgCol = util.hex(ht, (spec and spec.background) or colors.bg) or util.hex(ht, colors.bg_deep)
   local bg = ht.RectangleBuilder.begin()
     :color(function() return bgCol end)
@@ -330,7 +332,7 @@ function LockScreen:createSurface(output)
     :color(function() return inputBg end)
     :borderColor(function() return inputBorder end)
     :borderThickness(1)
-    :rounding(8)
+    :rounding(theme.from(self.ctx))
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, inputW, inputH))
     :commence()
   inputBox:setPositionFlag(ht.HT_POSITION_FLAG_HCENTER, true)

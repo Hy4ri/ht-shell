@@ -170,6 +170,7 @@ function Wallpaper.new(app, output, spec)
     :commence())
 
   local bgColor = util.hex(ht, spec.background) or util.hex(ht, colors.bg_deep)
+  -- Full-bleed background layer: square by design; the shell radius is config.rounding.
   self.bg = ht.RectangleBuilder.begin()
     :color(function() return bgColor end)
     :borderThickness(0)

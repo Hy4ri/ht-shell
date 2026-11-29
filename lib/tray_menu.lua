@@ -2,6 +2,7 @@
 -- No header, no close button, no footer, no dim backdrop -- just the app's dbusmenu options.
 local colors = require("colors")
 local util = require("lib.util")
+local theme = require("lib.theme")
 local tray = require("lib.tray")
 
 local TrayMenu = {}
@@ -178,7 +179,7 @@ function TrayMenu:render()
     :color(function() return cardBg end)
     :borderColor(function() return cardBorder end)
     :borderThickness(1)
-    :rounding(6)
+    :rounding(theme.from(self.ctx))
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, cardW, cardH))
     :commence()
   self.card:setPositionMode(ht.HT_POSITION_ABSOLUTE)
@@ -230,7 +231,7 @@ function TrayMenu:render()
         return hovered and rowHov or rowBg
       end)
       :borderThickness(0)
-      :rounding(4)
+      :rounding(theme.from(self.ctx))
       :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, rowW, ROW_H))
       :commence()
     pcall(function() row:animateColor(ht.Animation.Fast) end)

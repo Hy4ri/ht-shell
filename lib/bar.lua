@@ -9,6 +9,7 @@
 --       └ end    Row  ABSOLUTE RIGHT|VCENTER
 local Widget = require("lib.widget")
 local util = require("lib.util")
+local theme = require("lib.theme")
 
 local Bar = {}
 Bar.__index = Bar
@@ -70,7 +71,7 @@ function Bar.new(app, output)
     :color(function() return bgColor end)
     :borderColor(function() return borderColor end)
     :borderThickness(cfg.border_width)
-    :rounding(cfg.rounding)
+    :rounding(theme.from(self.ctx))
     :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
 

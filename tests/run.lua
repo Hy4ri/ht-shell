@@ -907,6 +907,22 @@ local function testPanelPosition()
   Modal.new = origNew
 end
 
+local function testRounding()
+  local theme = require("lib.theme")
+  eq(theme.from({ rounding = 11 }), 11)
+  eq(theme.from({ style = { rounding = 2 } }), theme.DEFAULT)
+  eq(theme.from(nil), theme.DEFAULT)
+  local Settings = require("lib.settings")
+  local model = Settings.model({
+    rounding = 8, bar = {}, style = {}, events = {},
+    layout = { start = {}, center = {}, ["end"] = {} },
+  }, {})
+  assert(model.fieldById["rounding"], "corner radius needs one Settings field")
+  assert(not model.fieldById["bar.rounding"] and not model.fieldById["style.rounding"],
+    "corner radius must not have per-section Settings fields")
+end
+
+testRounding()
 testColorRoles()
 testModalInputSizing()
 testPanelPosition()

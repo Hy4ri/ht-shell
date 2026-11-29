@@ -18,6 +18,7 @@
 -- doesn't handle bubble to its parent target (items -> widget), with ev.item set.
 local colors = require("colors")
 local util = require("lib.util")
+local theme = require("lib.theme")
 
 local Target = {}
 Target.__index = Target
@@ -58,14 +59,14 @@ function Target.new(ctx, opts)
     sizeW, sizeH = ht.HT_SIZE_PERCENT, (opts.length and ht.HT_SIZE_ABSOLUTE or ht.HT_SIZE_AUTO)
     self.el = ht.RectangleBuilder.begin()
       :color(function() return self:currentColor() end)
-      :rounding(s.rounding or 2)
+      :rounding(theme.from(ctx))
       :size(ht.dynamicSize(sizeW, sizeH, 1, opts.length or 0))
       :commence()
   else
     sizeW, sizeH = (opts.length and ht.HT_SIZE_ABSOLUTE or ht.HT_SIZE_AUTO), ht.HT_SIZE_PERCENT
     self.el = ht.RectangleBuilder.begin()
       :color(function() return self:currentColor() end)
-      :rounding(s.rounding or 2)
+      :rounding(theme.from(ctx))
       :size(ht.dynamicSize(sizeW, sizeH, opts.length or 0, 1))
       :commence()
   end
