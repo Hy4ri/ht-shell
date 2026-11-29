@@ -47,6 +47,7 @@ local inheritHidden = typedChoices("boolean?", {"", "Inherit hide when full"}, {
 
 local shell = {
   {"General", "", {
+    field("font.family", "text?", "Font family (blank = default)"),
     field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
     field("panel.position", choices({"center", "Center"}, {"click", "At click"}), "Panel position"),
   }},

@@ -50,6 +50,9 @@ local function defaults()
       outputs = {},                  -- per-output overrides: ["eDP-1"] = "/path" or { path, fit, background }
     },
     format_24h = false,      -- false = 12-hour clock across bar and panels, true = 24-hour
+    font = {
+      family = nil,          -- nil = toolkit palette default (Sans Serif); any Pango font description
+    },
     panel = {
       position = "center",   -- center | click
     },
@@ -205,6 +208,11 @@ function M.load(configPath, settingsPath)
   if not VALID_PANEL_POS[config.panel.position] then
     util.log("warn", "panel.position %q invalid, using center", tostring(config.panel.position))
     config.panel.position = "center"
+  end
+  if config.font.family ~= nil and
+      (type(config.font.family) ~= "string" or not config.font.family:find("%S")) then
+    util.log("warn", "config.font.family invalid, using the palette default")
+    config.font.family = nil
   end
 
   local path = settingsPath or Settings.path(configPath)

@@ -104,6 +104,20 @@ end
 
 local M = {}
 
+-- Text builders copy the palette font family when they are created, so a font
+-- change must re-apply the var before the bar is rebuilt.
+local function paletteDefaultFont(palette)
+  if not palette or not palette.var then return "Sans Serif" end
+  local ok, family = pcall(function() return palette:var("fontFamily") end)
+  if ok and type(family) == "string" and family ~= "" then return family end
+  return "Sans Serif"
+end
+
+local function applyFont(palette, defaultFamily, family)
+  if not palette or not palette.setVar then return end
+  pcall(function() palette:setVar("fontFamily", family or defaultFamily) end)
+end
+
 local function applyPalette(palette, ht)
   if not palette or not palette.setColor or not ht then return end
   local map = {
@@ -133,11 +147,14 @@ end
 
 function M.start(ht, backend, config, trace, preferences)
   local palette = backend:getPalette()
+  local defaultFont = paletteDefaultFont(palette)
   applyPalette(palette, ht)
+  applyFont(palette, defaultFont, config.font and config.font.family)
   local ctx = {
     ht = ht,
     backend = backend,
     palette = palette,
+    defaultFont = defaultFont,
     colors = colors,
     style = config.style,
     events = config.events,
@@ -206,9 +223,11 @@ function M.start(ht, backend, config, trace, preferences)
 
   function app.applySettings(nextConfig, model)
     local old = app.config
+    local fontChanged = changed(old.font or {}, nextConfig.font or {})
     local rebuildBar = old.format_24h ~= nextConfig.format_24h
       or changed(old.bar, nextConfig.bar) or changed(old.style, nextConfig.style)
       or changed(old.events, nextConfig.events) or changed(old.layout, nextConfig.layout)
+      or fontChanged
     local rebuildWallpaper = changed(old.wallpaper, nextConfig.wallpaper)
     if rebuildBar then
       for _, bar in pairs(app.bars) do bar:destroy() end
@@ -223,6 +242,9 @@ function M.start(ht, backend, config, trace, preferences)
     ctx.style, ctx.events = nextConfig.style, nextConfig.events
     ctx.format24h = nextConfig.format_24h == true
     ctx.nativeTooltips = nextConfig.bar.native_tooltips == true
+    if fontChanged then
+      applyFont(ctx.palette, ctx.defaultFont, nextConfig.font and nextConfig.font.family)
+    end
 
     -- Update existing services instead of reconnecting buses or duplicating watches.
     if changed(old.hypr, nextConfig.hypr) then hypr.configure(nextConfig.hypr.poll_ms) end

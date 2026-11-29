@@ -30,6 +30,10 @@ An inline `{ setup = fn }` entry is ignored. A one-off UI is a plugin folder.
 Per widget: `padding`, `width` (fixed length along the bar), `align` (content inside a fixed
 width), `style = { bg, hover, active, selected, fg, rounding }`, `tooltip`.
 
+Set `font.family = "Fira Code"` in `config.lua`, or **Font family** in Settings, to change
+the font used by the bar and panels. Pango font descriptions work (for example,
+`"DejaVu Sans Mono"`); leave it blank for the toolkit default, Sans Serif.
+Reopen any already-open panel to pick up a new font.
 The stock bar uses built-in vector icons, so it needs no icon theme or patched font.
 It keeps values like volume, battery, time, and temperature next to their icons.
 To show more detail in the bar, enable `show_ssid` (network), `show_name` and

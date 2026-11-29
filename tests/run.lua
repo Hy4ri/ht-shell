@@ -96,7 +96,7 @@ local function testConfig()
   local cfg = require("lib.config")
   local path = os.tmpname()
   local f = assert(io.open(path, "w"))
-  f:write([[return { format_24h = true, weather = { format_24h = false },
+  f:write([[return { format_24h = true, weather = { format_24h = false }, font = { family = "Test Sans" },
                      bar = { position = "diagonal", margin = { left = 4 }, size = -2 },
                      layout = { start = { "clock" } } }]])
   f:close()
@@ -110,11 +110,12 @@ local function testConfig()
   eq(c.prayers.format_24h, true)
   eq(c.nightlight.format_24h, true)
   eq(c.weather.format_24h, false)
+  eq(c.font.family, "Test Sans")
   local defaults = cfg.load(path)
   eq(defaults.prayers.format_24h, false)
   eq(defaults.bar.margin.left, 0)
   f = assert(io.open(path, "w"))
-  f:write([[return { bar = { outputs = {}, margin = false }, nightlight = {}, weather = true }]])
+  f:write([[return { bar = { outputs = {}, margin = false }, nightlight = {}, weather = true, font = { family = 42 } }]])
   f:close()
   c = cfg.load(path)
   os.remove(path)
@@ -123,6 +124,7 @@ local function testConfig()
   eq(next(c.bar.outputs), nil)
   eq(c.nightlight.temp, 3500)
   eq(c.weather.units, "metric")
+  eq(c.font.family, nil)
 end
 
 local function testSettings()
@@ -135,6 +137,7 @@ local function testSettings()
   local source = [[return {
     bar = { size = 25, outputs = {} },
     format_24h = true,
+    font = { family = "Source Sans" },
     weather = { format_24h = false },
     layout = {
       start = { { "clock", on = { left_click = function() return "custom" end } },
@@ -148,18 +151,21 @@ local function testSettings()
   local base, model = Config.load(configPath, prefsPath)
   eq(next(base.bar.outputs), nil)
   eq(base.weather.format_24h, false)
+  eq(base.font.family, "Source Sans")
 
   local preview = model.build({["bar.size"] = "38", ["bar.outputs"] = "",
-    ["widget.clock.1.section"] = "hidden", ["weather.format_24h"] = ""})
+    ["widget.clock.1.section"] = "hidden", ["weather.format_24h"] = "", ["font.family"] = ""})
   eq(preview.bar.size, 38)
   eq(preview.bar.outputs, nil)
   eq(#preview.layout.start, 1)
   eq(preview.weather.format_24h, true)
+  eq(preview.font.family, nil)
   local reset = model.build({})
   eq(reset.bar.size, 25)
   eq(#reset.layout.start, 2)
   eq(reset.layout.start[1].on.left_click(), "custom")
   eq(reset.weather.format_24h, false)
+  eq(reset.font.family, "Source Sans")
   eq(base.bar.size, 25)
 
   local saved, rev = Settings.read(prefsPath)
@@ -171,6 +177,7 @@ local function testSettings()
     ["bar.margin.top"] = "12",
     ["weather.format_24h"] = "",
     ["weather.units"] = "imperial",
+    ["font.family"] = "DejaVu Sans Mono",
     ["prayers.school"] = "0",
     ["widget.clock.1.section"] = "center",
     ["widget.clock.1.order"] = "2",
@@ -191,6 +198,7 @@ local function testSettings()
   eq(cfg.bar.position, "bottom"); eq(cfg.bar.size, 36)
   eq(cfg.bar.outputs, nil); eq(cfg.bar.margin.top, 12); eq(cfg.bar.margin.right, 0)
   eq(cfg.weather.format_24h, true); eq(cfg.weather.units, "imperial"); eq(cfg.prayers.school, 0)
+  eq(cfg.font.family, "DejaVu Sans Mono")
   eq(#cfg.layout.start, 1); eq(cfg.layout.start[1].name, "inline")
   eq(#cfg.layout.center, 2); eq(cfg.layout.center[1], "launcher")
   eq(cfg.layout.center[2].on.left_click(), "custom")
@@ -261,6 +269,7 @@ local function testSettings()
   local sectionPlace = Settings.locate(model, "widget.clock.1.section")
   eq(sectionPlace.category, "Widgets"); eq(sectionPlace.placement, true)
   assert(not model.validate({["widget.clock.1.options.format"] = "%\0"}))
+  assert(not model.validate({["font.family"] = "Bad\0Font"}))
   assert(not model.validate({["bar.position"] = "somewhere"}))
   local before = assert(io.open(prefsPath, "rb")):read("a")
   local committed, commitErr, commitKey = Settings.commit(model, {["bar.size"] = "-8"}, revision)
@@ -385,8 +394,13 @@ local function testApp()
   local outputs = { first, second }
   local onAdded, connection
   connection = {}
+  local fontVars = {}
+  local palette = {
+    var = function(_, name) return fontVars[name] end,
+    setVar = function(_, name, value) fontVars[name] = value end,
+  }
   local backend = {
-    getPalette = function() return {} end,
+    getPalette = function() return palette end,
     getOutputs = function() return outputs end,
     onOutputAdded = function(_, fn) onAdded = fn; return connection end,
   }
@@ -395,6 +409,7 @@ local function testApp()
   local c = require("lib.config").load(path)
   c.bar.outputs = { "first", "third" }
   local app = require("lib.app").start({}, backend, c, false)
+  eq(fontVars.fontFamily, "Sans Serif")
 
   for i, name in ipairs(names) do
     eq(calls[i][1], name)
@@ -435,7 +450,7 @@ local function testApp()
   eq(app.lock(), "locked")
   eq(app.isLocked(), true)
   local nextConfig = util.merge(c, {bar = util.merge(c.bar, {size = 40, outputs = {"second"}}),
-    audio = util.merge(c.audio, {step = 10})})
+    audio = util.merge(c.audio, {step = 10}), font = {family = "Test Mono"}})
   local model = {}
   app.applySettings(nextConfig, model)
   eq(app.preferences, model)
@@ -446,6 +461,9 @@ local function testApp()
   eq(calls[#calls][1], "bar")
   eq(calls[#calls][2], "second")
   eq(calls[#calls][3], 40)
+  eq(fontVars.fontFamily, "Test Mono")
+  app.applySettings(util.merge(nextConfig, {font = {}}), {})
+  eq(fontVars.fontFamily, "Sans Serif")
   eq(app.outputConnection, connection)
   outputs = {}
   before = #calls
