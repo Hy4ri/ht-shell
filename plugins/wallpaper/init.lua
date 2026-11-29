@@ -48,9 +48,8 @@ return {
     height = 360,
     placement = "center",
     open = function(view, shell)
-      view:text("Wallpaper")
       local files = shell.wallpaper and shell.wallpaper.list and shell.wallpaper.list() or {}
-      if #files == 0 then view:text("No images in the wallpaper folder") end
+      if #files == 0 then view:text("No images in the wallpaper folder", { role = "caption" }) end
       for i, item in ipairs(files) do
         if i > 40 then break end
         view:button(item.label or item.name or item.path, { onClick = function()

@@ -89,11 +89,12 @@ return {
       view:bind(audio, function(v, st)
         local sink = st.sink or {}
         v:text(sink.name or "Output")
-        v:text(sink.muted and "Muted" or string.format("%d%%", sink.percent or 0))
+        if sink.muted then v:text("Muted", { role = "caption", color = colors.text.warning }) end
         v:button(sink.muted and "Unmute" or "Mute", { onClick = function()
           if audio.toggleMute then audio.toggleMute("@DEFAULT_AUDIO_SINK@") end
         end })
         v:slider({
+          label = "Output",
           value = sink.percent or 0, min = 0,
           max = audio.maxVolume and audio.maxVolume() or 150,
           step = shell.config and shell.config("volume", "step") or 5,

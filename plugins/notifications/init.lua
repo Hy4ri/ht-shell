@@ -47,12 +47,12 @@ return {
     open = function(view, shell)
       local notes = shell.notifications or {}
       view:bind(notes, function(v, st)
-        v:text(st.dnd and "Do not disturb" or "Notifications")
+        v:text(st.dnd and "Do not disturb" or "Showing alerts", { role = "caption" })
         v:button(st.dnd and "Allow" or "Do not disturb", { onClick = function()
           if notes.toggleDnd then notes.toggleDnd() end
         end })
         v:button("Mark read", { onClick = function() if notes.markAllRead then notes.markAllRead() end end })
-        v:button("Clear", { onClick = function() if notes.clearAll then notes.clearAll() end end })
+        v:button("Clear", { variant = "danger", onClick = function() if notes.clearAll then notes.clearAll() end end })
         for _, item in ipairs(st.items or {}) do
           local label = item.summary or item.title or "Note"
           v:button(label, { onClick = function()

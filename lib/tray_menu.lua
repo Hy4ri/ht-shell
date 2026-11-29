@@ -12,9 +12,9 @@ local LAYER_OVERLAY = 3
 local KEY_ESCAPE = 0xff1b
 local KEY_BACKSPACE = 0xff08
 
-local PAD = 6
-local GAP = 2
-local ROW_H = 28
+local PAD = 8
+local GAP = 4
+local ROW_H = 32
 local SEP_H = 9
 local MIN_W = 190
 local MAX_W = 300

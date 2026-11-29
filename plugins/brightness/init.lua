@@ -80,13 +80,16 @@ return {
         local displays = st.displays or {}
         if st.primary then displays = { st.primary } end
         if #displays == 0 and st.available then displays = { st.primary or {} } end
-        v:text(st.available and "Brightness" or "No display")
+        if not st.available then v:text("No display", { role = "caption" }) end
         local target = (st.primary) or displays[1]
         if target then
-          v:text(string.format("%s %d%%", target.name or target.id or "Display", target.percent or 0))
-          v:slider({ value = target.percent or 0, min = 1, max = 100, step = 5, onChange = function(n)
-            if bri.setPercent then bri.setPercent(target, n) end
-          end })
+          v:slider({
+            label = target.name or target.id or "Display",
+            value = target.percent or 0, min = 1, max = 100, step = 5,
+            onChange = function(n)
+              if bri.setPercent then bri.setPercent(target, n) end
+            end,
+          })
           v:button("Dim", { onClick = function()
             if bri.toggleDim then bri.toggleDim(target, 20) end
           end })

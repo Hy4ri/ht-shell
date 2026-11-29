@@ -90,7 +90,6 @@ return {
     open = function(view, shell)
       local tray = shell.tray or {}
       view:bind(tray, function(v, st)
-        v:text("Tray")
         local items = st.items or st or {}
         if type(items) ~= "table" or items.items then items = st.items or {} end
         for _, it in ipairs(items) do

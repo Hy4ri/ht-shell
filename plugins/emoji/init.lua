@@ -37,7 +37,6 @@ return {
         if painting then return end
         painting = true
         view:clear()
-        view:text("Emoji")
         view:input({ placeholder = "Search", value = query or "", onChange = function(txt) paint(txt) end })
         local rows = {}
         if query and query ~= "" and emoji.search then rows = emoji.search(query) or {}

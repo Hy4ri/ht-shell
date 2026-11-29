@@ -68,14 +68,20 @@ return {
     open = function(view, shell)
       local nl = shell.nightlight or {}
       view:bind(nl, function(v, st)
-        v:text(st.enabled and "Night light on" or "Night light off")
-        if nl.tempLabel and st.temp then v:text(nl.tempLabel(st.temp)) end
-        v:button(st.enabled and "Disable" or "Enable", { onClick = function()
-          if nl.toggle then nl.toggle() end
-        end })
-        v:slider({ value = st.temp or 3500, min = 1000, max = 6500, step = 250, onChange = function(n)
-          if nl.setTemp then nl.setTemp(n, true) end
-        end })
+        v:text(st.enabled and "Night light on" or "Night light off", { role = "caption" })
+        v:button(st.enabled and "Disable" or "Enable", {
+          variant = st.enabled and "row" or "primary",
+          onClick = function()
+            if nl.toggle then nl.toggle() end
+          end,
+        })
+        v:slider({
+          label = (nl.tempLabel and st.temp and nl.tempLabel(st.temp)) or "Temperature",
+          value = st.temp or 3500, min = 1000, max = 6500, step = 250,
+          onChange = function(n)
+            if nl.setTemp then nl.setTemp(n, true) end
+          end,
+        })
         v:button(st.auto and "Auto off" or "Auto on", { onClick = function()
           if nl.toggleAuto then nl.toggleAuto() end
         end })

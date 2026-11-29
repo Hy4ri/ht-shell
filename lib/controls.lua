@@ -28,7 +28,7 @@ local function make(ctx, parent, root)
   function view:text(str, opts)
     opts = opts or {}
     if ctx and ctx.ht then add(Modal.text(ctx.ht, tostring(str or ""), opts)) end
-    return remember(plain("text", { text = str }))
+    return remember(plain("text", { text = str, role = opts.role }))
   end
 
   function view:button(label, opts)
@@ -36,11 +36,15 @@ local function make(ctx, parent, root)
     if ctx and ctx.ht then
       add(Modal.button(ctx.ht, tostring(label or ""), {
         onClick = opts.onClick,
+        variant = opts.variant or "row",
+        selected = opts.selected,
+        enabled = opts.enabled,
+        fill = opts.width == nil,
         width = opts.width or 360,
-        height = opts.height or 32,
+        height = opts.height or 36,
       }))
     end
-    return remember(plain("button", { label = label, onClick = opts.onClick }))
+    return remember(plain("button", { label = label, onClick = opts.onClick, variant = opts.variant }))
   end
 
   function view:row(gap)
@@ -70,41 +74,34 @@ local function make(ctx, parent, root)
     local list = Modal.scrollList(ctx.ht, body, {
       width = opts.width or 380,
       height = opts.height or 220,
-      gap = opts.gap or 6,
+      gap = opts.gap or 8,
     })
     return make(ctx, list.column, root or view)
   end
 
   function view:input(opts)
     opts = opts or {}
-    local ht = ctx and ctx.ht
-    if ht and ht.TextboxBuilder then
-      local box = ht.TextboxBuilder.begin()
-        :placeholder(opts.placeholder or "")
-        :defaultText(opts.value or "")
-        :multiline(false)
-        :onTextEdited(function(_, txt)
-          if opts.onChange then opts.onChange(txt) end
-          if opts.onSubmit then opts.onSubmit(txt) end
-        end)
-        :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width or 360, opts.height or 32))
-        :commence()
-      add(box)
-    end
+    if ctx and ctx.ht then add(Modal.input(ctx.ht, opts)) end
     return remember(plain("input", { value = opts.value, onSubmit = opts.onSubmit, onChange = opts.onChange }))
   end
 
   function view:slider(opts)
     opts = opts or {}
-    local value = tonumber(opts.value) or 0
-    local step = opts.step or 5
-    local function set(nextValue)
-      value = math.max(opts.min or 0, math.min(opts.max or 100, nextValue))
-      if opts.onChange then opts.onChange(value) end
+    local value = Modal.snap(opts.value, opts.min, opts.max, opts.step)
+    if ctx and ctx.ht then
+      add(Modal.slider(ctx.ht, {
+        value = value,
+        min = opts.min,
+        max = opts.max,
+        step = opts.step,
+        label = opts.label,
+        width = opts.width,
+        onChange = function(n)
+          value = n
+          if opts.onChange then opts.onChange(n) end
+        end,
+      }, ctx.backend))
     end
-    self:button("-", { width = 48, onClick = function() set(value - step) end })
-    self:text(tostring(value))
-    self:button("+", { width = 48, onClick = function() set(value + step) end })
     return remember(plain("slider", { value = value }))
   end
 

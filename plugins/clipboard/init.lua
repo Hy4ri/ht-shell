@@ -41,8 +41,7 @@ return {
     open = function(view, shell)
       local clip = shell.clipboard or {}
       view:bind(clip, function(v, st)
-        v:text("Clipboard")
-        v:button("Clear", { onClick = function() if clip.clear then clip.clear() end end })
+        v:button("Clear", { variant = "danger", onClick = function() if clip.clear then clip.clear() end end })
         for _, item in ipairs(st.items or {}) do
           local label = item.preview or item.text or item.id or "Item"
           if #label > 48 then label = label:sub(1, 48) end

@@ -46,7 +46,6 @@ return {
         if painting then return end
         painting = true
         view:clear()
-        view:text("Apps")
         view:input({ placeholder = "Search apps", value = query or "", onChange = function(txt) paint(txt) end })
         local rows = {}
         if launcher.search then rows = launcher.search(query or "") or {}

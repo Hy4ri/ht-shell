@@ -1,4 +1,5 @@
 -- Power menu bar widget: left-click opens the power menu, right-click locks.
+local colors = require("colors")
 local ACTIONS = {
   { id = "lock", label = "Lock" },
   { id = "suspend", label = "Sleep" },
@@ -36,11 +37,10 @@ return {
     height = 420,
     placement = "center",
     open = function(view, shell)
-      view:text("Power")
       local power = shell.power or {}
       if power.formatUptime then
         local up = power.formatUptime()
-        if up then view:text(up) end
+        if up then view:text(up, { role = "caption" }) end
       end
       local actions = {
         { id = "lock", label = "Lock" },
@@ -53,7 +53,9 @@ return {
       local pending
       for _, act in ipairs(actions) do
         if not power.isAvailable or power.isAvailable(act.id) ~= false then
-          view:button(act.label, { onClick = function()
+          local destructive = act.id == "logout" or act.id == "reboot"
+            or act.id == "shutdown" or act.id == "hibernate"
+          view:button(act.label, { variant = destructive and "danger" or "row", onClick = function()
             if act.id == "lock" then
               if shell.panel and shell.panel.close then shell.panel.close() end
               shell.lock()
@@ -61,7 +63,7 @@ return {
             end
             if power.needsConfirm and power.needsConfirm(act.id) and pending ~= act.id then
               pending = act.id
-              view:text(act.label .. "? Click again")
+              view:text(act.label .. "? Click again", { role = "caption", color = colors.status_warning })
               return
             end
             if shell.panel and shell.panel.close then shell.panel.close() end

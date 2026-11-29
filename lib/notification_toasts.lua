@@ -50,12 +50,12 @@ function NotificationToasts:closeWindow()
 end
 
 local function toastHeight(item)
-  local h = 58 -- header + summary + padding
+  local h = 64 -- header + summary + padding
   if item.body_preview and item.body_preview ~= "" then
     h = h + 18
   end
   if item.named_actions and #item.named_actions > 0 then
-    h = h + 30
+    h = h + 36
   end
   return h
 end
@@ -115,7 +115,7 @@ function NotificationToasts:buildCard(item, cardH)
 
   -- Top row: app name (+ CRIT tag) on left, close X on right
   local topRow = ht.NullBuilder.begin()
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 18))
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 24))
     :commence()
   col:addChild(topRow)
 
@@ -136,7 +136,7 @@ function NotificationToasts:buildCard(item, cardH)
     :borderColor(function() return colBtnBorder end)
     :borderThickness(1)
     :rounding(4)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 22, 18))
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 24, 24))
     :commence()
   closeBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
   closeBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
@@ -190,7 +190,7 @@ function NotificationToasts:buildCard(item, cardH)
   if item.named_actions and #item.named_actions > 0 then
     local actRow = ht.RowLayoutBuilder.begin()
       :gap(6)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 24))
+      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 32))
       :commence()
     col:addChild(actRow)
 
@@ -205,7 +205,7 @@ function NotificationToasts:buildCard(item, cardH)
         :borderColor(function() return colBtnBorder end)
         :borderThickness(1)
         :rounding(4)
-        :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, bw, 22))
+        :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, bw, 28))
         :commence()
       local atxt = ht.TextBuilder.begin()
         :text(lbl)

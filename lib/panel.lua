@@ -69,6 +69,11 @@ function Panel:toggle(id, output)
       height = plugin.panel.height or 360,
       output = output,
       namespace = "ht-" .. id,
+      on_close = function()
+        if self.openId ~= id then return end
+        self.modal = nil
+        self:close()
+      end,
     })
     self.modal = modal
     parent = modal.body

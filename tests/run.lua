@@ -294,6 +294,10 @@ local function testModalScroll()
   Modal.revealRow(view, 2, 30, 10); eq(y, 40)
   Modal.scrollPage(view, 1); eq(y, 116)
   Modal.scrollTo(view, -12); eq(y, 0)
+  eq(Modal.snap(47, 0, 100, 5), 45)
+  eq(Modal.snap(-4, 1, 100, 5), 1)
+  eq(Modal.snap(150, 0, 100, 5), 100)
+  eq(Modal.snap(12.2, 0, 20, 0), 12.2)
 
   local children, clears = {}, 0
   view.column = {
@@ -571,6 +575,7 @@ local function testSettingsWindow()
   function view:text(str, opts) items[#items + 1] = {kind = "text", text = str, opts = opts} end
   function view:button(label, opts) items[#items + 1] = {kind = "button", label = label, opts = opts} end
   function view:input(opts) items[#items + 1] = {kind = "input", opts = opts} end
+  function view:scroll() return view end
   local wrote = false
   local shell = {
     preferences = function()

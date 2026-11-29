@@ -34,7 +34,52 @@ Modal.THEME = {
   danger_hover   = colors.button.danger,
   fg             = colors.button.fg,
   muted          = colors.text.muted,
+  radius         = 12,
+  control_radius = 8,
+  pad            = 14,
+  gap            = 8,
+  header         = 44,
+  control_h      = 36,
 }
+
+local BUTTONS = {
+  row = {
+    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
+    fg = colors.button.fg, border = colors.button.border, align_left = true,
+  },
+  default = {
+    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
+    fg = colors.button.fg, border = colors.card.border, align_left = false,
+  },
+  primary = {
+    bg = colors.accent, hover = colors.button.danger, active = colors.danger,
+    fg = colors.fg_strong, border = colors.accent, align_left = true,
+  },
+  danger = {
+    bg = colors.danger, hover = colors.button.danger, active = colors.danger,
+    fg = colors.button.danger_fg, hover_fg = colors.fg_strong, border = colors.card.border_critical,
+    align_left = true,
+  },
+  ghost = {
+    bg = colors.transparent, hover = colors.hover, active = colors.active,
+    fg = colors.fg_muted, border = colors.transparent, border_width = 0, align_left = false,
+  },
+}
+
+-- Snap a slider value onto its step and keep it inside the range.
+function Modal.snap(value, minV, maxV, step)
+  minV, maxV = tonumber(minV) or 0, tonumber(maxV) or 100
+  if maxV < minV then minV, maxV = maxV, minV end
+  if maxV == minV then return minV end
+  local n = tonumber(value) or minV
+  if n < minV then n = minV elseif n > maxV then n = maxV end
+  step = tonumber(step) or 0
+  if step > 0 then
+    n = minV + math.floor((n - minV) / step + 0.5) * step
+    if n < minV then n = minV elseif n > maxV then n = maxV end
+  end
+  return n
+end
 
 Modal.KEY = {
   ESCAPE    = 0xff1b,
@@ -54,77 +99,264 @@ Modal.KEY = {
 function Modal.button(ht, label, opts)
   opts = opts or {}
   local T = Modal.THEME
+  local variant = BUTTONS[opts.variant or "default"] or BUTTONS.default
+  local enabled = opts.enabled ~= false
   local w = opts.width or 72
-  local h = opts.height or 30
+  local h = opts.height or T.control_h
+  local fill = opts.fill and true or false
+  local alignLeft = opts.align_left
+  if alignLeft == nil then alignLeft = variant.align_left end
   local hovered, pressed = false, false
-  local bgNorm = util.hex(ht, opts.bg or T.surface)
-  local bgHov = util.hex(ht, opts.hover or T.surface_hover)
-  local bgAct = util.hex(ht, opts.active or T.surface_active)
-  local fgCol = util.hex(ht, opts.fg or T.fg)
-  local borderCol = util.hex(ht, opts.border or T.border)
-  local focusCol = opts.focus_color and util.hex(ht, opts.focus_color) or borderCol
+  local selected = opts.selected and true or false
+  local bgNorm = util.hex(ht, selected and colors.bar.selected or (opts.bg or variant.bg))
+  local bgHov = util.hex(ht, opts.hover or variant.hover)
+  local bgAct = util.hex(ht, opts.active or variant.active)
+  local fgRest = util.hex(ht, enabled and (opts.fg or variant.fg) or colors.fg_muted)
+  local fgHov = util.hex(ht, opts.hover_fg or variant.hover_fg or opts.fg or variant.fg)
+  local borderCol = util.hex(ht, selected and colors.accent or (opts.border or variant.border))
+  local focusCol = util.hex(ht, opts.focus_color or colors.accent_bright)
+  local borderW = opts.border_width
+  if borderW == nil then borderW = selected and 1 or (variant.border_width ~= nil and variant.border_width or 1) end
 
+  local sizeW = fill and ht.HT_SIZE_PERCENT or ht.HT_SIZE_ABSOLUTE
+  local sizeN = fill and 1 or w
   local box = ht.RectangleBuilder.begin()
     :color(function()
+      if not enabled then return bgNorm end
       if pressed then return bgAct end
       return hovered and bgHov or bgNorm
     end)
     :borderColor(function()
-      return opts.focused and opts.focused() and focusCol or borderCol
+      if opts.focused and opts.focused() then return focusCol end
+      return borderCol
     end)
-    :borderThickness(opts.border_width ~= nil and opts.border_width or 1)
-    :rounding(opts.rounding ~= nil and opts.rounding or 4)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h))
+    :borderThickness(borderW)
+    :rounding(opts.rounding ~= nil and opts.rounding or T.control_radius)
+    :size(ht.dynamicSize(sizeW, ht.HT_SIZE_ABSOLUTE, sizeN, h))
     :commence()
   pcall(function() box:animateColor(ht.Animation.Fast) end)
 
+  local clampW = (fill and 480 or w) - (alignLeft and 24 or 12)
   local textBuilder = ht.TextBuilder.begin()
     :text(label)
-    :color(function() return fgCol end)
-    :fontSize(ht.fontSize(opts.font_size or ht.HT_FONT_SMALL))
-  if opts.text_clamp then textBuilder:clampSize(ht.vec2(w - (opts.align_left and 24 or 12), h)) end
+    :color(function()
+      if not enabled then return fgRest end
+      return (hovered or pressed) and fgHov or fgRest
+    end)
+    :fontSize(ht.fontSize(opts.font_size or ht.HT_FONT_TEXT))
+    :clampSize(ht.vec2(math.max(24, clampW), h))
   local txt = textBuilder:commence()
   txt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  local align = opts.align_left and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
+  local align = alignLeft and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
     or ht.HT_POSITION_FLAG_CENTER
-  if opts.align_left then txt:setMargin(12) end
+  if alignLeft then txt:setMargin(12) end
   txt:setPositionFlag(align, true)
   box:addChild(txt)
 
-  box:setReceivesMouse(true)
-  box:setMouseEnter(function()
-    hovered = true
-    box:rebuild():commence()
-  end)
-  box:setMouseLeave(function()
-    hovered = false
-    pressed = false
-    box:rebuild():commence()
-  end)
-  box:setMouseButton(function(btn, down)
-    if btn ~= 1 then return end
-    pressed = down and true or false
-    box:rebuild():commence()
-    if down and opts.onClick then opts.onClick() end
-  end)
+  if enabled then
+    box:setReceivesMouse(true)
+    box:setMouseEnter(function()
+      hovered = true
+      box:rebuild():commence()
+      pcall(function() txt:rebuild():commence() end)
+    end)
+    box:setMouseLeave(function()
+      hovered = false
+      pressed = false
+      box:rebuild():commence()
+      pcall(function() txt:rebuild():commence() end)
+    end)
+    box:setMouseButton(function(btn, down)
+      if btn ~= 1 then return end
+      pressed = down and true or false
+      box:rebuild():commence()
+      pcall(function() txt:rebuild():commence() end)
+      if down and opts.onClick then opts.onClick() end
+    end)
+  end
 
   return box, txt
 end
 
 -- Vertically centered text helper for modal rows.
+local TEXT_ROLES = {
+  title = { font = "HT_FONT_H3", color = colors.fg_strong },
+  body = { font = "HT_FONT_TEXT", color = colors.fg },
+  caption = { font = "HT_FONT_SMALL", color = colors.fg_muted },
+}
+
 function Modal.text(ht, str, opts)
   opts = opts or {}
-  local col = util.hex(ht, opts.color or Modal.THEME.fg)
+  local role = TEXT_ROLES[opts.role or "body"] or TEXT_ROLES.body
+  local col = util.hex(ht, opts.color or role.color)
+  local font = opts.font_size or ht[role.font] or ht.HT_FONT_TEXT
   local b = ht.TextBuilder.begin()
     :text(str or "")
     :color(function() return col end)
-    :fontSize(ht.fontSize(opts.font_size or ht.HT_FONT_SMALL))
+    :align(opts.align or ht.HT_FONT_ALIGN_LEFT)
+    :fontSize(ht.fontSize(font))
+  if opts.fill ~= false then
+    b:size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0))
+  end
   if opts.clamp then b:clampSize(opts.clamp) end
   local el = b:commence()
-  if opts.vcenter ~= false then
+  -- VCENTER pulls the text out of the column and centers it. Only absolute rows want it.
+  if opts.vcenter then
     el:setPositionFlag(ht.HT_POSITION_FLAG_VCENTER, true)
   end
   return el
+end
+
+-- Recessed field. The native textbox sits inside the well so it shares the window levels.
+function Modal.input(ht, opts)
+  opts = opts or {}
+  local T = Modal.THEME
+  local h = opts.height or T.control_h
+  local well = ht.RectangleBuilder.begin()
+    :color(function() return util.hex(ht, colors.bg_deep) end)
+    :borderColor(function() return util.hex(ht, colors.border) end)
+    :borderThickness(1)
+    :rounding(T.control_radius)
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h))
+    :commence()
+  if ht.TextboxBuilder then
+    local box = ht.TextboxBuilder.begin()
+      :placeholder(opts.placeholder or "")
+      :defaultText(opts.value or "")
+      :multiline(false)
+      :onTextEdited(function(_, txt)
+        if opts.onChange then opts.onChange(txt) end
+        if opts.onSubmit then opts.onSubmit(txt) end
+      end)
+      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, math.max(16, h - 8)))
+      :commence()
+    box:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    box:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+    box:setMargin(8)
+    well:addChild(box)
+  end
+  return well
+end
+
+local function sliderFormat(n, step)
+  if step and step >= 1 then return tostring(math.floor(n + 0.5)) end
+  return string.format("%.1f", n)
+end
+
+-- Track, fill, and thumb. Dragging snaps to step and reports the new value.
+function Modal.slider(ht, opts, backend)
+  opts = opts or {}
+  local minV = tonumber(opts.min) or 0
+  local maxV = tonumber(opts.max) or 100
+  local step = tonumber(opts.step) or 0
+  local value = Modal.snap(opts.value, minV, maxV, step)
+  local HIT, INSET, THUMB = Modal.THEME.control_h, 8, 16
+
+  local wrap = ht.ColumnLayoutBuilder.begin():gap(4)
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)):commence()
+
+  local head = ht.NullBuilder.begin()
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 18)):commence()
+  wrap:addChild(head)
+  local cap = Modal.text(ht, opts.label or "", { role = "caption", vcenter = false, fill = false })
+  cap:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  cap:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+  head:addChild(cap)
+  local valueTxt = Modal.text(ht, sliderFormat(value, step), { role = "body", vcenter = false, fill = false })
+  valueTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  valueTxt:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+  head:addChild(valueTxt)
+
+  local host = ht.RectangleBuilder.begin()
+    :color(function() return util.hex(ht, colors.transparent) end)
+    :borderThickness(0)
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, HIT))
+    :commence()
+  wrap:addChild(host)
+
+  local function bar(color, w)
+    local el = ht.RectangleBuilder.begin()
+      :color(function() return util.hex(ht, color) end)
+      :borderThickness(0)
+      :rounding(3)
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, 6))
+      :commence()
+    el:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    host:addChild(el)
+    return el
+  end
+  local track = bar(colors.bg_deep, 8)
+  local fill = bar(colors.accent_bright, 8)
+  local thumb = ht.RectangleBuilder.begin()
+    :color(function() return util.hex(ht, colors.fg_strong) end)
+    :borderColor(function() return util.hex(ht, colors.accent) end)
+    :borderThickness(2)
+    :rounding(8)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, THUMB, THUMB))
+    :commence()
+  thumb:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  host:addChild(thumb)
+
+  local dragging, pos = false, { x = 0 }
+
+  local function width()
+    local w = 0
+    pcall(function() w = host:size().x end)
+    if not w or w < 24 then w = opts.width or 320 end
+    return w
+  end
+
+  local function layout()
+    local w = width()
+    local trackW = math.max(8, w - INSET * 2)
+    local frac = (value - minV) / (maxV - minV)
+    if maxV == minV then frac = 0 end
+    local yTrack = math.floor((HIT - 6) / 2)
+    local yThumb = math.floor((HIT - THUMB) / 2)
+    pcall(function()
+      track:rebuild():size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, trackW, 6)):commence()
+      track:setAbsolutePosition(ht.vec2(INSET, yTrack))
+      local fillW = math.max(6, math.floor(frac * trackW + 0.5))
+      fill:rebuild():size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, fillW, 6)):commence()
+      fill:setAbsolutePosition(ht.vec2(INSET, yTrack))
+      local thumbX = math.max(0, math.min(w - THUMB, INSET + frac * trackW - THUMB / 2))
+      thumb:setAbsolutePosition(ht.vec2(thumbX, yThumb))
+    end)
+  end
+
+  local function fromX(x)
+    local trackW = math.max(8, width() - INSET * 2)
+    local frac = (x - INSET) / trackW
+    if frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
+    return minV + frac * (maxV - minV)
+  end
+
+  local function setValue(n, fire)
+    local nextV = Modal.snap(n, minV, maxV, step)
+    local changed = nextV ~= value
+    value = nextV
+    pcall(function() valueTxt:setText(sliderFormat(value, step)) end)
+    layout()
+    if fire and changed and opts.onChange then opts.onChange(value) end
+  end
+
+  host:setReceivesMouse(true)
+  host:setMouseEnter(function(p)
+    pos.x = p.x
+    layout()
+  end)
+  host:setMouseMove(function(p)
+    pos.x = p.x
+    if dragging then setValue(fromX(p.x), true) end
+  end)
+  host:setMouseButton(function(btn, down)
+    if btn ~= 1 then return end
+    dragging = down and true or false
+    if down then setValue(fromX(pos.x), true) end
+  end)
+  layout()
+  if backend and backend.addTimer then backend:addTimer(40, function() layout() end) end
+  return wrap
 end
 
 -- Full-width row with left-aligned and right-aligned groups (flush to edges).
@@ -256,14 +488,17 @@ function Modal.new(ctx, opts)
   self.win:root():addChild(self.backdrop)
 
   -- Centered modal card (swallows clicks so clicking inside does not dismiss).
+  -- The header sits outside the content height plugins asked for.
+  local showHeader = opts.header ~= false and opts.title and opts.title ~= ""
+  local chrome = showHeader and (T.header + 1) or 0
   local cardBg = util.hex(ht, opts.background or T.bg)
   local cardBorder = util.hex(ht, opts.border_color or T.border)
   self.card = ht.RectangleBuilder.begin()
     :color(function() return cardBg end)
     :borderColor(function() return cardBorder end)
     :borderThickness(opts.border_width ~= nil and opts.border_width or 1)
-    :rounding(opts.rounding ~= nil and opts.rounding or 10)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width or 640, opts.height or 420))
+    :rounding(opts.rounding ~= nil and opts.rounding or T.radius)
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width or 640, (opts.height or 420) + chrome))
     :commence()
   self.card:setPositionMode(ht.HT_POSITION_ABSOLUTE)
   self.card:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
@@ -276,13 +511,51 @@ function Modal.new(ctx, opts)
   end
   self.backdrop:addChild(self.card)
 
-  -- Padded vertical body container for caller content.
-  self.body = ht.ColumnLayoutBuilder.begin()
-    :gap(opts.gap ~= nil and opts.gap or 12)
+  -- Chrome column: optional title row, hairline, then the padded body plugins fill.
+  local shell = ht.ColumnLayoutBuilder.begin()
+    :gap(0)
     :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
-  self.body:setMargin(opts.padding ~= nil and opts.padding or 16)
-  self.card:addChild(self.body)
+  self.card:addChild(shell)
+
+  if showHeader then
+    local header = ht.NullBuilder.begin()
+      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, T.header))
+      :commence()
+    shell:addChild(header)
+
+    local title = Modal.text(ht, opts.title, { role = "body", color = colors.fg_strong, vcenter = false, fill = false })
+    title:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    title:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+    title:setMargin(T.pad)
+    header:addChild(title)
+
+    local close = Modal.button(ht, "Close", {
+      variant = "ghost",
+      width = 72,
+      height = 28,
+      onClick = function() self:close() end,
+    })
+    close:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    close:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+    close:setMargin(T.pad)
+    header:addChild(close)
+
+    local rule = ht.RectangleBuilder.begin()
+      :color(function() return util.hex(ht, colors.border_subtle) end)
+      :borderThickness(0)
+      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 1))
+      :commence()
+    shell:addChild(rule)
+  end
+
+  -- Padded vertical body container for caller content.
+  self.body = ht.ColumnLayoutBuilder.begin()
+    :gap(opts.gap ~= nil and opts.gap or T.gap)
+    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :commence()
+  self.body:setMargin(opts.padding ~= nil and opts.padding or T.pad)
+  shell:addChild(self.body)
 
   -- Keyboard & compositor lifecycle.
   self:track(self.win:onKeyboardKey(function(ev)

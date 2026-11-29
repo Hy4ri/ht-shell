@@ -104,11 +104,40 @@ end
 
 local M = {}
 
+local function applyPalette(palette, ht)
+  if not palette or not palette.setColor or not ht then return end
+  local map = {
+    background = colors.bg_overlay,
+    base = colors.bg_deep,
+    alternateBase = colors.surface,
+    text = colors.fg,
+    brightText = colors.fg_strong,
+    linkText = colors.accent_bright,
+    accent = colors.accent,
+    accentSecondary = colors.accent_bright,
+  }
+  for name, hex in pairs(map) do
+    local c = util.hex(ht, hex)
+    if c then pcall(function() palette:setColor(name, c) end) end
+  end
+  if palette.setVar then
+    pcall(function()
+      palette:setVar("bigRounding", 12)
+      palette:setVar("smallRounding", 8)
+      palette:setVar("fontSize", 14)
+      palette:setVar("smallFontSize", 12)
+      palette:setVar("h3Size", 16)
+    end)
+  end
+end
+
 function M.start(ht, backend, config, trace, preferences)
+  local palette = backend:getPalette()
+  applyPalette(palette, ht)
   local ctx = {
     ht = ht,
     backend = backend,
-    palette = backend:getPalette(),
+    palette = palette,
     colors = colors,
     style = config.style,
     events = config.events,
