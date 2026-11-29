@@ -14,7 +14,7 @@ local function presentation(w, st)
   end
   if st.connecting then return icons.pick(custom, "connecting", "wifi"), "…" end
   if not st.connected or not st.primary then
-    return icons.pick(custom, "offline", "wifi_off"), nil, colors.fg_muted
+    return icons.pick(custom, "offline", "wifi_off"), nil, colors.text.muted
   end
   local p = st.primary
   local opts = w.opts or {}

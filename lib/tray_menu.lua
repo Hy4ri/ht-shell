@@ -170,8 +170,8 @@ function TrayMenu:render()
   local rowW = cardW - PAD * 2 - (needScroll and 10 or 0)
 
   -- Rebuild card geometry & position
-  local cardBg = util.hex(ht, colors.bg_overlay)
-  local cardBorder = util.hex(ht, colors.border)
+  local cardBg = util.hex(ht, colors.card.bg)
+  local cardBorder = util.hex(ht, colors.card.border)
   pcall(function() self.backdrop:clearChildren() end)
 
   self.card = ht.RectangleBuilder.begin()
@@ -211,12 +211,12 @@ function TrayMenu:render()
     self.card:addChild(container)
   end
 
-  local rowBg = util.hex(ht, colors.transparent)
-  local rowHov = util.hex(ht, colors.tile_hover)
-  local rowAct = util.hex(ht, colors.surface_active)
-  local sepCol = util.hex(ht, colors.border_subtle)
-  local fgNorm = util.hex(ht, colors.fg)
-  local fgMuted = util.hex(ht, colors.fg_muted)
+  local rowBg = util.hex(ht, colors.row.bg)
+  local rowHov = util.hex(ht, colors.row.hover)
+  local rowAct = util.hex(ht, colors.row.pressed)
+  local sepCol = util.hex(ht, colors.row.separator)
+  local fgNorm = util.hex(ht, colors.row.fg)
+  local fgMuted = util.hex(ht, colors.row.muted)
 
   local function addOption(labelText, opts)
     opts = opts or {}

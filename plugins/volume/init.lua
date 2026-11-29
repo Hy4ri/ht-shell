@@ -4,7 +4,7 @@ local function presentation(w, st)
   local icons = w.shell.icons
   local custom = w.opts and w.opts.icons
   if not st.available or not st.sink then
-    return icons.pick(custom, "unavailable", "volume_off"), nil, colors.fg_muted
+    return icons.pick(custom, "unavailable", "volume_off"), nil, colors.text.muted
   end
   local sink = st.sink
   local pct = sink.percent or 0
@@ -34,7 +34,7 @@ return {
       show_percent_when_muted = false,
       show_mic_muted = false,
     },
-    style = { selected = colors.bar_selected },
+    style = { selected = colors.bar.selected },
     setup = function(w)
       local audio = w.shell.audio
       w.data = {}

@@ -614,6 +614,26 @@ local function testSettingsWindow()
   eq(marked, true)
 end
 
+local function testColorRoles()
+  local colors = require("colors")
+  local function differs(a, b, what)
+    assert(a ~= b, what .. " must not share a fill")
+  end
+  differs(colors.button.bg, colors.bar.bg, "button/bar")
+  differs(colors.button.bg, colors.card.bg, "button/card")
+  differs(colors.input.bg, colors.card.bg, "input/card")
+  differs(colors.card.hover, colors.button.bg, "card hover/button")
+  differs(colors.row.hover, colors.button.bg, "row hover/button")
+  differs(colors.bar.selected, colors.button.bg, "selected/button")
+  differs(colors.text.danger, colors.accent_bright, "error text/accent chrome")
+  differs(colors.text.secondary, colors.text.primary, "secondary/primary")
+  differs(colors.text.muted, colors.text.secondary, "muted/secondary")
+  eq(colors.bar.selected, colors.bar_selected)
+  eq(colors.button.bg, colors.surface)
+  eq(colors.text.warning, colors.status_warning)
+end
+
+testColorRoles()
 testSettingsWindow()
 testTriggers()
 testPower()

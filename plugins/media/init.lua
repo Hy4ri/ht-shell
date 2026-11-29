@@ -44,7 +44,7 @@ local function render(w, st)
         name = "empty",
         data = { action = "panel" },
         padding = w.opts.item_padding,
-        content = w:badge(icons.music, empty, { color = colors.fg_muted }),
+        content = w:badge(icons.music, empty, { color = colors.text.muted }),
       })
       local box = w:box(0)
       box:addChild(it.el)
@@ -83,7 +83,7 @@ local function render(w, st)
       padding = w.opts.control_padding,
       content = w:icon(icons.pick(custom, "prev", "prev"), {
         icon_size = 14,
-        color = canPrev and colors.fg_soft or colors.fg_muted,
+        color = canPrev and colors.text.secondary or colors.text.muted,
       }),
     }).el)
     box:addChild(w:item({
@@ -92,7 +92,7 @@ local function render(w, st)
       padding = w.opts.control_padding,
       content = w:icon(playGlyph, {
         icon_size = 14,
-        color = playing and colors.fg_strong or colors.fg_soft,
+        color = playing and colors.text.emphasis or colors.text.secondary,
       }),
     }).el)
     box:addChild(w:item({
@@ -101,7 +101,7 @@ local function render(w, st)
       padding = w.opts.control_padding,
       content = w:icon(icons.pick(custom, "next", "next"), {
         icon_size = 14,
-        color = canNext and colors.fg_soft or colors.fg_muted,
+        color = canNext and colors.text.secondary or colors.text.muted,
       }),
     }).el)
   end
@@ -111,7 +111,7 @@ local function render(w, st)
     data = { action = "panel" },
     padding = w.opts.item_padding,
     content = w:badge(not showControls and icons.music or nil, trackText, {
-      color = playing and colors.fg or colors.fg_muted,
+      color = playing and colors.text.primary or colors.text.muted,
     }),
   }).el)
 
@@ -135,7 +135,7 @@ return {
     volume_step = 0.05,
     tooltip = "Media",
   },
-  style = { selected = colors.bar_selected },
+  style = { selected = colors.bar.selected },
   setup = function(w)
     w.data = { key = nil }
     w:subscribe(w.shell.media, render)

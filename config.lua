@@ -22,7 +22,7 @@ return {
     dir = "~/Pictures/wallpapers",
     path = "~/Pictures/wallpapers/cat_window_night.png",
     fit = "cover", -- cover | contain | stretch | tile
-    background = colors.bg,
+    background = colors.wallpaper.fallback,
     -- outputs = { ["HDMI-A-3"] = "~/Pictures/wallpapers/moon_starry_space.png" },
   },
   prayers = {
@@ -34,14 +34,14 @@ return {
     size = 34,
     padding = 4,
     spacing = 2,
-    background = colors.bg,
-    border_color = colors.accent,
+    background = colors.bar.bg,
+    border_color = colors.bar.border,
     border_width = 0,
   },
   style = {
-    fg = colors.fg,
-    hover = colors.hover,
-    active = colors.accent_alpha,
+    fg = colors.text.primary,
+    hover = colors.bar.hover,
+    active = colors.bar.pressed,
     rounding = 6,
     padding = 6,
   },

@@ -14,7 +14,7 @@ end
 local function paint(view, shell, draft, problems, note)
   if view.clear then view:clear() end
   view:text("Settings")
-  if note then view:text(note, { color = colors.status_warning }) end
+  if note then view:text(note, { color = colors.text.warning }) end
   local prefs = shell.preferences and shell.preferences()
   local bad = {}
   for _, problem in ipairs(problems or {}) do bad[problem.id] = problem end
@@ -24,7 +24,7 @@ local function paint(view, shell, draft, problems, note)
       if raw == nil then raw = field.base or "" end
       local problem = bad[field.id]
       view:text((problem and "● " or "") .. (field.title or field.id or "Field"),
-        problem and { color = colors.status_warning } or nil)
+        problem and { color = colors.text.warning } or nil)
       if field.rule == "boolean" then
         view:button(tostring(raw) == "true" and "On" or "Off", { onClick = function()
           local nextValue = tostring(raw) == "true" and "false" or "true"

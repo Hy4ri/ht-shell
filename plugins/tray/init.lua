@@ -29,7 +29,7 @@ local function render(w, items)
       name = it.id ~= "" and it.id or it.service,
       data = it,
       padding = w.opts.item_padding,
-      content = w.trayIcon and w:trayIcon(it) or w:text(letterOf(it), { color = colors.fg_strong }),
+      content = w.trayIcon and w:trayIcon(it) or w:text(letterOf(it), { color = colors.text.emphasis }),
     })
     item:setSelected(it.status == "NeedsAttention")
     box:addChild(item.el)
@@ -45,7 +45,7 @@ return {
     item_padding = 5,
     padding = 0,
   },
-  style = { selected = colors.bar_selected },
+  style = { selected = colors.bar.selected },
   setup = function(w)
     w.data = {}
     w:subscribe(w.shell.tray, render)

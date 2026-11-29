@@ -122,7 +122,7 @@ function Wallpaper.resolve(cfg, port, saved)
   local spec = {
     path = cfg.path,
     fit = cfg.fit or "cover",
-    background = cfg.background or colors.black,
+    background = cfg.background or colors.wallpaper.letterbox,
   }
   if type(per) == "string" then
     spec.path = per
@@ -169,7 +169,7 @@ function Wallpaper.new(app, output, spec)
     :kbInteractive(0)
     :commence())
 
-  local bgColor = util.hex(ht, spec.background) or util.hex(ht, colors.black)
+  local bgColor = util.hex(ht, spec.background) or util.hex(ht, colors.wallpaper.letterbox)
   self.bg = ht.RectangleBuilder.begin()
     :color(function() return bgColor end)
     :borderThickness(0)

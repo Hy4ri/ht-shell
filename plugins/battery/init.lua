@@ -35,7 +35,7 @@ return {
       show_status = true,
       tooltip = "Battery and devices",
     },
-    style = { selected = colors.bar_selected },
+    style = { selected = colors.bar.selected },
     setup = function(w)
       local battery = w.shell.battery
       w.data = {}
@@ -43,12 +43,12 @@ return {
       w:subscribe(battery, function(_, st)
         local dev = (st.laptop and st.laptop[1]) or (st.devices and st.devices[1])
         if not dev then
-          w.data.lbl:set(w.shell.icons.battery, nil, colors.fg_muted)
+          w.data.lbl:set(w.shell.icons.battery, nil, colors.text.muted)
           return
         end
         local symbol, value = presentation(w, dev)
         local low = dev.state ~= "charging" and (dev.percentage or 0) <= 20
-        w.data.lbl:set(symbol, value, low and colors.status_warning or nil)
+        w.data.lbl:set(symbol, value, low and colors.text.warning or nil)
       end)
     end,
     on = {

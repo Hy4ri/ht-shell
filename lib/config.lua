@@ -17,19 +17,19 @@ local function defaults()
       spacing = 4,             -- gap between widgets in a section
       rounding = 2,
       border_width = 0,
-      background = colors.bg,  -- color from colors.lua, or nil = hyprtoolkit palette
-      border_color = colors.accent,
+      background = colors.bar.bg,  -- color from colors.lua, or nil = hyprtoolkit palette
+      border_color = colors.bar.border,
       exclusive = true,        -- reserve space so windows don't overlap
       namespace = "ht-bar",
       outputs = nil,           -- nil = all outputs, or { "eDP-1", ... }
       native_tooltips = false, -- hyprtoolkit tooltips; crash-prone, see UPSTREAM.md #12
     },
     style = {                  -- default look of every widget/item target
-      fg = colors.fg,          -- text colour, nil = palette text
+      fg = colors.text.primary, -- text colour, nil = palette text
       bg = colors.transparent,
-      hover = colors.hover,
-      active = colors.active,  -- while a button is held
-      selected = nil,          -- items marked selected (e.g. active workspace)
+      hover = colors.bar.hover,
+      active = colors.bar.pressed, -- while a bar target is held
+      selected = colors.bar.selected,
       rounding = 2,
       padding = 8,
     },
@@ -45,7 +45,7 @@ local function defaults()
       persist = true,                -- remember picked wallpapers across restarts
       path = nil,                    -- default image path (supports ~/...), nil = none
       fit = "cover",                 -- cover | contain | stretch | tile
-      background = colors.black,     -- fallback / letterbox colour
+      background = colors.wallpaper.letterbox, -- fallback / letterbox colour
       namespace = "ht-wallpaper",
       outputs = {},                  -- per-output overrides: ["eDP-1"] = "/path" or { path, fit, background }
     },

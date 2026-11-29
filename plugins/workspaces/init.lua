@@ -37,7 +37,7 @@ end
 return {
   api = 1,
   defaults = { gap = 2, item_padding = 9, padding = 0, tooltips = false },
-  style = { selected = colors.bar_selected },
+  style = { selected = colors.bar.selected },
   setup = function(w)
     w.data = {}
     w:subscribe(w.shell.hypr, render)

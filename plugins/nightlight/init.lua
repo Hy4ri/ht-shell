@@ -7,10 +7,10 @@ local function presentation(w, st)
   local custom = w.opts and w.opts.icons
   local opts = w.opts or {}
   if not st.available then
-    return icons.pick(custom, "unavailable", "moon_off"), nil, colors.fg_muted
+    return icons.pick(custom, "unavailable", "moon_off"), nil, colors.text.muted
   end
-  if st.blocked then return icons.pick(custom, "blocked", "warning"), nil, colors.status_warning end
-  if not st.enabled then return icons.pick(custom, "off", "moon_off"), nil, colors.fg_muted end
+  if st.blocked then return icons.pick(custom, "blocked", "warning"), nil, colors.text.warning end
+  if not st.enabled then return icons.pick(custom, "off", "moon_off"), nil, colors.text.muted end
   if st.auto and st.auto_phase == "day" and st.temp >= MAX_TEMP and st.gamma >= MAX_GAMMA then
     if custom and custom.auto_day then return icons.pick(custom, "on", "sun"), custom.auto_day end
     return icons.pick(custom, "on", "sun")
@@ -31,7 +31,7 @@ return {
   id = "nightlight",
   widget = {
     defaults = { step = 250, show_temp = true, tooltip = "Night Light", show_gamma = false },
-    style = { selected = colors.bar_selected },
+    style = { selected = colors.bar.selected },
     setup = function(w)
       w.data = {}
       w.data.lbl = w:iconLabel()

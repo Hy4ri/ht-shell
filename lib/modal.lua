@@ -24,16 +24,16 @@ local LAYERS = { background = 0, bottom = 1, top = 2, overlay = 3 }
 local ANCHOR_ALL = 1 | 2 | 4 | 8
 
 Modal.THEME = {
-  backdrop       = colors.backdrop,
-  bg             = colors.bg_overlay,
-  border         = colors.border,
-  surface        = colors.surface,
-  surface_hover  = colors.surface_hover,
-  surface_active = colors.surface_active,
-  accent         = colors.accent_bright,
-  danger_hover   = colors.danger_hover,
-  fg             = colors.fg,
-  muted          = colors.fg_muted,
+  backdrop       = colors.card.backdrop,
+  bg             = colors.card.bg,
+  border         = colors.card.border,
+  surface        = colors.button.bg,
+  surface_hover  = colors.button.hover,
+  surface_active = colors.button.pressed,
+  accent         = colors.card.border_critical,
+  danger_hover   = colors.button.danger,
+  fg             = colors.button.fg,
+  muted          = colors.text.muted,
 }
 
 Modal.KEY = {

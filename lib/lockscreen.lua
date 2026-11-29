@@ -75,7 +75,7 @@ end
 
 function LockScreen:setStatus(msg, isError)
   local ht = self.ctx.ht
-  local col = util.hex(ht, isError and colors.accent_bright or colors.fg_muted)
+  local col = util.hex(ht, isError and colors.lock.error or colors.lock.status)
   local text = (msg and msg ~= "") and msg or " "
   for _, surf in ipairs(self.surfaces) do
     if surf.statusTxt then
@@ -88,7 +88,7 @@ end
 
 function LockScreen:updateInputBorders()
   local ht = self.ctx.ht
-  local col = util.hex(ht, self.authFailed and colors.accent_bright or colors.border)
+  local col = util.hex(ht, self.authFailed and colors.input.border_error or colors.input.border)
   for _, surf in ipairs(self.surfaces) do
     if surf.inputBox then
       pcall(function()
@@ -253,7 +253,7 @@ function LockScreen:createSurface(output)
   local root = win:root()
 
   -- 1. Same wallpaper as desktop (fallback background + image).
-  local bgCol = util.hex(ht, (spec and spec.background) or colors.bg) or util.hex(ht, colors.black)
+  local bgCol = util.hex(ht, (spec and spec.background) or colors.lock.fallback) or util.hex(ht, colors.wallpaper.letterbox)
   local bg = ht.RectangleBuilder.begin()
     :color(function() return bgCol end)
     :borderThickness(0)
@@ -274,7 +274,7 @@ function LockScreen:createSurface(output)
   end
 
   -- 2. Subtle dark scrim for crisp clock/input legibility over any wallpaper.
-  local scrimCol = util.hex(ht, colors.lock_scrim or colors.backdrop)
+  local scrimCol = util.hex(ht, colors.lock.scrim)
   local scrim = ht.RectangleBuilder.begin()
     :color(function() return scrimCol end)
     :borderThickness(0)
@@ -292,7 +292,7 @@ function LockScreen:createSurface(output)
   col:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
   root:addChild(col)
 
-  local clockCol = util.hex(ht, colors.fg_strong)
+  local clockCol = util.hex(ht, colors.lock.clock)
   local clockTxt = ht.TextBuilder.begin()
     :text(formatClockNow(self:use24h()))
     :color(function() return clockCol end)
@@ -304,7 +304,7 @@ function LockScreen:createSurface(output)
   surf.clockTxt = clockTxt
 
   if cfg.show_date ~= false then
-    local dateCol = util.hex(ht, colors.fg_soft)
+    local dateCol = util.hex(ht, colors.lock.date)
     local dateTxt = ht.TextBuilder.begin()
       :text(os.date(cfg.date_format or "%A, %d %B"))
       :color(function() return dateCol end)
@@ -323,8 +323,8 @@ function LockScreen:createSurface(output)
 
   local inputW = cfg.input_width or 320
   local inputH = cfg.input_height or 44
-  local inputBg = util.hex(ht, colors.bg_overlay)
-  local inputBorder = util.hex(ht, colors.border)
+  local inputBg = util.hex(ht, colors.input.bg)
+  local inputBorder = util.hex(ht, colors.input.border)
 
   local inputBox = ht.RectangleBuilder.begin()
     :color(function() return inputBg end)
@@ -366,7 +366,7 @@ function LockScreen:createSurface(output)
     end
   end)
 
-  local mutedCol = util.hex(ht, colors.fg_muted)
+  local mutedCol = util.hex(ht, colors.lock.status)
   local statusTxt = ht.TextBuilder.begin()
     :text(" ")
     :color(function() return mutedCol end)

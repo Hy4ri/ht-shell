@@ -6,11 +6,11 @@ local colors = require("colors")
 return {
   bar = {
     position = os.getenv("HT_BAR_POS") or "top",
-    layer = "overlay", size = 32, background = colors.bg,
-    border_width = 1, border_color = colors.accent,
+    layer = "overlay", size = 32, background = colors.bar.bg,
+    border_width = 1, border_color = colors.bar.border,
     exclusive = false, outputs = { "eDP-1" },
   },
-  style = { fg = colors.fg, hover = colors.hover_strong, active = colors.accent_alpha },
+  style = { fg = colors.text.primary, hover = colors.hover_strong, active = colors.bar.pressed },
   layout = {
     start = { "workspaces", "events" },
     center = { "title" },

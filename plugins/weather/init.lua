@@ -13,9 +13,9 @@ local function presentation(w, st)
   local opts = w.opts or {}
   if not st.ready or not st.current then
     if st.error and not st.loading then
-      return icons.pick(custom, "error", "cloud"), "!", colors.status_warning
+      return icons.pick(custom, "error", "cloud"), "!", colors.text.warning
     end
-    return icons.pick(custom, "loading", "cloud"), "…", colors.fg_muted
+    return icons.pick(custom, "loading", "cloud"), "…", colors.text.muted
   end
   local cur, parts = st.current, {}
   if opts.show_location and st.location and st.location ~= "" then parts[#parts + 1] = st.location end
@@ -37,7 +37,7 @@ return {
       show_condition = false,
       show_location = false,
     },
-    style = { selected = colors.bar_selected },
+    style = { selected = colors.bar.selected },
     setup = function(w)
       w.data = {}
       w.data.lbl = w:iconLabel()
