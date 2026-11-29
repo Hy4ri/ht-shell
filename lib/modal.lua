@@ -466,6 +466,13 @@ function Modal.watchScroll(backend, view, callback)
   end
 end
 
+function Modal.cardSize(opts)
+  opts = opts or {}
+  local showHeader = opts.header ~= false and opts.title and opts.title ~= ""
+  local chrome = showHeader and (Modal.THEME.header + 1) or 0
+  return opts.width or 640, (opts.height or 420) + chrome, showHeader
+end
+
 function Modal.new(ctx, opts)
   opts = opts or {}
   local ht = ctx.ht
@@ -510,10 +517,9 @@ function Modal.new(ctx, opts)
   end
   self.win:root():addChild(self.backdrop)
 
-  -- Centered modal card (swallows clicks so clicking inside does not dismiss).
+  -- Modal card (swallows clicks so clicking inside does not dismiss).
   -- The header sits outside the content height plugins asked for.
-  local showHeader = opts.header ~= false and opts.title and opts.title ~= ""
-  local chrome = showHeader and (T.header + 1) or 0
+  local cardW, cardH, showHeader = Modal.cardSize(opts)
   local cardBg = util.hex(ht, opts.background or T.bg)
   local cardBorder = util.hex(ht, opts.border_color or T.border)
   self.card = ht.RectangleBuilder.begin()
@@ -521,10 +527,14 @@ function Modal.new(ctx, opts)
     :borderColor(function() return cardBorder end)
     :borderThickness(opts.border_width ~= nil and opts.border_width or 1)
     :rounding(opts.rounding ~= nil and opts.rounding or T.radius)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width or 640, (opts.height or 420) + chrome))
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, cardW, cardH))
     :commence()
   self.card:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  self.card:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+  if opts.position and opts.position.x ~= nil and opts.position.y ~= nil then
+    self.card:setAbsolutePosition(ht.vec2(opts.position.x, opts.position.y))
+  else
+    self.card:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+  end
   self.card:setReceivesMouse(true)
   self.card:setMouseButton(function() end)
   if opts.on_scroll then

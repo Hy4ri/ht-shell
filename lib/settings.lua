@@ -48,6 +48,7 @@ local inheritHidden = typedChoices("boolean?", {"", "Inherit hide when full"}, {
 local shell = {
   {"General", "", {
     field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
+    field("panel.position", choices({"center", "Center"}, {"click", "At click"}), "Panel position"),
   }},
   {"Wallpaper", "wallpaper", {
     field("enabled", "boolean"), field("dir", "text", "Image folder"), field("path", "text?", "Default image path"),

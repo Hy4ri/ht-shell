@@ -50,6 +50,9 @@ local function defaults()
       outputs = {},                  -- per-output overrides: ["eDP-1"] = "/path" or { path, fit, background }
     },
     format_24h = false,      -- false = 12-hour clock across bar and panels, true = 24-hour
+    panel = {
+      position = "center",   -- center | click
+    },
     hypr = { poll_ms = 100 },
     audio = {
       poll_ms = 2000,
@@ -145,6 +148,7 @@ local function defaults()
 end
 
 local VALID_POS = { top = true, bottom = true, left = true, right = true }
+local VALID_PANEL_POS = { center = true, click = true }
 
 function M.load(configPath, settingsPath)
   local base = defaults()
@@ -194,6 +198,14 @@ function M.load(configPath, settingsPath)
     config.bar.margin = base.bar.margin
   end
   config.bar.margin = util.merge(base.bar.margin, config.bar.margin)
+  if type(config.panel) ~= "table" then
+    util.log("warn", "panel invalid, using defaults")
+    config.panel = util.merge(base.panel)
+  end
+  if not VALID_PANEL_POS[config.panel.position] then
+    util.log("warn", "panel.position %q invalid, using center", tostring(config.panel.position))
+    config.panel.position = "center"
+  end
 
   local path = settingsPath or Settings.path(configPath)
   -- Each apply starts from the Lua baseline, including widget instance IDs.
