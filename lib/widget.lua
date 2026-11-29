@@ -153,6 +153,8 @@ function Widget:text(str, o)
     :color(function() return color or palette:text() end)
     :fontSize(ht.fontSize(o.size or ht.HT_FONT_SMALL))
   if o.async ~= nil and b.async then b:async(o.async) end
+  if o.clamp_width and b.clampSize then b:clampSize(ht.vec2(o.clamp_width, 0)) end
+  if o.callback and b.callback then b:callback(o.callback) end
   return b:commence()
   -- Not noEllipsize(true): in hyprtoolkit that also enables wrapping, and a
   -- wrapped bar label grows taller than the bar (UPSTREAM.md #10).
@@ -212,7 +214,96 @@ function Widget:badge(icon, value, o)
   return row, txt
 end
 
+-- Fixed-width centered icon+text slot backed by a Null container instead of an
+-- AUTO RowLayout. Avoids the +18px/frame multi-frame crawl in pinned
+-- hyprtoolkit 9b4e630 (TODO: revisit once hyprtoolkit-lua#1 unblocks newer
+-- hyprtoolkit and hyprwm/hyprtoolkit#182 is fixed) and skips bar relayouts and
+-- SVG/Pango rebuilds on empty <-> non-empty transitions.
+local function fixedIconLabel(self, o)
+  local ht = self.ctx.ht
+  local slotW = o.fixed_width
+  local iconPx = o.icon_size or 16
+  local gap = 4
+  local iconSpace = iconPx + gap
+  local halfIcon = math.floor(iconSpace / 2)
+  local glyphShift = iconSpace - halfIcon - math.floor(iconPx / 2)
+
+  local slot = ht.NullBuilder.begin()
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
+    :commence()
+
+  local glyph, txt, hasIcon
+  local currentIcon, currentValue, currentColor
+  local lastGlyphIcon, lastGlyphColor
+
+  local function alignPair()
+    if not txt or not txt.setAbsolutePosition then return end
+    if hasIcon and glyph then
+      local w = txt.size and txt:size().x or 0
+      txt:setAbsolutePosition(ht.vec2(halfIcon, 0))
+      if glyph.setAbsolutePosition then
+        glyph:setAbsolutePosition(ht.vec2(-(math.floor(w / 2) + glyphShift), 0))
+      end
+    else
+      txt:setAbsolutePosition(ht.vec2(0, 0))
+    end
+  end
+
+  local function makeText(color)
+    local t = self:text("", {
+      color = color or o.text_color or o.color,
+      size = o.size,
+      async = o.async,
+      clamp_width = math.max(1, slotW - iconSpace),
+      callback = alignPair,
+    })
+    if t.setPositionMode then t:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
+    if t.setPositionFlag then t:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true) end
+    return t
+  end
+
+  txt = makeText(nil)
+  slot:addChild(txt)
+  self:setContent(slot)
+
+  return {
+    set = function(_, icon, value, color)
+      icon = icon ~= "" and icon or nil
+      value = value or ""
+      if icon == currentIcon and value == currentValue and color == currentColor then return end
+      if color ~= currentColor then
+        if slot.removeChild then slot:removeChild(txt) end
+        txt = makeText(color)
+        slot:addChild(txt)
+      end
+      if icon ~= nil then
+        if not glyph or icon ~= lastGlyphIcon or color ~= lastGlyphColor then
+          if glyph and slot.removeChild then slot:removeChild(glyph) end
+          local opts = util.merge(o, color and { color = color })
+          glyph = self:icon(icon, opts)
+          if glyph.setPositionMode then glyph:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
+          if glyph.setPositionFlag then glyph:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true) end
+          slot:addChild(glyph)
+          lastGlyphIcon, lastGlyphColor = icon, color
+        end
+        if glyph.setOpacity then glyph:setOpacity(1) end
+        hasIcon = true
+      else
+        if glyph and glyph.setOpacity then glyph:setOpacity(0) end
+        hasIcon = false
+      end
+      currentIcon, currentValue, currentColor = icon, value, color
+      txt:setText(value)
+      alignPair()
+    end,
+  }
+end
+
 function Widget:iconLabel(o)
+  local ht = self.ctx and self.ctx.ht
+  if not self.vertical and o and o.fixed_width and o.fixed_width > 0 and ht and ht.NullBuilder then
+    return fixedIconLabel(self, o)
+  end
   local currentIcon, currentValue, currentColor, text
   local padding = self.padding
   return {
