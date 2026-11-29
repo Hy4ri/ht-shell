@@ -66,7 +66,8 @@ local function testBarLayout()
     }
   end
   local area = element(function() return span end)
-  area.forceReposition = function() end
+  local areaRepositions = 0
+  area.forceReposition = function() areaRepositions = areaRepositions + 1 end
   local bar = setmetatable({
     ctx = { ht = { vec2 = function(x, y) return { x = x, y = y } end } },
     app = { config = { bar = { spacing = 4, size = 25 } } },
@@ -90,6 +91,16 @@ local function testBarLayout()
   bar:relayout(); eq(position.x, 0); eq(position.y, 216)
   center = 160
   bar:relayout(); eq(position.x, 26); eq(position.y, 0)
+
+  -- A widget-driven relayout reflows only that widget, not the whole area.
+  local widgetRepositions = 0
+  local widget = { el = { forceReposition = function()
+    widgetRepositions = widgetRepositions + 1
+  end } }
+  local before = areaRepositions
+  bar:relayout(widget)
+  eq(widgetRepositions, 1)
+  eq(areaRepositions, before)
 end
 
 local function testConfig()

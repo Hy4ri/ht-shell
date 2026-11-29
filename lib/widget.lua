@@ -48,7 +48,7 @@ function Widget.new(bar, spec, mod)
   self.items = {}
   -- setContent during setup runs before the widget is attached; the bar lays
   -- out once after all widgets exist, later changes relayout immediately.
-  self.onContentChanged = function() if self.attached then bar:relayout() end end
+  self.onContentChanged = function() if self.attached then bar:relayout(self) end end
 
   if mod.setup then
     local ok, err = pcall(mod.setup, self)
