@@ -164,4 +164,24 @@ wsW.update({
 assert(#wsItems == 2)
 assert(wsItems[1].animate == false and wsItems[1].selected == false and wsItems[1].content.async == false)
 assert(wsItems[2].animate == false and wsItems[2].selected == true and wsItems[2].content.async == false)
+
+-- Window title: switching windows must show the new title on the same frame,
+-- not after hyprtoolkit's idle-based async text draw-in. The flag is set once
+-- on the text element, so later setText() calls stay synchronous too.
+local titleLabel = widget:iconLabel({ async = false })
+titleLabel:set(nil, "Terminal")
+assert(widget.content.async == false and widget.content.value == "Terminal")
+titleLabel:set(nil, "Browser")
+assert(widget.content.async == false and widget.content.value == "Browser")
+local titleMod = pluginWidget("title")
+assert(titleMod.defaults.async == false and titleMod.defaults.animate == false)
+local titleIconLabelOpts
+local titleW = {
+  shell = { icons = icons, hypr = {} },
+  opts = require("lib.util").merge(titleMod.defaults),
+  iconLabel = function(_, o) titleIconLabelOpts = o; return { set = function() end } end,
+  subscribe = function(self, _, fn) self.update = function(st) fn(self, st) end end,
+}
+titleMod.setup(titleW)
+assert(titleIconLabelOpts.async == false)
 print("bar widget visual regressions passed")

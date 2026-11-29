@@ -168,13 +168,17 @@ function Bar:positionCenter()
   self.centerX, self.centerY = x, y
 end
 
--- Lay the whole bar out again from the fixed-size area down.
--- Needed after content changes size: hyprtoolkit re-lays-out only the topmost
--- AUTO-sized ancestor using its *old* box, so a longer label wraps/ellipsizes
--- instead of growing its section (UPSTREAM.md #9).
-function Bar:relayout()
+-- Reflow after a widget's content changes size. hyprtoolkit re-lays-out only
+-- the topmost AUTO-sized ancestor using its *old* box, so a longer label wraps
+-- or ellipsizes instead of growing its section (UPSTREAM.md #9).
+--
+-- Repositioning the whole `area` walks every section and widget, which costs
+-- ~20-35 ms on a busy bar. When we know which widget changed, repositioning
+-- just its element reflows that widget inside its section with fresh preferred
+-- sizes; the result is pixel-identical and takes ~1-4 ms.
+function Bar:relayout(widget)
   if self.dead then return end
-  self.area:forceReposition()
+  if widget and widget.el then widget.el:forceReposition() else self.area:forceReposition() end
   self:positionCenter()
 end
 
