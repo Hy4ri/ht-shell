@@ -412,6 +412,12 @@ local function startWatcher()
   os.execute(launch)
 end
 
+function M.configure(cfg)
+  cfgRef = util.merge(cfgRef, cfg)
+  startWatcher()
+  checkSeq(true)
+end
+
 function M.init(backend, cfg)
   backendRef = backend
   if type(cfg) == "table" then

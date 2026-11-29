@@ -421,7 +421,7 @@ end
 
 function M.setPercent(target, pct)
   local d = type(target) == "table" and target or M.find(target)
-  if not d or not d.max or d.max <= 0 then return false end
+  if not d or not d.max or d.max <= 0 or (d.kind == "ddc" and cfg.ddc == false) then return false end
 
   local minPct = d.kind == "backlight" and (cfg.min_percent or 1) or 0
   local clamped = clamp(math.floor((tonumber(pct) or 0) + 0.5), minPct, 100)
@@ -537,6 +537,29 @@ function M.setPanelOpen(open)
       -- Refresh DDC values right after opening without blocking the open frame.
       backend:addTimer(20, function() M.refreshDdc() end)
     end
+  end
+  schedulePoll()
+end
+
+function M.configure(opts, previous)
+  cfg = util.merge(cfg, opts)
+  if cfg.ddc ~= previous.ddc then
+    if ddcScanTimer then ddcScanTimer:cancel(); ddcScanTimer = nil end
+    if cfg.ddc == false then
+      for bus, timer in pairs(ddcWriteTimers) do
+        timer:cancel()
+        ddcWriteTimers[bus] = nil
+      end
+      M.rescan(true) -- scanDdc returns no external displays when disabled
+    else
+      M.rescan(false)
+      ddcScanTimer = backend:addTimer(20, function()
+        ddcScanTimer = nil
+        M.rescan(true)
+      end)
+    end
+  elseif cfg.keyboard ~= previous.keyboard then
+    M.rescan(false)
   end
   schedulePoll()
 end

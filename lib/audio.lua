@@ -247,6 +247,11 @@ local function schedulePoll()
   end)
 end
 
+function M.configure(opts)
+  cfg = util.merge(cfg, opts)
+  schedulePoll()
+end
+
 function M.init(appCtx, opts)
   ctx = appCtx
   if type(opts) == "table" then

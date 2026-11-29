@@ -78,8 +78,8 @@ local function startServices(backend, ctx, config)
   power.init(backend)
 end
 
-local function mountOutputs(app)
-  local config, backend = app.config, app.ctx.backend
+local function attachOutput(app, output)
+  local config = app.config
   local function wanted(port)
     local list = config.bar.outputs
     if not list then return true end
@@ -87,31 +87,32 @@ local function mountOutputs(app)
     return false
   end
 
-  local function attach(output)
-    local port = output:port()
-    if not app.wallpapers[port] then
-      local spec = Wallpaper.resolve(config.wallpaper, port, app.savedWallpapers)
-      if spec then
-        local ok, wp = pcall(Wallpaper.new, app, output, spec)
-        if ok then
-          app.wallpapers[port] = wp
-        else
-          util.log("error", "wallpaper on %s: %s", port, tostring(wp))
-        end
+  local port = output:port()
+  if not app.wallpapers[port] then
+    local spec = Wallpaper.resolve(config.wallpaper, port, app.savedWallpapers)
+    if spec then
+      local ok, wp = pcall(Wallpaper.new, app, output, spec)
+      if ok then
+        app.wallpapers[port] = wp
+      else
+        util.log("error", "wallpaper on %s: %s", port, tostring(wp))
       end
     end
-    if not wanted(port) or app.bars[port] then return end
-    local ok, bar = pcall(Bar.new, app, output)
-    if ok then
-      app.bars[port] = bar
-    else
-      util.log("error", "bar on %s: %s", port, tostring(bar))
-    end
   end
+  if not wanted(port) or app.bars[port] then return end
+  local ok, bar = pcall(Bar.new, app, output)
+  if ok then
+    app.bars[port] = bar
+  else
+    util.log("error", "bar on %s: %s", port, tostring(bar))
+  end
+end
 
-  for _, output in ipairs(backend:getOutputs()) do attach(output) end
+local function mountOutputs(app)
+  local backend = app.ctx.backend
+  for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
   app.outputConnection = backend:onOutputAdded(function(output)
-    attach(output)
+    attachOutput(app, output)
     nightlight.reapply()
     brightness.rescan(true)
   end)
@@ -171,7 +172,7 @@ function M.start(ht, backend, config, trace, preferences)
     if opts.output then
       local wp = app.wallpapers[opts.output]
       ok = wp and wp:set(resolved, opts.fit) or false
-      if ok and config.wallpaper.persist ~= false and opts.persist ~= false then
+      if ok and app.config.wallpaper.persist ~= false and opts.persist ~= false then
         app.savedWallpapers.outputs[opts.output] = { path = resolved, fit = opts.fit or (wp and wp.spec.fit) }
         Wallpaper.saveState(app.savedWallpapers)
       end
@@ -179,13 +180,60 @@ function M.start(ht, backend, config, trace, preferences)
       for _, wp in pairs(app.wallpapers) do
         if wp:set(resolved, opts.fit) then ok = true end
       end
-      if ok and config.wallpaper.persist ~= false and opts.persist ~= false then
+      if ok and app.config.wallpaper.persist ~= false and opts.persist ~= false then
         app.savedWallpapers.default = { path = resolved, fit = opts.fit }
         app.savedWallpapers.outputs = {}
         Wallpaper.saveState(app.savedWallpapers)
       end
     end
     return ok
+  end
+
+  local function changed(a, b)
+    if a == b then return false end
+    if type(a) ~= "table" or type(b) ~= "table" then return true end
+    for k, v in pairs(a) do if changed(v, b[k]) then return true end end
+    for k in pairs(b) do if a[k] == nil then return true end end
+    return false
+  end
+
+  function app.applySettings(nextConfig, model)
+    local old = app.config
+    local rebuildBar = old.format_24h ~= nextConfig.format_24h
+      or changed(old.bar, nextConfig.bar) or changed(old.style, nextConfig.style)
+      or changed(old.events, nextConfig.events) or changed(old.layout, nextConfig.layout)
+    local rebuildWallpaper = changed(old.wallpaper, nextConfig.wallpaper)
+    if rebuildBar then
+      for _, bar in pairs(app.bars) do bar:destroy() end
+    end
+    if rebuildWallpaper then
+      for _, wp in pairs(app.wallpapers) do wp:destroy() end
+      if nextConfig.wallpaper.persist == false then app.savedWallpapers = {outputs = {}}
+      elseif old.wallpaper.persist == false then app.savedWallpapers = Wallpaper.loadState() end
+    end
+
+    app.config, app.preferences = nextConfig, model
+    ctx.style, ctx.events = nextConfig.style, nextConfig.events
+    ctx.format24h = nextConfig.format_24h == true
+    ctx.nativeTooltips = nextConfig.bar.native_tooltips == true
+
+    -- Update existing services instead of reconnecting buses or duplicating watches.
+    if changed(old.hypr, nextConfig.hypr) then hypr.configure(nextConfig.hypr.poll_ms) end
+    for _, entry in ipairs({
+      {"weather", weather}, {"prayers", prayers}, {"nightlight", nightlight},
+      {"clipboard", clipboard}, {"emoji", emoji}, {"launcher", launcher},
+      {"notifications", notifications}, {"audio", audio}, {"brightness", brightness},
+    }) do
+      local name, service = table.unpack(entry)
+      if changed(old[name], nextConfig[name]) then service.configure(nextConfig[name], old[name]) end
+    end
+    if changed(old.notifications, nextConfig.notifications) or changed(old.bar, nextConfig.bar) then
+      app.notificationToasts:configure()
+    end
+
+    if rebuildBar or rebuildWallpaper then
+      for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
+    end
   end
 
   function app.toggleSettings(output)

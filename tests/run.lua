@@ -149,6 +149,19 @@ local function testSettings()
   eq(next(base.bar.outputs), nil)
   eq(base.weather.format_24h, false)
 
+  local preview = model.build({["bar.size"] = "38", ["bar.outputs"] = "",
+    ["widget.clock.1.section"] = "hidden", ["weather.format_24h"] = ""})
+  eq(preview.bar.size, 38)
+  eq(preview.bar.outputs, nil)
+  eq(#preview.layout.start, 1)
+  eq(preview.weather.format_24h, true)
+  local reset = model.build({})
+  eq(reset.bar.size, 25)
+  eq(#reset.layout.start, 2)
+  eq(reset.layout.start[1].on.left_click(), "custom")
+  eq(reset.weather.format_24h, false)
+  eq(base.bar.size, 25)
+
   local saved, rev = Settings.read(prefsPath)
   eq(rev, false); eq(next(saved), nil)
   local values = {
@@ -251,7 +264,8 @@ local function testApp()
   local names = { "hypr", "tray", "network", "battery", "bluetooth", "idle", "weather",
     "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "brightness", "media", "power" }
   for _, name in ipairs(names) do
-    package.loaded["lib." .. name] = { init = function(...) note(name, ...) end }
+    package.loaded["lib." .. name] = { init = function(...) note(name, ...) end,
+      configure = function(...) note("configure " .. name, ...) end }
   end
   local hypr = require("lib.hypr")
   hypr.state = { focused = "second" }
@@ -268,6 +282,7 @@ local function testApp()
           toggle = function(_, output) note(name, output:port()) end,
           toggleItemMenu = function(_, output, item) note(name, output:port(), item) end,
           close = function() end,
+          configure = function() note("configure " .. name) end,
           lock = function() return "locked" end,
           isLocked = function() return true end,
         }
@@ -280,7 +295,11 @@ local function testApp()
     resolve = function() return {} end,
     new = function(_, output) note("wallpaper", output:port()); return {} end,
   }
-  package.loaded["lib.bar"] = { new = function(_, output) note("bar", output:port()); return {} end }
+  package.loaded["lib.bar"] = { new = function(app, output)
+    local port = output:port()
+    note("bar", port, app.config.bar.size)
+    return {destroy = function() note("destroy bar", port); app.bars[port] = nil end}
+  end }
   local function output(name) return { port = function() return name end } end
   local first, second, third = output("first"), output("second"), output("third")
   local outputs = { first, second }
@@ -328,6 +347,19 @@ local function testApp()
   eq(calls[#calls][3], item)
   eq(app.lock(), "locked")
   eq(app.isLocked(), true)
+  local nextConfig = util.merge(c, {bar = util.merge(c.bar, {size = 40, outputs = {"second"}}),
+    audio = util.merge(c.audio, {step = 10})})
+  local model = {}
+  app.applySettings(nextConfig, model)
+  eq(app.preferences, model)
+  eq(app.bars.first, nil)
+  assert(app.bars.second)
+  eq(calls[#calls - 2][1], "configure audio")
+  eq(calls[#calls - 2][2].step, 10)
+  eq(calls[#calls][1], "bar")
+  eq(calls[#calls][2], "second")
+  eq(calls[#calls][3], 40)
+  eq(app.outputConnection, connection)
   outputs = {}
   before = #calls
   app.toggleMedia()

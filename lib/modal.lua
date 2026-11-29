@@ -78,11 +78,12 @@ function Modal.button(ht, label, opts)
     :commence()
   pcall(function() box:animateColor(ht.Animation.Fast) end)
 
-  local txt = ht.TextBuilder.begin()
+  local textBuilder = ht.TextBuilder.begin()
     :text(label)
     :color(function() return fgCol end)
     :fontSize(ht.fontSize(opts.font_size or ht.HT_FONT_SMALL))
-    :commence()
+  if opts.text_clamp then textBuilder:clampSize(ht.vec2(w - (opts.align_left and 24 or 12), h)) end
+  local txt = textBuilder:commence()
   txt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
   local align = opts.align_left and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
     or ht.HT_POSITION_FLAG_CENTER

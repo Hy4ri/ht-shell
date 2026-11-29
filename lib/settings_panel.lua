@@ -33,8 +33,10 @@ function Panel:button(container, title, width, action, opts)
     focused = function() return self.focus == idx end,
     onClick = action,
     align_left = opts.left,
+    text_clamp = true,
   })
   self.focusable[idx] = {activate = action, el = el, view = opts.view, y = opts.y, h = opts.height or 40}
+  if opts.view and opts.view.onWheel then el:setMouseAxis(opts.view.onWheel) end
   container:addChild(el)
   return el
 end
@@ -48,7 +50,8 @@ function Panel:setFocus(index)
   local item = index and self.focusable[index]
   if item then
     if item.view then
-      Modal.revealSpan(item.view, item.y, item.h)
+      if item.view.onWheel then item.view:reveal(item.y)
+      else Modal.revealSpan(item.view, item.y, item.h) end
     end
     if item.text then item.el:focus(true) else item.el:rebuild():commence() end
   end
@@ -56,13 +59,17 @@ end
 
 function Panel:status(message)
   self.message = message
-  if self.statusText then
+  if self.statusRow then
     if not message then
       if not equal(self.draft, self.saved) then message = "Unsaved changes"
-      elseif not equal(self.saved, self.model.running) then message = "Saved. Restart ht-shell to apply."
-      else message = "Changes take effect after restarting ht-shell." end
+      else message = "Changes apply when saved." end
     end
-    self.statusText:setText(message)
+    if self.statusText then self.statusRow:removeChild(self.statusText) end
+    local ht = self.ht
+    self.statusText = Modal.text(ht, message, {
+      color = colors.fg_muted, clamp = ht.vec2(self.width - 2 * PAD - 248, 24),
+    })
+    self.statusRow:addChild(self.statusText)
   end
 end
 
@@ -73,19 +80,6 @@ function Panel:change(f, value)
     self.draft[f.id] = value
   end
   self:status()
-end
-
-function Panel:pick(title, items, select, current)
-  self.picker = {title = title, items = items, choose = select, current = current,
-    returnTo = self.form.scroll:getCurrentScroll().y}
-  self:render()
-end
-
-function Panel:finishPick(item)
-  local p = self.picker
-  self.picker = nil
-  if item then p.choose(item[1]) end
-  self:render(p.returnTo)
 end
 
 local function options(f)
@@ -99,22 +93,125 @@ local function options(f)
   return items
 end
 
-function Panel:field(view, f, n, controlWidth, contentWidth)
+-- The toolkit does not clip the native textbox's background inside a ScrollArea.
+-- Mount only fully visible rows in the form, so there is nothing outside to paint
+-- or receive input. The sidebar's button-only list can still scroll natively.
+function Panel:formView(parent, width, height)
+  local ht = self.ht
+  local size = ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, width, height)
+  local frame = ht.NullBuilder.begin():size(size):commence()
+  frame:setReceivesMouse(true)
+  parent:addChild(frame)
+
+  local view = {ht = ht, width = width - SCROLL_GAP, height = height, rows = {}}
+  local shown = math.max(1, math.floor(height / FIELD_ROW))
+  local first, last, wheel = 1, 0, 0
+  local thumb, thumbHeight
+  local function scrollTo(_, pos)
+    local limit = math.max(1, #view.rows - shown + 1)
+    local start = math.max(1, math.min(limit, math.floor(pos.y / FIELD_ROW) + 1))
+    local finish = math.min(#view.rows, start + shown - 1)
+    if start == first and finish == last then return end
+    local focus = self.focus and self.focusable[self.focus]
+    if focus and focus.text and focus.view == view then
+      local index = focus.y / FIELD_ROW + 1
+      if index < start or index > finish then self:setFocus(nil) end
+    end
+    for i = first, last do
+      if i < start or i > finish then
+        local row = view.rows[i]
+        if row.input then row.input:focus(false) end
+        frame:removeChild(row.el)
+      end
+    end
+    for i = start, finish do
+      local el = view.rows[i].el
+      el:setAbsolutePosition(ht.vec2(0, (i - start) * FIELD_ROW))
+      if i < first or i > last then frame:addChild(el) end
+    end
+    first, last = start, finish
+    if not thumb and limit > 1 then
+      local col = util.hex(ht, colors.fg_muted)
+      thumbHeight = math.floor(height * shown / #view.rows)
+      thumb = ht.RectangleBuilder.begin():color(function() return col end):rounding(2):borderThickness(0)
+        :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 5, thumbHeight))
+        :commence()
+      thumb:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+      thumb:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_TOP, true)
+      frame:addChild(thumb)
+    end
+    if thumb then
+      thumb:setAbsolutePosition(ht.vec2(width - 6,
+        math.floor((start - 1) * (height - thumbHeight) / (limit - 1))))
+    end
+    frame:forceReposition()
+  end
+  view.scroll = {
+    getCurrentScroll = function() return ht.vec2(0, (first - 1) * FIELD_ROW) end,
+    setScroll = scrollTo,
+  }
+  function view:reveal(y)
+    local row = math.floor(y / FIELD_ROW) + 1
+    if row < first then Modal.scrollTo(self, y)
+    elseif row > last then Modal.scrollTo(self, (row - shown) * FIELD_ROW) end
+  end
+  function view.onWheel(axis, delta)
+    if axis == ht.AXIS_AXIS_HORIZONTAL or delta == 0 then return end
+    if wheel * delta < 0 then wheel = 0 end
+    wheel = wheel + delta
+    local steps = math.modf(wheel / 15)
+    if steps == 0 then return end
+    wheel = wheel - steps * 15
+    scrollTo(nil, ht.vec2(0, (first - 1 + steps) * FIELD_ROW))
+  end
+  frame:setMouseAxis(view.onWheel)
+  return view
+end
+
+function Panel:formRow(view)
   local ht = self.ht
   local row = Modal.splitRow(ht, FIELD_ROW)
-  view.column:addChild(row.el)
-  local y = (n - 1) * FIELD_ROW
+  row.el:rebuild():size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, view.width, FIELD_ROW)):commence()
+  row.el:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  row.el:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_TOP, true)
+  view.rows[#view.rows + 1] = row
+  return row, (#view.rows - 1) * FIELD_ROW
+end
+
+function Panel:field(view, f, controlWidth)
+  local ht = self.ht
+  local row, y = self:formRow(view)
   local raw = self.draft[f.id] or f.base
-  row.left:addChild(Modal.text(ht, f.title, {clamp = ht.vec2(contentWidth - controlWidth - 14, 24)}))
+  row.left:addChild(Modal.text(ht, f.title, {clamp = ht.vec2(view.width - controlWidth - 14, 24)}))
   local items = options(f)
   if items then
+    local expanded = self.expanded == f.id
     local display = raw ~= "" and raw or "Choose value"
     for _, item in ipairs(items) do if item[1] == raw then display = item[2]; break end end
-    self:button(row.right, display .. "  ▾", controlWidth, function()
-      self:pick(f.title, items, function(value) self:change(f, value) end, raw)
-    end, {view = view, y = y})
+    local focus = #self.focusable + 1
+    self:button(row.right, display .. (expanded and "  ▴" or "  ▾"), controlWidth, function()
+      self.expanded = not expanded and f.id or nil
+      self:render(view.scroll:getCurrentScroll().y)
+      self:setFieldFocus(f.id)
+      if self.expanded then
+        local nextView = self.form
+        local visible = math.floor(nextView.height / FIELD_ROW)
+        nextView:reveal(y + math.min(#items, visible - 1) * FIELD_ROW)
+      end
+    end, {view = view, y = y, height = FIELD_ROW - 14, left = true})
+    self.fieldFocus[f.id] = focus
+    if expanded then
+      for _, item in ipairs(items) do
+        local optionRow, optionY = self:formRow(view)
+        self:button(optionRow.right, item[2], controlWidth, function()
+          self:change(f, item[1])
+          self.expanded = nil
+          self:render(view.scroll:getCurrentScroll().y)
+          self:setFieldFocus(f.id)
+        end, {active = item[1] == raw, left = true, view = view, y = optionY, height = FIELD_ROW - 14})
+      end
+    end
   else
-    local idx = #self.focusable + 1
     local box = ht.TextboxBuilder.begin()
       :defaultText(raw)
       :placeholder(f.rule == "list" and "All monitors" or "Default")
@@ -123,12 +220,22 @@ function Panel:field(view, f, n, controlWidth, contentWidth)
       :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, controlWidth, 40))
       :commence()
     box:setPositionFlag(ht.HT_POSITION_FLAG_VCENTER, true)
+    box:setMouseAxis(view.onWheel)
+    row.input = box
+    local idx = #self.focusable + 1
     self.focusable[idx] = {text = true, el = box, view = view, y = y, h = FIELD_ROW}
+    self.fieldFocus[f.id] = idx
     row.right:addChild(box)
   end
 end
 
+function Panel:setFieldFocus(id)
+  local index = self.fieldFocus[id]
+  if index then self:setFocus(index) end
+end
+
 function Panel:save()
+  if self.applying then return end
   if self.readError then self:status(self.readError); return end
   if equal(self.saved, self.draft) then self:status(); return end
   local ok, err, id = self.model.validate(self.draft)
@@ -143,14 +250,27 @@ function Panel:save()
         end
       end
     end
+    self.expanded = nil
     self:render(reveal)
     self:status(err)
     return
   end
+  local candidate, model = self.model.build(self.draft)
   local revision, writeErr = Settings.save(self.model.path, self.draft, self.revision)
   if not revision then self:status("Not saved: " .. tostring(writeErr)); return end
   self.revision, self.saved = revision, util.merge(self.draft)
-  self:status()
+  -- Run outside the button dispatch, which can still reference the old bar.
+  local modal = self.modal
+  self.applying = true
+  self:status("Applying…")
+  self.app.ctx.backend:addIdle(function()
+    self.applying = false
+    local applied, applyErr = xpcall(self.app.applySettings, debug.traceback, candidate, model)
+    if not applied then util.log("error", "applying settings: %s", applyErr) end
+    if self.modal ~= modal or not modal then return end
+    if applied then self.model = model end
+    self:status(applied and "Saved and applied." or "Saved, but applying failed. See ht-shell logs.")
+  end)
 end
 
 function Panel:close()
@@ -158,7 +278,11 @@ function Panel:close()
 end
 
 function Panel:requestClose()
-  if self.picker then self:finishPick()
+  if self.expanded then
+    local id = self.expanded
+    self.expanded = nil
+    self:render(self.form.scroll:getCurrentScroll().y)
+    self:setFieldFocus(id)
   elseif self.confirm then self.confirm = nil; self:render()
   elseif equal(self.draft, self.saved) then self:close()
   else self.confirm = true; self:render() end
@@ -175,7 +299,12 @@ function Panel:key(event)
     local item = self.focus and self.focusable[self.focus]
     local view = item and item.view or self.form
     if view then
-      Modal.scrollPage(view, key == Modal.KEY.PAGE_DOWN and 1 or -1)
+      local direction = key == Modal.KEY.PAGE_DOWN and 1 or -1
+      if view.onWheel then
+        Modal.scrollTo(view, view.scroll:getCurrentScroll().y + direction * FIELD_ROW * math.floor(view.height / FIELD_ROW))
+      else
+        Modal.scrollPage(view, direction)
+      end
     end
   elseif key == Modal.KEY.RETURN or key == 0xff8d then
     local item = self.focus and self.focusable[self.focus]
@@ -190,7 +319,7 @@ function Panel:render(formOffset)
   end
   self.nav, self.form = nil, nil
   body:clearChildren()
-  self.focus, self.focusable, self.statusText = nil, {}, nil
+  self.focus, self.focusable, self.fieldFocus, self.statusRow, self.statusText = nil, {}, {}, nil, nil
 
   local width = self.width - 2 * PAD
   local railWidth = width < 800 and 170 or 214
@@ -213,8 +342,8 @@ function Panel:render(formOffset)
   body:addChild(tabs.el)
   for _, name in ipairs(CATEGORIES) do
     self:button(tabs.left, name, 112, function()
-      if name == self.category and not self.picker then return end
-      self.category, self.picker, self.message = name, nil, self.readError
+      if name == self.category and not self.expanded then return end
+      self.category, self.expanded, self.message = name, nil, self.readError
       self:render()
     end, {active = name == self.category, quiet = true})
   end
@@ -233,8 +362,8 @@ function Panel:render(formOffset)
     local row = Modal.splitRow(ht, NAV_ROW, 0)
     nav.column:addChild(row.el)
     self:button(row.left, g.title, railWidth - SCROLL_GAP, function()
-      if chosen == i and not self.picker then return end
-      self.selected[self.category], self.picker, self.message = i, nil, self.readError
+      if chosen == i and not self.expanded then return end
+      self.selected[self.category], self.expanded, self.message = i, nil, self.readError
       self:render()
     end, {active = i == chosen, quiet = true, left = true, view = nav, y = (i - 1) * NAV_ROW})
   end
@@ -243,14 +372,11 @@ function Panel:render(formOffset)
   local inside = ht.ColumnLayoutBuilder.begin():gap(0)
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, paneWidth, navHeight)):commence()
   columns:addChild(inside)
-  local p = self.picker
   local paneHeader = Modal.splitRow(ht, 52)
   inside:addChild(paneHeader.el)
-  paneHeader.left:addChild(Modal.text(ht, p and p.title or group.title, {font_size = ht.HT_FONT_H3, color = colors.fg_strong,
+  paneHeader.left:addChild(Modal.text(ht, group.title, {font_size = ht.HT_FONT_H3, color = colors.fg_strong,
     clamp = ht.vec2(paneWidth - (group.action and 166 or 0), 40)}))
-  if p then
-    self:button(paneHeader.right, "Back", 76, function() self:finishPick() end)
-  elseif group.action then
+  if group.action then
     self:button(paneHeader.right, group.actionLabel, 154, function()
       if not equal(self.draft, self.saved) then self:status("Save or discard changes before opening a panel."); return end
       local output = self.output
@@ -258,50 +384,38 @@ function Panel:render(formOffset)
       self.app[group.action](output)
     end)
   end
-  local hintHeight = not p and group.hint and 24 or 0
+  local hintHeight = group.hint and 24 or 0
   if hintHeight > 0 then
     local hint = Modal.splitRow(ht, hintHeight)
     inside:addChild(hint.el)
     hint.left:addChild(Modal.text(ht, group.hint, {color = colors.fg_muted, clamp = ht.vec2(paneWidth, 22)}))
   end
 
-  local contentWidth = paneWidth - SCROLL_GAP
-  local form = Modal.scrollList(ht, inside, {width = paneWidth, height = navHeight - 52 - hintHeight})
+  local form = self:formView(inside, paneWidth, navHeight - 52 - hintHeight)
   self.form = form
-  if p then
-    for i, item in ipairs(p.items) do
-      local row = Modal.splitRow(ht, NAV_ROW, 0)
-      form.column:addChild(row.el)
-      self:button(row.left, item[2], math.min(310, contentWidth), function() self:finishPick(item) end,
-        {active = item[1] == p.current, left = true, view = form, y = (i - 1) * NAV_ROW})
-    end
-  else
-    local controlWidth = math.min(300, math.floor(contentWidth * 0.45))
-    for i, f in ipairs(group.fields) do self:field(form, f, i, controlWidth, contentWidth) end
-  end
+  local controlWidth = math.min(300, math.floor(form.width * 0.45))
+  for _, f in ipairs(group.fields) do self:field(form, f, controlWidth) end
 
   local footer = Modal.splitRow(ht, 48)
   body:addChild(footer.el)
-  self.statusText = Modal.text(ht, "", {color = colors.fg_muted, clamp = ht.vec2(width - 228, 24)})
-  footer.left:addChild(self.statusText)
+  self.statusRow = footer.left
   self:status(self.message)
-  if not p then
-    self:button(footer.right, "Reset section", 122, function()
-      for _, f in ipairs(group.fields) do self.draft[f.id] = nil end
-      self:status()
-      self:render(form.scroll:getCurrentScroll().y)
-    end, {quiet = true})
-    self:button(footer.right, "Save", 84, function() self:save() end, {primary = true})
-  end
+  self:button(footer.right, "Reset section", 122, function()
+    for _, f in ipairs(group.fields) do self.draft[f.id] = nil end
+    self.expanded = nil
+    self:status()
+    self:render(form.scroll:getCurrentScroll().y)
+  end, {quiet = true})
+  self:button(footer.right, "Save & apply", 100, function() self:save() end, {primary = true})
 
+  Modal.scrollTo(form, formOffset or 0)
   self.modal:relayout()
   Modal.scrollTo(nav, self.navOffset[self.category] or 0)
-  if formOffset then Modal.scrollTo(form, formOffset) end
 end
 
 function Panel:resize(size)
   local w, h = math.min(WIDTH, math.floor(size.x) - 32), math.min(HEIGHT, math.floor(size.y) - 32)
-  if w < 500 or h < 340 or (w == self.width and h == self.height) then return end
+  if w < 500 or h < 345 or (w == self.width and h == self.height) then return end
   self.width, self.height = w, h
   local ht, card = self.ht, self.modal.card
   card:rebuild():size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h)):commence()
@@ -317,7 +431,7 @@ function Panel:toggle(output)
   self.saved, self.revision = saved or {}, revision
   self.draft, self.output = util.merge(self.saved), output
   self.width, self.height, self.navOffset = WIDTH, HEIGHT, {}
-  self.picker, self.confirm, self.message = nil, nil, self.readError
+  self.expanded, self.confirm, self.message = nil, nil, self.readError
   self.modal = Modal.new(self.app.ctx, {
     output = output, title = "Settings", namespace = "ht-settings",
     width = WIDTH, height = HEIGHT, padding = PAD, gap = 8,
@@ -325,7 +439,7 @@ function Panel:toggle(output)
     on_key = function(ev) self:key(ev) end,
     on_close = function()
       self.modal, self.output, self.focusable, self.statusText = nil, nil, {}, nil
-      self.nav, self.form = nil, nil
+      self.nav, self.form, self.statusRow = nil, nil, nil
     end,
   })
   self.modal:track(self.modal.win:onResized(function(size) self:resize(size) end))

@@ -15,24 +15,30 @@ local MARGIN_RIGHT = 12
 local MARGIN_TOP_FALLBACK = 12
 
 function NotificationToasts.new(app)
-  local cfg = app.config.notifications or {}
   local self = setmetatable({
     app = app,
     ctx = app.ctx,
-    enabled = cfg.show_toasts ~= false,
-    width = cfg.toast_width or 360,
     win = nil,
     conns = {},
     unsub = nil,
     lastSig = "",
   }, NotificationToasts)
 
+  self:configure()
+  return self
+end
+
+function NotificationToasts:configure()
+  if self.unsub then self.unsub(); self.unsub = nil end
+  self:closeWindow()
+  self.lastSig = ""
+  local cfg = self.app.config.notifications
+  self.enabled, self.width = cfg.show_toasts ~= false, cfg.toast_width or 360
   if self.enabled then
     self.unsub = notifications.subscribe(function(st)
       self:sync(st)
     end)
   end
-  return self
 end
 
 function NotificationToasts:closeWindow()

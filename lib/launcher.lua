@@ -329,6 +329,12 @@ function M.scan()
   return apps
 end
 
+function M.configure(opts, previous)
+  cfg.terminal = opts.terminal
+  cfg.show_hidden, cfg.notify_on_launch = opts.show_hidden, opts.notify_on_launch
+  if opts.show_hidden ~= previous.show_hidden then M.scan() end
+end
+
 function M.init(b, userCfg)
   backend = b
   if type(userCfg) == "table" then

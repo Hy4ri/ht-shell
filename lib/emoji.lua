@@ -119,6 +119,12 @@ function M.init(_backend, opts)
   end
 end
 
+function M.configure(opts)
+  M.init(nil, opts)
+  while #recents > cfg.max_recents do table.remove(recents) end
+  notifyListeners()
+end
+
 function M.get()
   return {
     total = #ALL,

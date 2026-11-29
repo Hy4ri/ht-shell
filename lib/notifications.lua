@@ -466,6 +466,15 @@ end
 -- ---------------------------------------------------------------------------
 -- Public API
 -- ---------------------------------------------------------------------------
+function M.configure(userOpts)
+  opts = util.merge(DEFAULT_OPTS, userOpts)
+  while #items > opts.max_items do table.remove(items) end
+  while #activeToasts > opts.max_toasts do
+    removeToastInternal(activeToasts[#activeToasts].id)
+  end
+  emit()
+end
+
 function M.init(backend, userOpts)
   if initialized then return state.available end
   initialized = true

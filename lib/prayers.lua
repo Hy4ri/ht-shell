@@ -557,6 +557,21 @@ function M.subscribe(fn)
   end
 end
 
+function M.configure(opts, previous)
+  local locationChanged = opts.city ~= previous.city or opts.country ~= previous.country
+    or opts.method ~= previous.method or opts.school ~= previous.school
+  cfg.city, cfg.country, cfg.method, cfg.school = opts.city, opts.country, opts.method, opts.school
+  cfg.format_24h, state.format_24h = opts.format_24h, opts.format_24h
+  if locationChanged then
+    state.city, state.country = cfg.city, cfg.country
+    state.ready, state.stale, state.next_prayer = false, false, nil
+    state.tomorrow_date_key, state.tomorrow_fajr = nil, nil
+    M.refresh(true)
+  else
+    notify()
+  end
+end
+
 function M.init(backend, opts)
   backendRef = backend
   if type(opts) == "table" then

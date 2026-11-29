@@ -188,22 +188,24 @@ function M.load(configPath, settingsPath)
   end
   config.bar.margin = util.merge(base.bar.margin, config.bar.margin)
 
-  local preferences = Settings.model(config)
-  preferences.path = settingsPath or Settings.path(configPath)
-  local values, revision = Settings.read(preferences.path)
-  if values then
+  local path = settingsPath or Settings.path(configPath)
+  -- Each apply starts from the Lua baseline, including widget instance IDs.
+  -- Use copy-on-write bindings so the original tables and callbacks stay intact.
+  local function build(values)
+    local effective = util.merge(config)
+    local preferences = Settings.model(effective)
+    preferences.path, preferences.build = path, build
     preferences.apply(values)
-    preferences.running = values
-  else
-    util.log("warn", "settings %s not loaded: %s", preferences.path, tostring(revision))
-    preferences.running = {}
+    for _, name in ipairs({"weather", "prayers", "nightlight"}) do
+      if effective[name].format_24h == nil then
+        effective[name] = util.merge(effective[name], {format_24h = effective.format_24h})
+      end
+    end
+    return effective, preferences
   end
-
-  if config.weather.format_24h == nil then config.weather.format_24h = config.format_24h end
-  if config.prayers.format_24h == nil then config.prayers.format_24h = config.format_24h end
-  if config.nightlight.format_24h == nil then config.nightlight.format_24h = config.format_24h end
-
-  return config, preferences
+  local values, err = Settings.read(path)
+  if not values then util.log("warn", "settings %s not loaded: %s", path, tostring(err)) end
+  return build(values or {})
 end
 
 return M

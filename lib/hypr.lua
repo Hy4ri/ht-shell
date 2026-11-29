@@ -164,6 +164,11 @@ local function startWatch()
   end
 end
 
+function M.configure(ms)
+  interval = ms
+  updateTimer()
+end
+
 function M.init(b, ms)
   backend, interval = b, ms
   startWatch()

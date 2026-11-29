@@ -822,6 +822,25 @@ function M.subscribe(fn)
   end
 end
 
+function M.configure(opts, previous)
+  local locationChanged = opts.location ~= previous.location or opts.lat ~= previous.lat or opts.lon ~= previous.lon
+  if locationChanged then
+    cfg.location, cfg.lat, cfg.lon = opts.location, opts.lat, opts.lon
+    resolvedLoc = nil
+    state.ready, state.stale = false, false
+  end
+  if opts.units ~= previous.units then cfg.units, state.units = opts.units, opts.units end
+  cfg.format_24h, state.format_24h = opts.format_24h, opts.format_24h
+  cfg.interval_ms = type(opts.interval_ms) == "number" and math.max(60000, opts.interval_ms) or DEFAULT_INTERVAL_MS
+  if locationChanged then
+    cancelTimers()
+    M.refresh(true)
+  else
+    if opts.interval_ms ~= previous.interval_ms and not state.loading then scheduleNext(cfg.interval_ms) end
+    notify()
+  end
+end
+
 function M.init(backend, opts)
   backendRef = backend
   if type(opts) == "table" then
@@ -829,8 +848,8 @@ function M.init(backend, opts)
     if type(opts.lat) == "number" then cfg.lat = opts.lat end
     if type(opts.lon) == "number" then cfg.lon = opts.lon end
     if opts.units == "metric" or opts.units == "imperial" then cfg.units = opts.units end
-    if type(opts.interval_ms) == "number" and opts.interval_ms >= 60000 then
-      cfg.interval_ms = opts.interval_ms
+    if type(opts.interval_ms) == "number" then
+      cfg.interval_ms = math.max(60000, opts.interval_ms)
     end
     if opts.format_24h ~= nil then cfg.format_24h = opts.format_24h == true end
   end

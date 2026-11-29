@@ -15,10 +15,10 @@ Open **Apps → Settings** from the launcher, or run `./settings.sh` (you can bi
 **Bar** controls placement, geometry, monitors, and shared widget styling. **Widgets** controls
 which built-in widgets appear, their section and order, and each instance's options. **Shell**
 contains service preferences such as clock format, wallpaper, notifications, audio, and night light.
-Pick a section in the sidebar, then scroll through its settings. Save and Close stay in view.
+Pick a section in the sidebar, then scroll through its settings. Edit text directly or open a choice menu in its row. Save and Close stay in view.
 Shell lists and pickers also scroll continuously, with search and controls pinned.
 
-Save writes preferences for the next ht-shell launch. **Reset section** reverts the selected group
+**Save & apply** updates the running shell and saves preferences for future launches. **Reset section** reverts the selected group
 to its Lua configuration when saved. Settings are stored in
 `${XDG_STATE_HOME:-$HOME/.local/state}/ht-shell/settings-*.tsv`, separately for each config path.
 Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`;

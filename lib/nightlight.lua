@@ -574,6 +574,29 @@ function M.phaseLabel()
   end
 end
 
+function M.configure(opts, previous)
+  local liveChanged = false
+  for _, key in ipairs({"enabled", "auto", "auto_source", "temp", "gamma", "day_temp",
+      "night_temp", "transition_min", "schedule_start", "schedule_stop"}) do
+    if opts[key] ~= previous[key] then
+      state[key] = opts[key]
+      liveChanged = true
+    end
+  end
+  cfg = util.merge(cfg, opts)
+  state.format_24h = cfg.format_24h == true
+  if liveChanged then
+    if state.auto then
+      evaluateAuto(true)
+    else
+      evaluateAuto(false) -- refresh the effective schedule and clear the auto phase
+      applyCtm(true)
+    end
+  end
+  if liveChanged or (opts.persist and not previous.persist) then savePersisted() end
+  notify()
+end
+
 function M.init(backend, opts)
   backendRef = backend
   if type(opts) == "table" then
