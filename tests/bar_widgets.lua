@@ -174,17 +174,72 @@ assert(widget.content.async == false and widget.content.value == "Terminal")
 titleLabel:set(nil, "Browser")
 assert(widget.content.async == false and widget.content.value == "Browser")
 local titleMod = pluginWidget("title")
-assert(titleMod.defaults.async == false and titleMod.defaults.animate == false)
--- The target box must stay invisible: a visible chip resizes over several
--- frames even when the text is synchronous, which reads as lag.
+assert(titleMod.defaults.async == true and titleMod.defaults.animate == false)
+assert(type(titleMod.defaults.max_width) == "number" and titleMod.defaults.max_width > 0)
+
+-- Fixed-width iconLabel avoids relayouts and element rebuilds on updates.
+local fixedHt = {
+  NullBuilder = builder("null"),
+  ImageBuilder = builder("image"),
+  TextBuilder = { begin = function()
+    local el = { kind = "text", children = {}, w = 80 }
+    function el:setText(v) self.value = v end
+    function el:setPositionMode(m) self.posMode = m end
+    function el:setPositionFlag(f) self.posFlag = f end
+    function el:setAbsolutePosition(p) self.absPos = p end
+    function el:size() return { x = self.w, y = 14 } end
+    local b = {}
+    for _, k in ipairs({ "size", "gap", "color", "fontSize" }) do b[k] = function() return b end end
+    function b:text(v) el.value = v; return b end
+    function b:async(f) el.async = f; return b end
+    function b:clampSize(v) el.clamp = v; return b end
+    function b:callback(fn) el.cb = fn; return b end
+    function b:commence() return el end
+    return b
+  end },
+  HT_SIZE_ABSOLUTE = 1, HT_SIZE_PERCENT = 2,
+  HT_POSITION_ABSOLUTE = 1, HT_POSITION_FLAG_CENTER = 2,
+  dynamicSize = function(...) return { ... } end,
+  vec2 = function(x, y) return { x = x, y = y } end,
+  color = function() end, fontSize = function() end,
+}
+local fixedLayouts = 0
+local fixedW = setmetatable({
+  ctx = { ht = fixedHt }, style = { fg = colors.fg }, padding = 6,
+  setContent = function(self, content) self.content = content; fixedLayouts = fixedLayouts + 1 end,
+  onContentChanged = function() fixedLayouts = fixedLayouts + 1 end,
+}, { __index = Widget })
+local fixedLbl = fixedW:iconLabel({ icon_size = 14, async = true, fixed_width = 440 })
+assert(fixedLayouts == 1 and fixedW.content.kind == "null")
+fixedLbl:set(icons.window, "Steam")
+fixedLbl:set(icons.window, "Luna - Vivaldi")
+fixedLbl:set(nil, "")
+fixedLbl:set(icons.window, "zsh")
+-- Never triggered a bar relayout after initial mount.
+assert(fixedLayouts == 1)
+assert(#fixedW.content.children == 2)
+local fixedTxt, fixedGlyph = fixedW.content.children[1], fixedW.content.children[2]
+assert(fixedTxt.value == "zsh" and fixedTxt.clamp.x == 422)
+assert(fixedGlyph.kind == "image")
 assert(titleMod.style.bg == colors.transparent)
+assert(titleMod.style.hover == colors.transparent)
 local titleIconLabelOpts
+local titleCalls = 0
 local titleW = {
   shell = { icons = icons, hypr = {} },
   opts = require("lib.util").merge(titleMod.defaults),
-  iconLabel = function(_, o) titleIconLabelOpts = o; return { set = function() end } end,
+  iconLabel = function(_, o)
+    titleIconLabelOpts = o
+    return { set = function() titleCalls = titleCalls + 1 end }
+  end,
   subscribe = function(self, _, fn) self.update = function(st) fn(self, st) end end,
 }
 titleMod.setup(titleW)
-assert(titleIconLabelOpts.async == false)
+assert(titleIconLabelOpts.async == true)
+assert(titleIconLabelOpts.fixed_width == titleMod.defaults.max_width)
+titleW.update({ title = "Steam" })
+titleW.update({ title = "Steam" })
+assert(titleCalls == 1)
+titleW.update({ title = "Luna - Vivaldi" })
+assert(titleCalls == 2)
 print("bar widget visual regressions passed")

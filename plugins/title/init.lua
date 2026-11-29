@@ -11,19 +11,28 @@ end
 
 return {
   api = 1,
-  -- async=false renders the title synchronously instead of hyprtoolkit's
-  -- idle-based draw-in, so a window change shows its new title immediately.
-  -- animate=false makes the target's hover colour update instantly too.
-  defaults = { max_chars = 60, empty = "", async = false, animate = false },
-  -- No chip behind the title: hyprtoolkit sizes a text target by rendering it
-  -- against its *current* box, so a growing title makes the box crawl over
-  -- several frames even though the text itself is already instant. A tight
-  -- transparent box leaves only the text visible, which updates in one frame.
-  style = { fg = colors.sec_fg, bg = colors.transparent },
+  -- Fixed-width centered slot avoids pinned hyprtoolkit 9b4e630's AUTO
+  -- RowLayout +18px/frame multi-frame crawl (TODO: revisit after
+  -- hyprtoolkit-lua#1 unblocks newer hyprtoolkit). async=true avoids the
+  -- blank-frame drop on async(false) setText() in hyprwm/hyprtoolkit#182.
+  defaults = { max_chars = 60, max_width = 440, empty = "", async = true, animate = false },
+  style = {
+    fg = colors.sec_fg,
+    bg = colors.transparent,
+    hover = colors.transparent,
+    active = colors.transparent,
+  },
   setup = function(w)
     local icons = w.shell.icons
-    local lbl = w:iconLabel({ icon_size = 14, async = w.opts.async })
+    local lbl = w:iconLabel({
+      icon_size = 14,
+      async = w.opts.async,
+      fixed_width = w.opts.max_width,
+    })
+    local lastTitle
     w:subscribe(w.shell.hypr, function(_, st)
+      if st.title == lastTitle then return end
+      lastTitle = st.title
       local t = st.title ~= "" and st.title or w.opts.empty
       t = truncate(t, w.opts.max_chars)
       lbl:set(t ~= "" and icons.window or nil, t)
