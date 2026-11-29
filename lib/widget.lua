@@ -197,7 +197,7 @@ function Widget:badge(icon, value, o)
   if not icon and (not value or value == "") then return nil end
   local glyph = icon and self:icon(icon, o)
   if not value or value == "" then return glyph end
-  local txt = self:text(value, { color = o.text_color or o.color, size = o.size })
+  local txt = self:text(value, { color = o.text_color or o.color, size = o.size, async = o.async })
   if not glyph then return txt, txt end
   local ht = self.ctx.ht
   local layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
