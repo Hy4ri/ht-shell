@@ -15,7 +15,11 @@ return {
   -- idle-based draw-in, so a window change shows its new title immediately.
   -- animate=false makes the target's hover colour update instantly too.
   defaults = { max_chars = 60, empty = "", async = false, animate = false },
-  style = { fg = colors.sec_fg },
+  -- No chip behind the title: hyprtoolkit sizes a text target by rendering it
+  -- against its *current* box, so a growing title makes the box crawl over
+  -- several frames even though the text itself is already instant. A tight
+  -- transparent box leaves only the text visible, which updates in one frame.
+  style = { fg = colors.sec_fg, bg = colors.transparent },
   setup = function(w)
     local icons = w.shell.icons
     local lbl = w:iconLabel({ icon_size = 14, async = w.opts.async })

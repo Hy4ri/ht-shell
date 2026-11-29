@@ -175,6 +175,9 @@ titleLabel:set(nil, "Browser")
 assert(widget.content.async == false and widget.content.value == "Browser")
 local titleMod = pluginWidget("title")
 assert(titleMod.defaults.async == false and titleMod.defaults.animate == false)
+-- The target box must stay invisible: a visible chip resizes over several
+-- frames even when the text is synchronous, which reads as lag.
+assert(titleMod.style.bg == colors.transparent)
 local titleIconLabelOpts
 local titleW = {
   shell = { icons = icons, hypr = {} },
