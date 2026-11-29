@@ -180,7 +180,17 @@ assert(type(titleMod.defaults.max_width) == "number" and titleMod.defaults.max_w
 -- Fixed-width iconLabel avoids relayouts and element rebuilds on updates.
 local fixedHt = {
   NullBuilder = builder("null"),
-  ImageBuilder = builder("image"),
+  ImageBuilder = { begin = function()
+    local el = { kind = "image", children = {} }
+    function el:setPositionMode(m) self.posMode = m end
+    function el:setPositionFlag(f) self.posFlag = f end
+    function el:setAbsolutePosition(p) self.absPos = p end
+    function el:setOpacity(o) self.opacity = o end
+    local b = {}
+    for _, k in ipairs({ "data", "size", "fitMode" }) do b[k] = function() return b end end
+    function b:commence() return el end
+    return b
+  end },
   TextBuilder = { begin = function()
     local el = { kind = "text", children = {}, w = 80 }
     function el:setText(v) self.value = v end
@@ -199,6 +209,7 @@ local fixedHt = {
   end },
   HT_SIZE_ABSOLUTE = 1, HT_SIZE_PERCENT = 2,
   HT_POSITION_ABSOLUTE = 1, HT_POSITION_FLAG_CENTER = 2,
+  HT_POSITION_FLAG_LEFT = 4, HT_POSITION_FLAG_RIGHT = 8, HT_POSITION_FLAG_VCENTER = 16,
   dynamicSize = function(...) return { ... } end,
   vec2 = function(x, y) return { x = x, y = y } end,
   color = function() end, fontSize = function() end,
@@ -221,6 +232,18 @@ assert(#fixedW.content.children == 2)
 local fixedTxt, fixedGlyph = fixedW.content.children[1], fixedW.content.children[2]
 assert(fixedTxt.value == "zsh" and fixedTxt.clamp.x == 422)
 assert(fixedGlyph.kind == "image")
+
+-- Left-aligned fixed-width iconLabel pins icon at x=0 and text right after it.
+local leftW = setmetatable({
+  ctx = { ht = fixedHt }, style = { fg = colors.fg }, opts = { align = "left" }, padding = 6,
+  setContent = function(self, content) self.content = content end,
+  onContentChanged = function() end,
+}, { __index = Widget })
+local leftLbl = leftW:iconLabel({ icon_size = 14, async = true, fixed_width = 440 })
+leftLbl:set(icons.window, "Luna - Vivaldi")
+local leftTxt, leftGlyph = leftW.content.children[1], leftW.content.children[2]
+assert(leftTxt.posFlag == (fixedHt.HT_POSITION_FLAG_LEFT | fixedHt.HT_POSITION_FLAG_VCENTER))
+assert(leftTxt.absPos.x == 18 and leftGlyph.absPos.x == 0)
 assert(titleMod.style.bg == colors.transparent)
 assert(titleMod.style.hover == colors.transparent)
 local titleIconLabelOpts

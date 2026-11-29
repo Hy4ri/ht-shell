@@ -28,6 +28,7 @@ return {
       icon_size = 14,
       async = w.opts.async,
       fixed_width = w.opts.max_width,
+      align = w.opts.align,
     })
     local lastTitle
     w:subscribe(w.shell.hypr, function(_, st)
