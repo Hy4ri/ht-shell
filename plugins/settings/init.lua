@@ -7,6 +7,9 @@ local BODY_H = 464
 local PANE_W = INNER_W - RAIL_W - 1 - 28
 local ROW_H = 46
 local CTRL_W = 300
+local FONT_PICKER_H = 196
+local FONT_ROW_H = 30
+local FONT_LIMIT = 80
 
 local CATEGORIES = { "Bar", "Widgets", "Shell", "Plugins" }
 
@@ -190,7 +193,47 @@ local function openWindow(view, shell)
     addingCol = nil,
     formOffset = 1,
     railOffset = {},
+    fontPicker = false,
+    fontUnsub = nil,
   }
+
+  -- Local search service: typing filters the font list without rebuilding the
+  -- search box, so it keeps focus. One subscriber at a time, replaced on repaint.
+  local fontSubs, fontTerm, fontFamilies = {}, "", {}
+  local fontSvc = {}
+  function fontSvc.get() return { term = fontTerm, families = fontFamilies } end
+  function fontSvc.subscribe(fn)
+    fontSubs[#fontSubs + 1] = fn
+    return function()
+      for i, cb in ipairs(fontSubs) do
+        if cb == fn then table.remove(fontSubs, i); break end
+      end
+    end
+  end
+  local function notifyFonts()
+    for _, fn in ipairs(fontSubs) do pcall(fn, fontSvc.get()) end
+  end
+  function fontSvc.setTerm(term)
+    fontTerm = tostring(term or "")
+    notifyFonts()
+  end
+  function fontSvc.refresh()
+    local list = shell.fonts and shell.fonts.list and shell.fonts.list() or {}
+    fontFamilies = type(list) == "table" and list or {}
+    table.sort(fontFamilies)
+    notifyFonts()
+  end
+  function fontSvc.match(limit)
+    local needle = fontTerm:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+    local out, total = {}, 0
+    for _, family in ipairs(fontFamilies) do
+      if needle == "" or family:lower():find(needle, 1, true) then
+        total = total + 1
+        if not limit or #out < limit then out[#out + 1] = family end
+      end
+    end
+    return out, total
+  end
 
   local activeForm, activeRail
 
@@ -316,6 +359,74 @@ local function openWindow(view, shell)
     state.note = "Saved and applied."
     state.noteWarn = false
     paint(state.formOffset)
+  end
+
+  local function paintFontPicker(pane, field, offsetFn)
+    local listH = FONT_PICKER_H - 32 - 34 - 10
+    local head = pane:split(32, 8)
+    head.left:text("System fonts", { role = "heading" })
+    head.right:button("Done", {
+      width = 76, height = 28,
+      variant = "ghost",
+      onClick = function()
+        state.fontPicker = false
+        paint(offsetFn())
+      end,
+    })
+    local search = pane:split(34, 0)
+    search.left:input({
+      width = PANE_W - 8,
+      height = 32,
+      value = fontSvc.get().term,
+      placeholder = "Search fonts",
+      onChange = function(txt) fontSvc.setTerm(txt) end,
+    })
+
+    local list = pane:column({ gap = 6, width = PANE_W, height = listH })
+    local function render()
+      list:clear()
+      local form = list:form({
+        width = PANE_W, height = listH, rowHeight = FONT_ROW_H, scrollGap = 8,
+      })
+      local current = state.draft[field.id]
+      if current == nil then current = field.base or "" end
+      local function choose(family)
+        setDraft(field, family)
+        state.fontPicker = false
+        paint(1)
+      end
+      local defaultRow = form:row()
+      defaultRow.right:button("Default (Sans Serif)", {
+        width = form.width, height = 28,
+        variant = "ghost", alignLeft = true,
+        selected = current == "",
+        onClick = function() choose("") end,
+      })
+      local matches, total = fontSvc.match(FONT_LIMIT)
+      for _, family in ipairs(matches) do
+        local row = form:row()
+        row.right:button(family, {
+          width = form.width, height = 28,
+          variant = family == current and "secondary" or "ghost",
+          selected = family == current,
+          alignLeft = true,
+          onClick = function() choose(family) end,
+        })
+      end
+      local hintRow = form:row()
+      if total == 0 then
+        hintRow.right:text("No fonts match that search.", { role = "caption" })
+      elseif total > FONT_LIMIT then
+        hintRow.right:text(("Showing %d of %d fonts. Keep typing to narrow."):format(FONT_LIMIT, total),
+          { role = "caption" })
+      else
+        hintRow.right:text(("%d fonts"):format(total), { role = "caption" })
+      end
+      form:finish(1)
+    end
+    if state.fontUnsub then state.fontUnsub() end
+    state.fontUnsub = fontSvc.subscribe(render)
+    render()
   end
 
   local function paintPositions(pane, prefs, contentH)
@@ -560,15 +671,30 @@ local function openWindow(view, shell)
       return
     end
 
+    local hasFonts = field.id == "font.family" and type(shell.fonts) == "table"
+      and type(shell.fonts.list) == "function"
     row.right:input({
-      width = CTRL_W,
+      width = hasFonts and (CTRL_W - 84) or CTRL_W,
       height = 34,
       value = tostring(raw),
-      placeholder = field.rule == "list" and "All monitors" or "Default",
+      placeholder = field.rule == "list" and "All monitors"
+        or (hasFonts and "Default (Sans Serif)" or "Default"),
       onChange = function(txt)
         setDraft(field, txt)
       end,
     })
+    if hasFonts then
+      row.right:button(state.fontPicker and "Hide" or "Browse", {
+        width = 78, height = 34,
+        variant = "secondary",
+        selected = state.fontPicker == true,
+        onClick = function()
+          state.fontPicker = not state.fontPicker
+          if state.fontPicker then fontSvc.refresh() end
+          paint(formOffsetFn())
+        end,
+      })
+    end
   end
 
   local function paintPluginsPane(pane, plugins, chosenIdx, contentH)
@@ -659,6 +785,11 @@ local function openWindow(view, shell)
   end
 
   paint = function(keepOffset)
+    if state.fontUnsub then
+      state.fontUnsub()
+      state.fontUnsub = nil
+    end
+    local fontPickerOpen = false
     if activeRail and activeRail.getOffset then
       state.railOffset[state.category] = activeRail:getOffset()
     end
@@ -734,6 +865,7 @@ local function openWindow(view, shell)
           if state.category == cat then return end
           state.category = cat
           state.expanded = nil
+          state.fontPicker = false
           state.addingCol = nil
           paint(1)
         end,
@@ -835,6 +967,7 @@ local function openWindow(view, shell)
             if chosen == i then return end
             state.selected[state.category] = i
             state.expanded = nil
+            state.fontPicker = false
             state.addingCol = nil
             paint(1)
           end,
@@ -872,7 +1005,18 @@ local function openWindow(view, shell)
           local hintRow = pane:split(22, 0)
           hintRow.left:text(activeGroupObj.hint, { role = "caption", clamp = PANE_W - 8 })
         end
+        if state.fontPicker then
+          for _, f in ipairs(activeGroupObj.fields or {}) do
+            if f.id == "font.family" and type(shell.fonts) == "table"
+                and type(shell.fonts.list) == "function" then
+              fontPickerOpen = true
+              break
+            end
+          end
+        end
+        local pickerH = fontPickerOpen and FONT_PICKER_H or 0
         local contentH = BODY_H - 38 - 6 - (hasHint and 28 or 0)
+          - pickerH - (fontPickerOpen and 8 or 0)
 
         if activeGroupObj.layoutEditor then
           paintPositions(pane, prefs, contentH)
@@ -886,6 +1030,14 @@ local function openWindow(view, shell)
             end
           end
           form:finish(state.formOffset)
+          if fontPickerOpen then
+            for _, field in ipairs(activeGroupObj.fields or {}) do
+              if field.id == "font.family" then
+                paintFontPicker(pane, field, offsetFn)
+                break
+              end
+            end
+          end
         end
       else
         pane:text("No settings in this section.", { role = "caption" })

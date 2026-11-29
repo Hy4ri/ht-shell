@@ -933,6 +933,103 @@ local function testRounding()
     "corner radius must not have per-section Settings fields")
 end
 
+local function testFonts()
+  local Fonts = require("lib.fonts")
+  local parsed = Fonts.parse("DejaVu Sans,DejaVu Sans Mono\nLiberation Serif\nDejaVu Sans\n")
+  eq(#parsed, 3)
+  eq(parsed[1], "DejaVu Sans")
+  eq(parsed[2], "DejaVu Sans Mono")
+  eq(parsed[3], "Liberation Serif")
+  local util = require("lib.util")
+  local capture = util.capture
+  util.capture = function() return "DejaVu Sans,DejaVu Sans Mono\nLiberation Serif\n" end
+  Fonts.invalidate()
+  local hits = Fonts.match("deja")
+  eq(#hits, 2)
+  eq(hits[1], "DejaVu Sans")
+  eq(#Fonts.match("sans", 1), 1)
+  util.capture = capture
+  Fonts.invalidate()
+end
+
+local function testFontPicker()
+  local Config = require("lib.config")
+  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local configPath, prefsPath = os.tmpname(), os.tmpname()
+  os.remove(prefsPath)
+  local file = assert(io.open(configPath, "w"))
+  assert(file:write("return {}\n")); assert(file:close())
+  local _, prefs = Config.load(configPath, prefsPath)
+  local buttons, inputs = {}, {}
+  local function makeView()
+    local v = {}
+    function v:clear() end
+    function v:text() end
+    function v:separator() end
+    function v:spacer() end
+    function v:relayout() end
+    function v:scroll() return makeView() end
+    function v:button(label, opts)
+      local item = { label = label, opts = opts or {} }
+      buttons[#buttons + 1] = item
+      return item
+    end
+    function v:input(opts)
+      local item = { opts = opts or {} }
+      inputs[#inputs + 1] = item
+      return item
+    end
+    function v:split() return { left = makeView(), right = makeView() } end
+    function v:row() return makeView() end
+    function v:column() return makeView() end
+    function v:form(opts)
+      local form = { width = opts and opts.width or 200 }
+      function form:row() return { left = makeView(), right = makeView() } end
+      function form:finish() end
+      function form:getOffset() return 1 end
+      function form:reveal() end
+      return form
+    end
+    return v
+  end
+  local function lastButton(label)
+    for i = #buttons, 1, -1 do if buttons[i].label == label then return buttons[i] end end
+  end
+  local function lastInput(placeholder)
+    for i = #inputs, 1, -1 do if inputs[i].opts.placeholder == placeholder then return inputs[i] end end
+  end
+  local saved
+  local shell = {
+    preferences = function() return prefs end,
+    plugins = function() return { order = {}, byId = {} } end,
+    saveSettings = function(values) saved = values; return true end,
+    panel = { close = function() end },
+    fonts = {
+      list = function()
+        return { "DejaVu Sans Mono", "DejaVu Sans", "DejaVu Serif", "Liberation Sans" }
+      end,
+    },
+  }
+  mod.panel.open(makeView(), shell)
+  lastButton("Shell").opts.onClick()
+  local browse = lastButton("Browse")
+  assert(browse, "font field needs a browse button")
+  browse.opts.onClick()
+  local search = lastInput("Search fonts")
+  assert(search, "font picker needs a search field")
+  buttons, inputs = {}, {}
+  search.opts.onChange("deja")
+  assert(lastButton("DejaVu Sans"))
+  assert(lastButton("DejaVu Sans Mono"))
+  assert(not lastButton("Liberation Sans"))
+  lastButton("DejaVu Sans").opts.onClick()
+  lastButton("Save").opts.onClick()
+  eq(saved["font.family"], "DejaVu Sans")
+  os.remove(configPath); os.remove(prefsPath)
+end
+
+testFonts()
+testFontPicker()
 testRounding()
 testColorRoles()
 testModalInputSizing()

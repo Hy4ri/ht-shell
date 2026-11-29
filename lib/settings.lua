@@ -51,7 +51,7 @@ local shell = {
     field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
     field("panel.position", choices({"center", "Center"}, {"click", "At click"}), "Panel position"),
     field("rounding", number(0, 128), "Corner radius (px)"),
-  }},
+  }, "Pick a system font from the list or type any Pango font description. Blank uses the toolkit default."},
   {"Wallpaper", "wallpaper", {
     field("enabled", "boolean"), field("dir", "text", "Image folder"), field("path", "text?", "Default image path"),
     field("fit", choices("cover", "contain", "stretch", "tile")), field("background", "color", "Fallback color"),

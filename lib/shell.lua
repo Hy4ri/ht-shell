@@ -60,6 +60,12 @@ function M.bind(shell, app)
     if not plugin then return nil end
     return require("lib.plugin").pluginValue(plugin, key, app.pluginConfig)
   end
+  shell.fonts = {
+    list = function()
+      local ok, fonts = pcall(require, "lib.fonts")
+      return ok and fonts.families() or {}
+    end,
+  }
   shell.log = function(fmt, ...) require("lib.util").log("plugin", fmt, ...) end
   shell.plugins = function() return app.plugins end
   shell.preferences = function() return app.preferences end

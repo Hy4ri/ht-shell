@@ -35,8 +35,10 @@ It is the single corner radius for the bar, widget targets, panels, toasts, menu
 Full-bleed surfaces (wallpaper, lock-screen backgrounds) stay square.
 
 Set `font.family = "Fira Code"` in `config.lua`, or **Font family** in Settings, to change
-the font used by the bar and panels. Pango font descriptions work (for example,
-`"DejaVu Sans Mono"`); leave it blank for the toolkit default, Sans Serif.
+the font used by the bar and panels. Settings lists the installed font families: click
+**Browse**, type in **Search fonts** to filter the list, then pick one. Any Pango font
+description works (for example, `"DejaVu Sans Mono"`); leave it blank for the toolkit
+default, Sans Serif.
 Reopen any already-open panel to pick up a new font.
 The stock bar uses built-in vector icons, so it needs no icon theme or patched font.
 It keeps values like volume, battery, time, and temperature next to their icons.
