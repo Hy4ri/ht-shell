@@ -63,6 +63,22 @@ function M.bind(shell, app)
   shell.log = function(fmt, ...) require("lib.util").log("plugin", fmt, ...) end
   shell.plugins = function() return app.plugins end
   shell.preferences = function() return app.preferences end
+  shell.saveSettings = function(values)
+    local Settings = require("lib.settings")
+    local model = app.preferences
+    if not model then return nil, "Settings are not loaded." end
+    local existing, revision = Settings.read(model.path)
+    if not existing then return nil, revision or "Settings file unreadable. Fix it on disk before saving." end
+    local written, err, id, problems = Settings.commit(model, values, revision)
+    if not written then return nil, err, id, problems end
+    local nextConfig, nextModel = model.build(values)
+    local applied, applyErr = xpcall(function() app.applySettings(nextConfig, nextModel) end, debug.traceback)
+    if not applied then
+      require("lib.util").log("error", "applying settings: %s", applyErr)
+      return nil, "Saved, but applying failed."
+    end
+    return true
+  end
   if shell.power and shell.power.execute then
     local execute = shell.power.execute
     shell.power.execute = function(id, opts) return execute(id, app, opts) end

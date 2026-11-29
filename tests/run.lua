@@ -247,10 +247,26 @@ local function testSettings()
   local original = assert(io.open(configPath))
   eq(original:read("a"), source); original:close()
 
-  local ok, _, key = model.validate({["bar.size"] = "-8"})
-  eq(ok, nil); eq(key, "bar.size")
+  local ok, err, key, problems = model.validate({
+    ["bar.size"] = "-8",
+    ["bar.position"] = "somewhere",
+  })
+  eq(ok, nil); eq(key, "bar.position")
+  eq(err, "Bar / Layout & style / Position: Choose one of the listed values.")
+  eq(#problems, 2)
+  eq(problems[2].id, "bar.size")
+  eq(problems[2].where, "Bar / Layout & style / Thickness (px)")
+  local sizePlace = Settings.locate(model, "bar.size")
+  eq(sizePlace.category, "Bar"); eq(sizePlace.title, "Layout & style"); eq(sizePlace.row, 1)
+  local sectionPlace = Settings.locate(model, "widget.clock.1.section")
+  eq(sectionPlace.category, "Widgets"); eq(sectionPlace.placement, true)
   assert(not model.validate({["widget.clock.1.options.format"] = "%\0"}))
   assert(not model.validate({["bar.position"] = "somewhere"}))
+  local before = assert(io.open(prefsPath, "rb")):read("a")
+  local committed, commitErr, commitKey = Settings.commit(model, {["bar.size"] = "-8"}, revision)
+  eq(committed, nil); eq(commitKey, "bar.size")
+  eq(commitErr, "Bar / Layout & style / Thickness (px): Enter a whole number from 1 to 256.")
+  eq(assert(io.open(prefsPath, "rb")):read("a"), before)
   assert(Settings.save(prefsPath, {["bar.size"] = "-8", ["bar.position"] = "left"}, revision))
   cfg = Config.load(configPath, prefsPath)
   eq(cfg.bar.size, 25); eq(cfg.bar.position, "left")
@@ -547,6 +563,58 @@ Display 1
   eq(cur, nil); eq(max, nil)
 end
 
+local function testSettingsWindow()
+  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local items = {}
+  local view = {}
+  function view:clear() items = {} end
+  function view:text(str, opts) items[#items + 1] = {kind = "text", text = str, opts = opts} end
+  function view:button(label, opts) items[#items + 1] = {kind = "button", label = label, opts = opts} end
+  function view:input(opts) items[#items + 1] = {kind = "input", opts = opts} end
+  local wrote = false
+  local shell = {
+    preferences = function()
+      return {
+        fields = {
+          {id = "bar.size", title = "Thickness (px)", base = "32", rule = {min = 1, max = 256},
+            where = "Bar / Layout & style / Thickness (px)"},
+        },
+        validate = function(values)
+          if values["bar.size"] == "-8" then
+            return nil, "Bar / Layout & style / Thickness (px): Enter a whole number from 1 to 256.",
+              "bar.size", {{
+                id = "bar.size", title = "Thickness (px)",
+                where = "Bar / Layout & style / Thickness (px)",
+                message = "Enter a whole number from 1 to 256.",
+              }}
+          end
+          return true
+        end,
+      }
+    end,
+    saveSettings = function() wrote = true; return true end,
+    panel = {close = function() end},
+  }
+  mod.panel.open(view, shell)
+  local input, save
+  for _, item in ipairs(items) do
+    if item.kind == "input" then input = item end
+    if item.kind == "button" and item.label == "Save" then save = item end
+  end
+  assert(input and save)
+  input.opts.onChange("-8")
+  save.opts.onClick()
+  eq(wrote, false)
+  local marked, notice = false, false
+  for _, item in ipairs(items) do
+    if item.kind == "text" and item.text:find("Not saved", 1, true) then notice = item.text end
+    if item.kind == "text" and item.text:find("Thickness", 1, true) and item.opts then marked = true end
+  end
+  eq(notice, "Not saved. Bar / Layout & style / Thickness (px): Enter a whole number from 1 to 256.")
+  eq(marked, true)
+end
+
+testSettingsWindow()
 testTriggers()
 testPower()
 testBrightness()

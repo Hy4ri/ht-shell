@@ -262,14 +262,19 @@ local function encode(value)
 end
 
 local function group(model, category, title, hint, action, actionLabel)
-  local g = {title = title, fields = {}, hint = hint, action = action, actionLabel = actionLabel}
+  local g = {category = category, title = title, fields = {}, hint = hint, action = action, actionLabel = actionLabel}
   local list = model.groups[category]
   list[#list + 1] = g
   return g
 end
 
 local function add(model, g, id, definition, value, apply)
-  local f = {id = id, title = definition[3], rule = definition[2], base = encode(value), apply = apply}
+  local title = definition[3]
+  local f = {
+    id = id, title = title, rule = definition[2], base = encode(value), apply = apply,
+    category = g.category, group = g.title,
+    where = g.category .. " / " .. g.title .. " / " .. title,
+  }
   g.fields[#g.fields + 1] = f
   model.fields[#model.fields + 1] = f
   model.fieldById[id] = f
@@ -550,16 +555,53 @@ function M.model(config, values)
   end
 
   function model.validate(values)
+    local problems = {}
     for _, f in ipairs(model.fields) do
       local raw = values[f.id]
       if raw ~= nil then
         local ok, _, err = parse(f.rule, raw)
-        if not ok then return nil, f.title .. ": " .. err, f.id end
+        if not ok then
+          problems[#problems + 1] = {
+            id = f.id, title = f.title, message = err, where = f.where,
+            category = f.category, group = f.group,
+          }
+        end
       end
     end
-    return true
+    if #problems == 0 then return true end
+    local first = problems[1]
+    return nil, first.where .. ": " .. first.message, first.id, problems
   end
   return model
+end
+
+-- Where a field is drawn. Section and order are hidden until they fail.
+function M.locate(model, id)
+  for _, category in ipairs({"Bar", "Widgets", "Shell"}) do
+    for gi, g in ipairs(model.groups[category] or {}) do
+      local shown = 0
+      for _, f in ipairs(g.fields) do
+        local hidden = f.id:match("%.section$") or f.id:match("%.order$")
+        if f.id == id then
+          return {
+            category = category, group = gi, title = g.title, row = shown,
+            placement = hidden and true or false, entry = g.entry,
+          }
+        end
+        if not hidden then shown = shown + 1 end
+      end
+    end
+  end
+end
+
+-- Validate first. A bad value is not written.
+function M.commit(model, values, revision)
+  if not model or not model.validate or not model.path then return nil, "Settings are not loaded." end
+  local ok, err, id, problems = model.validate(values)
+  if not ok then return nil, err, id, problems end
+  local written, writeErr = M.save(model.path, values, revision)
+  if not written then return nil, writeErr end
+  return written
 end
 
 local HEADER = "ht-shell-settings-v1\n"
