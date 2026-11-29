@@ -10,11 +10,11 @@ local function presentation(w, st)
   local custom = w.opts and w.opts.icons
   local opts = w.opts or {}
   if not st.available then
-    return icons.pick(custom, "unavailable", "bluetooth_off"), nil, colors.text.muted
+    return icons.pick(custom, "unavailable", "bluetooth_off"), nil, colors.muted
   end
   if not st.powered then
     if opts.hide_when_off then return nil end
-    return icons.pick(custom, "off", "bluetooth_off"), nil, colors.text.muted
+    return icons.pick(custom, "off", "bluetooth_off"), nil, colors.muted
   end
   local connected = st.connected or {}
   if #connected == 1 then

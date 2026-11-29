@@ -140,7 +140,7 @@ local function paintMain(pane, shell)
   end
   pane:text(table.concat(metaParts, "  ·  "), {
     role = "caption",
-    color = colors.text.secondary,
+    color = colors.sec_fg,
     clamp = PANE_W - 8,
   })
 
@@ -277,7 +277,7 @@ local function paintBluetooth(pane, shell)
   local bt = shell.bluetooth or {}
   local st = safeGet(bt)
   if st.available == false then
-    pane:text("Bluetooth adapter unavailable.", { role = "caption", color = colors.text.muted })
+    pane:text("Bluetooth adapter unavailable.", { role = "caption", color = colors.muted })
     return
   end
 
@@ -325,12 +325,12 @@ local function paintBluetooth(pane, shell)
   if #devices == 0 then
     pane:text(st.powered and "No devices found. Click Scan to discover nearby devices."
       or "Bluetooth is off.", {
-      role = "caption", color = colors.text.muted,
+      role = "caption", color = colors.muted,
     })
     return
   end
 
-  pane:text(string.format("Devices (%d)", #devices), { role = "caption", color = colors.text.muted })
+  pane:text(string.format("Devices (%d)", #devices), { role = "caption", color = colors.muted })
 
   local form = pane:form({ width = PANE_W, height = BODY_H - 90, rowHeight = 42, scrollGap = 10 })
   for _, dev in ipairs(devices) do
@@ -386,7 +386,7 @@ local function paintWifi(pane, shell)
     local info = p.ssid or p.name or p.iface or "Connected"
     if p.signal then info = info .. string.format(" · %d%%", p.signal) end
     if p.ip4 then info = info .. " · " .. p.ip4 end
-    connRow.left:text(info, { role = "caption", color = colors.text.secondary, clamp = PANE_W - 140 })
+    connRow.left:text(info, { role = "caption", color = colors.sec_fg, clamp = PANE_W - 140 })
     if p.iface and net.disconnectDevice then
       connRow.right:button("Disconnect", {
         width = 124, height = 32,
@@ -403,7 +403,7 @@ local function paintWifi(pane, shell)
 
   if not wifiOn then
     pane:text("Turn on Wi-Fi to browse nearby networks.", {
-      role = "caption", color = colors.text.muted,
+      role = "caption", color = colors.muted,
     })
     return
   end
@@ -411,12 +411,12 @@ local function paintWifi(pane, shell)
   local aps = st.access_points or st.aps or {}
   if #aps == 0 then
     pane:text("No Wi-Fi networks found. Click Scan to refresh.", {
-      role = "caption", color = colors.text.muted,
+      role = "caption", color = colors.muted,
     })
     return
   end
 
-  pane:text(string.format("Available networks (%d)", #aps), { role = "caption", color = colors.text.muted })
+  pane:text(string.format("Available networks (%d)", #aps), { role = "caption", color = colors.muted })
   local formH = BODY_H - (st.connected and p and 132 or 90)
   local form = pane:form({ width = PANE_W, height = formH, rowHeight = 42, scrollGap = 10 })
   for _, ap in ipairs(aps) do
@@ -475,7 +475,7 @@ local function paintNotifications(pane, shell)
   pane:separator()
 
   if not hasItems then
-    pane:text("No notifications.", { role = "caption", color = colors.text.muted })
+    pane:text("No notifications.", { role = "caption", color = colors.muted })
     return
   end
 
@@ -507,7 +507,7 @@ local function paintBrightness(pane, shell)
     or (st.primary and { st.primary } or {})
 
   if #displays == 0 then
-    pane:text("No controllable displays detected.", { role = "caption", color = colors.text.muted })
+    pane:text("No controllable displays detected.", { role = "caption", color = colors.muted })
   else
     local minPct = (bri.minPercent and bri.minPercent()) or 1
     local step = (bri.step and bri.step()) or 5
@@ -561,7 +561,7 @@ local function paintBrightness(pane, shell)
   if bri.rescan then
     pane:spacer(4)
     local rRow = pane:split(34, 8)
-    rRow.left:text("Display list", { role = "caption", color = colors.text.muted })
+    rRow.left:text("Display list", { role = "caption", color = colors.muted })
     rRow.right:button("Rescan", {
       width = 102, height = 32,
       variant = "secondary",
@@ -611,7 +611,7 @@ local function paintVolume(pane, shell)
       if item.is_default then curVal = item.id end
     end
     local devRow = pane:split(36, 8)
-    devRow.left:text("Output device", { role = "caption", color = colors.text.secondary, clamp = 124 })
+    devRow.left:text("Output device", { role = "caption", color = colors.sec_fg, clamp = 124 })
     devRow.right:select(opts, {
       value = curVal,
       width = PANE_W - 134,
@@ -660,7 +660,7 @@ local function paintVolume(pane, shell)
       if item.is_default then curVal = item.id end
     end
     local micRow = pane:split(36, 8)
-    micRow.left:text("Input device", { role = "caption", color = colors.text.secondary, clamp = 124 })
+    micRow.left:text("Input device", { role = "caption", color = colors.sec_fg, clamp = 124 })
     micRow.right:select(opts, {
       value = curVal,
       width = PANE_W - 134,
@@ -836,7 +836,7 @@ return {
   id = "control_center",
   widget = {
     defaults = { tooltip = "Control Center" },
-    style = { selected = colors.bar.selected },
+    style = { selected = colors.accent_bg },
     setup = function(w)
       w:setContent(w:icon(w.opts.label or w.shell.icons.sliders))
     end,

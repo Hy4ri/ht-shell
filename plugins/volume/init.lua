@@ -4,7 +4,7 @@ local function presentation(w, st)
   local icons = w.shell.icons
   local custom = w.opts and w.opts.icons
   if not st.available or not st.sink then
-    return icons.pick(custom, "unavailable", "volume_off"), nil, colors.text.muted
+    return icons.pick(custom, "unavailable", "volume_off"), nil, colors.muted
   end
   local sink = st.sink
   local pct = sink.percent or 0
@@ -34,7 +34,7 @@ return {
       show_percent_when_muted = false,
       show_mic_muted = false,
     },
-    style = { selected = colors.bar.selected },
+    style = { selected = colors.accent_bg },
     setup = function(w)
       local audio = w.shell.audio
       w.data = {}
@@ -89,7 +89,7 @@ return {
       view:bind(audio, function(v, st)
         local sink = st.sink or {}
         v:text(sink.name or "Output")
-        if sink.muted then v:text("Muted", { role = "caption", color = colors.text.warning }) end
+        if sink.muted then v:text("Muted", { role = "caption", color = colors.warning }) end
         v:button(sink.muted and "Unmute" or "Mute", { onClick = function()
           if audio.toggleMute then audio.toggleMute("@DEFAULT_AUDIO_SINK@") end
         end })

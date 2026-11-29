@@ -107,14 +107,14 @@ local M = {}
 local function applyPalette(palette, ht)
   if not palette or not palette.setColor or not ht then return end
   local map = {
-    background = colors.bg_overlay,
+    background = colors.sec_bg,
     base = colors.bg_deep,
     alternateBase = colors.surface,
     text = colors.fg,
-    brightText = colors.fg_strong,
-    linkText = colors.accent_bright,
+    brightText = colors.fg,
+    linkText = colors.accent,
     accent = colors.accent,
-    accentSecondary = colors.accent_bright,
+    accentSecondary = colors.accent,
   }
   for name, hex in pairs(map) do
     local c = util.hex(ht, hex)

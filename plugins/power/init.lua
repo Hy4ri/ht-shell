@@ -63,7 +63,7 @@ return {
             end
             if power.needsConfirm and power.needsConfirm(act.id) and pending ~= act.id then
               pending = act.id
-              view:text(act.label .. "? Click again", { role = "caption", color = colors.status_warning })
+              view:text(act.label .. "? Click again", { role = "caption", color = colors.warning })
               return
             end
             if shell.panel and shell.panel.close then shell.panel.close() end

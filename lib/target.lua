@@ -48,8 +48,8 @@ function Target.new(ctx, opts)
   local s = self.style
   self.colors = {
     bg = util.hex(ht, s.bg) or util.hex(ht, colors.transparent),
-    hover = util.hex(ht, s.hover) or util.hex(ht, colors.bar.hover),
-    active = util.hex(ht, s.active) or util.hex(ht, colors.bar.pressed),
+    hover = util.hex(ht, s.hover) or util.hex(ht, colors.hover),
+    active = util.hex(ht, s.active) or util.hex(ht, colors.pressed),
     selected = util.hex(ht, s.selected),
   }
 

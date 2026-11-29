@@ -93,7 +93,7 @@ function Widget:trayIcon(it)
     img:setPositionFlag(self.vertical and ht.HT_POSITION_FLAG_HCENTER or ht.HT_POSITION_FLAG_VCENTER, true)
     return img
   end
-  return self:text(((it.title or it.id or "?"):match("%w") or "?"):upper(), { color = colors.text.emphasis })
+  return self:text(((it.title or it.id or "?"):match("%w") or "?"):upper(), { color = colors.fg })
 end
 
 function Widget:action(name, ...)
@@ -182,7 +182,7 @@ function Widget:icon(icon, o)
   if type(icon) == "string" then return self:text(icon, o) end
   local ht = self.ctx.ht
   local px = o.icon_size or 16
-  local svg = icons.svg(icon, o.color or self.style.fg, px) or icons.svg(icon, colors.text.primary, px)
+  local svg = icons.svg(icon, o.color or self.style.fg, px) or icons.svg(icon, colors.fg, px)
   return ht.ImageBuilder.begin()
     :data(svg)
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px))

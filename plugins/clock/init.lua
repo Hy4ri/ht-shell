@@ -4,7 +4,7 @@ local colors = require("colors")
 
 return {
   api = 1,
-  style = { bg = colors.chip.bg, fg = colors.chip.fg },
+  style = { bg = colors.surface, fg = colors.fg },
   defaults = {
     format = nil,
     alt_format = nil,
@@ -16,7 +16,7 @@ return {
     local use24h = w.ctx and w.ctx.format24h == true
     local defaultFmt = use24h and "%H:%M" or "%I:%M %p"
     local defaultAlt = use24h and "%a %d %b  %H:%M:%S" or "%a %d %b  %I:%M:%S %p"
-    local lbl = w:iconLabel({ color = colors.chip.icon, text_color = w.style.fg })
+    local lbl = w:iconLabel({ color = colors.sec_fg, text_color = w.style.fg })
     local function tick()
       local fmt = w.data.alt and (w.opts.alt_format or defaultAlt) or (w.opts.format or defaultFmt)
       lbl:set(icons.clock, os.date(fmt))

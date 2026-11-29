@@ -6,9 +6,9 @@ local function presentation(w, st)
   local opts = w.opts or {}
   if not st.ready or not st.next_prayer then
     if st.error and not st.loading then
-      return icons.prayer, opts.error_text or "!", colors.text.warning
+      return icons.prayer, opts.error_text or "!", colors.warning
     end
-    return icons.prayer, opts.loading_text or "…", colors.text.muted
+    return icons.prayer, opts.loading_text or "…", colors.muted
   end
   local next_prayer = st.next_prayer
   local left = prayers.formatRemaining(next_prayer.remaining_sec)
@@ -20,7 +20,7 @@ return {
   id = "prayers",
   widget = {
     defaults = { show_name = false, tooltip = "Prayer times" },
-    style = { selected = colors.bar.selected },
+    style = { selected = colors.accent_bg },
     setup = function(w)
       w.data = {}
       w.data.lbl = w:iconLabel()

@@ -15,7 +15,7 @@ local function presentation(w, st)
   local custom = w.opts and w.opts.icons
   local d = targetDisplay(w, st)
   if not st or not st.available or not d then
-    return icons.pick(custom, "unavailable", "brightness_low"), nil, colors.text.muted
+    return icons.pick(custom, "unavailable", "brightness_low"), nil, colors.muted
   end
   local pct = d.percent or 0
   local key = pct <= 33 and "low" or pct <= 66 and "mid" or "high"

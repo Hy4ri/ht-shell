@@ -24,16 +24,16 @@ local LAYERS = { background = 0, bottom = 1, top = 2, overlay = 3 }
 local ANCHOR_ALL = 1 | 2 | 4 | 8
 
 Modal.THEME = {
-  backdrop       = colors.card.backdrop,
-  bg             = colors.card.bg,
-  border         = colors.card.border,
-  surface        = colors.button.bg,
-  surface_hover  = colors.button.hover,
-  surface_active = colors.button.pressed,
-  accent         = colors.card.border_critical,
-  danger_hover   = colors.button.danger,
-  fg             = colors.button.fg,
-  muted          = colors.text.muted,
+  backdrop       = colors.scrim,
+  bg             = colors.sec_bg,
+  border         = colors.border,
+  surface        = colors.surface,
+  surface_hover  = colors.hover,
+  surface_active = colors.pressed,
+  accent         = colors.accent,
+  danger_hover   = colors.danger,
+  fg             = colors.fg,
+  muted          = colors.muted,
   radius         = 12,
   control_radius = 8,
   pad            = 14,
@@ -44,33 +44,33 @@ Modal.THEME = {
 
 local BUTTONS = {
   row = {
-    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
-    fg = colors.button.fg, border = colors.button.border, align_left = true,
+    bg = colors.surface, hover = colors.hover, active = colors.pressed,
+    fg = colors.fg, border = colors.border, align_left = true,
   },
   default = {
-    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
-    fg = colors.button.fg, border = colors.card.border, align_left = false,
+    bg = colors.surface, hover = colors.hover, active = colors.pressed,
+    fg = colors.fg, border = colors.border, align_left = false,
   },
   secondary = {
-    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
-    fg = colors.button.fg, border = colors.button.border, align_left = false,
+    bg = colors.surface, hover = colors.hover, active = colors.pressed,
+    fg = colors.fg, border = colors.border, align_left = false,
   },
   active = {
-    bg = colors.button.bg, hover = colors.button.hover, active = colors.button.pressed,
-    fg = colors.fg_strong, border = colors.border_hover, align_left = false,
+    bg = colors.surface, hover = colors.hover, active = colors.pressed,
+    fg = colors.fg, border = colors.border, align_left = false,
   },
   primary = {
-    bg = colors.accent, hover = colors.button.danger, active = colors.danger,
-    fg = colors.fg_strong, border = colors.accent, align_left = false,
+    bg = colors.accent, hover = colors.danger, active = colors.danger,
+    fg = colors.fg, border = colors.accent, align_left = false,
   },
   danger = {
-    bg = colors.danger, hover = colors.button.danger, active = colors.danger,
-    fg = colors.button.danger_fg, hover_fg = colors.fg_strong, border = colors.card.border_critical,
+    bg = colors.danger, hover = colors.danger, active = colors.danger,
+    fg = colors.fg, hover_fg = colors.fg, border = colors.accent,
     align_left = false,
   },
   ghost = {
-    bg = colors.transparent, hover = colors.hover, active = colors.active,
-    fg = colors.fg_muted, border = colors.transparent, border_width = 0, align_left = false,
+    bg = colors.transparent, hover = colors.hover, active = colors.pressed,
+    fg = colors.muted, border = colors.transparent, border_width = 0, align_left = false,
   },
 }
 
@@ -116,13 +116,13 @@ function Modal.button(ht, label, opts)
   if alignLeft == nil then alignLeft = variant.align_left end
   local hovered, pressed = false, false
   local selected = opts.selected and true or false
-  local bgNorm = util.hex(ht, not enabled and colors.card.bg or (selected and colors.bar.selected or (opts.bg or variant.bg)))
+  local bgNorm = util.hex(ht, not enabled and colors.sec_bg or (selected and colors.accent_bg or (opts.bg or variant.bg)))
   local bgHov = util.hex(ht, opts.hover or variant.hover)
   local bgAct = util.hex(ht, opts.active or variant.active)
-  local fgRest = util.hex(ht, not enabled and colors.fg_muted or (selected and colors.fg_strong or (opts.fg or variant.fg)))
-  local fgHov = util.hex(ht, opts.hover_fg or variant.hover_fg or (selected and colors.fg_strong or (opts.fg or variant.fg)))
-  local borderCol = util.hex(ht, not enabled and colors.border_subtle or (selected and colors.accent or (opts.border or variant.border)))
-  local focusCol = util.hex(ht, opts.focus_color or colors.accent_bright)
+  local fgRest = util.hex(ht, not enabled and colors.muted or (selected and colors.fg or (opts.fg or variant.fg)))
+  local fgHov = util.hex(ht, opts.hover_fg or variant.hover_fg or (selected and colors.fg or (opts.fg or variant.fg)))
+  local borderCol = util.hex(ht, not enabled and colors.border or (selected and colors.accent or (opts.border or variant.border)))
+  local focusCol = util.hex(ht, opts.focus_color or colors.accent)
   local borderW = opts.border_width
   if borderW == nil then borderW = selected and 1 or (variant.border_width ~= nil and variant.border_width or 1) end
 
@@ -195,9 +195,9 @@ end
 
 -- Vertically centered text helper for modal rows.
 local TEXT_ROLES = {
-  title = { font = "HT_FONT_H3", color = colors.fg_strong },
+  title = { font = "HT_FONT_H3", color = colors.fg },
   body = { font = "HT_FONT_TEXT", color = colors.fg },
-  caption = { font = "HT_FONT_SMALL", color = colors.fg_muted },
+  caption = { font = "HT_FONT_SMALL", color = colors.muted },
 }
 
 function Modal.text(ht, str, opts)
@@ -309,9 +309,9 @@ function Modal.slider(ht, opts, backend)
     return el
   end
   local track = bar(colors.bg_deep, 8)
-  local fill = bar(colors.accent_bright, 8)
+  local fill = bar(colors.accent, 8)
   local thumb = ht.RectangleBuilder.begin()
-    :color(function() return util.hex(ht, colors.fg_strong) end)
+    :color(function() return util.hex(ht, colors.fg) end)
     :borderColor(function() return util.hex(ht, colors.accent) end)
     :borderThickness(2)
     :rounding(8)
@@ -557,7 +557,7 @@ function Modal.new(ctx, opts)
       :commence()
     shell:addChild(header)
 
-    local title = Modal.text(ht, opts.title, { role = "body", color = colors.fg_strong, vcenter = false, fill = false })
+    local title = Modal.text(ht, opts.title, { role = "body", color = colors.fg, vcenter = false, fill = false })
     title:setPositionMode(ht.HT_POSITION_ABSOLUTE)
     title:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
     title:setMargin(T.pad)
@@ -575,7 +575,7 @@ function Modal.new(ctx, opts)
     header:addChild(close)
 
     local rule = ht.RectangleBuilder.begin()
-      :color(function() return util.hex(ht, colors.border_subtle) end)
+      :color(function() return util.hex(ht, colors.border) end)
       :borderThickness(0)
       :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 1))
       :commence()

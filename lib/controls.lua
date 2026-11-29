@@ -307,7 +307,7 @@ local function make(ctx, parent, root, extra)
     local toolkit = ht()
     return self:text(str, {
       role = "title",
-      color = opts.color or colors.fg_strong,
+      color = opts.color or colors.fg,
       font_size = opts.font_size or (toolkit and toolkit.HT_FONT_H3),
       vcenter = false,
     })
@@ -330,7 +330,7 @@ local function make(ctx, parent, root, extra)
         hover = opts.hover,
         active = opts.active,
         border = opts.border,
-        fg = opts.enabled == false and colors.fg_muted or (opts.fg or opts.color),
+        fg = opts.enabled == false and colors.muted or (opts.fg or opts.color),
       })
       if onWheel and btn and btn.setMouseAxis then btn:setMouseAxis(onWheel) end
       add(btn)
@@ -433,7 +433,7 @@ local function make(ctx, parent, root, extra)
       if toolkit and toolkit.RectangleBuilder then
         local ok, el = pcall(function()
           return toolkit.RectangleBuilder.begin()
-            :color(function() return util.hex(toolkit, opts.color or colors.border_subtle) end)
+            :color(function() return util.hex(toolkit, opts.color or colors.border) end)
             :borderThickness(0)
             :size(absSize(1, opts.height or 200))
             :commence()
@@ -445,7 +445,7 @@ local function make(ctx, parent, root, extra)
     if toolkit and toolkit.RectangleBuilder then
       local ok, el = pcall(function()
         return toolkit.RectangleBuilder.begin()
-          :color(function() return util.hex(toolkit, opts.color or colors.border_subtle) end)
+          :color(function() return util.hex(toolkit, opts.color or colors.border) end)
           :borderThickness(0)
           :size(fillHeight(1))
           :commence()
@@ -521,7 +521,7 @@ local function make(ctx, parent, root, extra)
       end
       first, last = start, finish
       if not thumb and limit > 1 then
-        local col = util.hex(toolkit, colors.fg_muted)
+        local col = util.hex(toolkit, colors.muted)
         thumbH = math.max(24, math.floor(height * shown / #rows))
         thumb = toolkit.RectangleBuilder.begin()
           :color(function() return col end)
@@ -961,7 +961,7 @@ local function make(ctx, parent, root, extra)
 
   function view:swatch(value, opts)
     opts = opts or {}
-    local rgb = parseColor(value) or parseColor(colors.accent_bright)
+    local rgb = parseColor(value) or parseColor(colors.accent)
     local item = plain("swatch", { value = toHex(rgb) })
     local toolkit = ht()
     local w, h = opts.width or 36, opts.height or 36
@@ -1038,7 +1038,7 @@ local function make(ctx, parent, root, extra)
         emit()
         paintCalendar()
       end })
-      title:text(MONTHS[parts.month] .. " " .. parts.year, { color = colors.fg_strong })
+      title:text(MONTHS[parts.month] .. " " .. parts.year, { color = colors.fg })
       title:button(">", { width = 36, height = 28, onClick = function()
         parts.month = parts.month + 1
         if parts.month > 12 then parts.month, parts.year = 1, parts.year + 1 end
@@ -1068,8 +1068,8 @@ local function make(ctx, parent, root, extra)
               width = 40,
               height = 28,
               bg = selected and colors.accent or colors.surface,
-              fg = selected and colors.fg_strong or colors.fg,
-              border = isToday and colors.accent_bright or colors.border,
+              fg = selected and colors.fg or colors.fg,
+              border = isToday and colors.accent or colors.border,
               onClick = function()
                 parts.day = day
                 emit()
@@ -1084,7 +1084,7 @@ local function make(ctx, parent, root, extra)
       if not clock then return end
       clock:redraw()
       local shown = util.formatClock(string.format("%02d:%02d", parts.hour, parts.minute), opts.use24h)
-      clock:text(shown, { color = colors.fg_strong })
+      clock:text(shown, { color = colors.fg })
       local hours = clock:row(6)
       hours:text("Hour")
       hours:button("-", { width = 36, onClick = function() step("hour", -1) end })
@@ -1123,7 +1123,7 @@ local function make(ctx, parent, root, extra)
 
   function view:color(opts)
     opts = opts or {}
-    local rgb = parseColor(opts.value) or parseColor(colors.accent_bright)
+    local rgb = parseColor(opts.value) or parseColor(colors.accent)
     local item = plain("color", { value = toHex(rgb), rgb = { r = rgb.r, g = rgb.g, b = rgb.b } })
     local function commit(nextValue, notify)
       local parsed = parseColor(nextValue)
@@ -1145,11 +1145,11 @@ local function make(ctx, parent, root, extra)
           if opts.onChange then opts.onChange(item.props.value, item.props.rgb) end
         end,
       })
-      row:text(item.props.value, { color = colors.fg_strong })
+      row:text(item.props.value, { color = colors.fg })
       local chips = well:row(6)
       local palette = {
-        colors.bg, colors.fg, colors.accent, colors.accent_bright,
-        colors.status_warning, colors.status_active,
+        colors.bg, colors.sec_bg, colors.fg, colors.accent,
+        colors.warning, colors.active,
       }
       for hue = 0, 300, 30 do palette[#palette + 1] = hslHex(hue, 0.72, 0.48) end
       for _, hex in ipairs(palette) do
@@ -1157,7 +1157,7 @@ local function make(ctx, parent, root, extra)
           width = 22,
           height = 22,
           rounding = 4,
-          border = hex == item.props.value and colors.fg_strong or colors.border,
+          border = hex == item.props.value and colors.fg or colors.border,
           onClick = function()
             commit(hex, true)
             paintWell()

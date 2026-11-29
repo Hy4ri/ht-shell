@@ -12,7 +12,7 @@ end
 return {
   api = 1,
   defaults = { max_chars = 60, empty = "" },
-  style = { fg = colors.text.secondary },
+  style = { fg = colors.sec_fg },
   setup = function(w)
     local icons = w.shell.icons
     local lbl = w:iconLabel({ icon_size = 14 })

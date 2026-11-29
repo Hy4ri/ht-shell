@@ -11,9 +11,9 @@ local function presentation(w, st)
   end
   if st.inhibited then
     local count = st.external_count or 0
-    return icons.pick(custom, "inhibited", "awake"), opts.show_count and count > 1 and tostring(count) or nil, colors.text.active
+    return icons.pick(custom, "inhibited", "awake"), opts.show_count and count > 1 and tostring(count) or nil, colors.active
   end
-  return icons.pick(custom, "idle", "monitor"), nil, colors.text.muted
+  return icons.pick(custom, "idle", "monitor"), nil, colors.muted
 end
 
 return {
@@ -21,7 +21,7 @@ return {
   id = "idle",
   widget = {
     defaults = { show_remaining = true, show_count = false, tooltip = "Keep awake" },
-    style = { selected = colors.bar.selected },
+    style = { selected = colors.accent_bg },
     setup = function(w)
       w.data = {}
       w.data.lbl = w:iconLabel()

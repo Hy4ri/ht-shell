@@ -724,21 +724,44 @@ end
 
 local function testColorRoles()
   local colors = require("colors")
+  for k, v in pairs(colors) do
+    assert(type(v) == "string" and v:match("^#%x%x%x%x%x%x%x?%x?$"),
+      "colors." .. tostring(k) .. " must be a flat hex string")
+  end
   local function differs(a, b, what)
     assert(a ~= b, what .. " must not share a fill")
   end
-  differs(colors.button.bg, colors.bar.bg, "button/bar")
-  differs(colors.button.bg, colors.card.bg, "button/card")
-  differs(colors.input.bg, colors.card.bg, "input/card")
-  differs(colors.card.hover, colors.button.bg, "card hover/button")
-  differs(colors.row.hover, colors.button.bg, "row hover/button")
-  differs(colors.bar.selected, colors.button.bg, "selected/button")
-  differs(colors.text.danger, colors.accent_bright, "error text/accent chrome")
-  differs(colors.text.secondary, colors.text.primary, "secondary/primary")
-  differs(colors.text.muted, colors.text.secondary, "muted/secondary")
-  eq(colors.bar.selected, colors.bar_selected)
-  eq(colors.button.bg, colors.surface)
-  eq(colors.text.warning, colors.status_warning)
+  differs(colors.surface, colors.bg, "surface/bg")
+  differs(colors.surface, colors.sec_bg, "surface/sec_bg")
+  differs(colors.bg_deep, colors.sec_bg, "bg_deep/sec_bg")
+  differs(colors.hover, colors.surface, "hover/surface")
+  differs(colors.pressed, colors.hover, "pressed/hover")
+  differs(colors.accent_bg, colors.surface, "accent_bg/surface")
+  differs(colors.error, colors.accent, "error text/accent chrome")
+  differs(colors.sec_fg, colors.fg, "sec_fg/fg")
+  differs(colors.muted, colors.sec_fg, "muted/sec_fg")
+
+  -- Enforce: zero hardcoded hex/ht.color literals outside colors.lua (and util.hex),
+  -- and every colors.<key> reference must exist in colors.lua.
+  local p = assert(io.popen("find config.lua test-config.lua main.lua lib plugins -name '*.lua' | sort"))
+  for path in p:lines() do
+    local f = assert(io.open(path, "rb"))
+    local src = f:read("*a")
+    f:close()
+    assert(not src:match('["\']#%x%x%x+["\']'),
+      "hardcoded hex color in " .. path)
+    if path ~= "lib/util.lua" then
+      assert(not src:match("ht%.color%("),
+        "hardcoded ht.color(...) in " .. path)
+    end
+    for prefix, ref in src:gmatch("([^.%w_])(colors%.[%w_%.]+)") do
+      if ref ~= "colors.lua" then
+        local key = ref:sub(8)
+        assert(colors[key] ~= nil, "unknown color variable " .. ref .. " in " .. path)
+      end
+    end
+  end
+  p:close()
 end
 
 local function testPanelPosition()

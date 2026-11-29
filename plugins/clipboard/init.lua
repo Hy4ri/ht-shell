@@ -4,7 +4,7 @@ local function presentation(w, st)
   local icons = w.shell.icons
   local opts = w.opts or {}
   local symbol = opts.label or icons.clipboard
-  if not st.available then return symbol, nil, colors.text.muted end
+  if not st.available then return symbol, nil, colors.muted end
   local count = st.count or 0
   return symbol, opts.show_count ~= false and count > 0 and tostring(count) or nil
 end

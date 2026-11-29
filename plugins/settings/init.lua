@@ -30,15 +30,9 @@ local ACTION_PANEL = {
   toggleWeather = "weather",
 }
 
-local function warnColor()
-  if colors.text and colors.text.warning then return colors.text.warning end
-  return colors.status_warning
-end
+local function warnColor() return colors.warning end
 
-local function mutedColor()
-  if colors.text and colors.text.muted then return colors.text.muted end
-  return colors.fg_muted
-end
+local function mutedColor() return colors.muted end
 
 local function placement(id)
   return type(id) == "string" and (id:match("%.section$") or id:match("%.order$"))
@@ -413,7 +407,7 @@ local function openWindow(view, shell)
       local head = col:split(30, 6)
       head.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], {
         role = "body",
-        color = colors.text.emphasis,
+        color = colors.fg,
         clamp = colW - 88,
       })
       head.right:button(picking and "Back" or "+ Add", {
@@ -487,7 +481,7 @@ local function openWindow(view, shell)
     local labelText = (problem and "● " or "") .. (field.title or field.id or "Field")
     row.left:text(labelText, {
       role = "body",
-      color = problem and warnColor() or colors.text.primary,
+      color = problem and warnColor() or colors.fg,
       clamp = form.width - CTRL_W - 18,
     })
 
