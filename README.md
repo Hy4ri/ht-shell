@@ -11,29 +11,21 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 
 ## Settings
 
-Open **Apps → Settings** from the launcher, or run `./settings.sh` (you can bind it in Hyprland).
-**Bar** opens on **Widget positions**: Start, Middle, and End columns. Add a widget to a
-column, more than once if you want it twice. The bar uses that column order. The same
-page still has geometry, monitors, and shared widget styling. **Widgets** edits each
-copy's options. **Shell**
-contains service preferences such as clock format, wallpaper, notifications, audio, and night light.
-Pick a section in the sidebar, then scroll through its settings. Edit text directly or open a choice menu in its row. Save and Close stay in view.
-Shell lists and pickers also scroll continuously, with search and controls pinned.
-
-**Save & apply** updates the running shell and saves preferences for future launches. **Reset section** reverts the selected group
-to its Lua configuration when saved. Settings are stored in
+Run `./settings.sh`, or bind it in Hyprland. The settings plugin opens one panel. Boolean
+preferences are buttons. Other saved fields and plugin schema values are listed. Closing the
+panel keeps the running shell up. Preferences still live in
 `${XDG_STATE_HOME:-$HOME/.local/state}/ht-shell/settings-*.tsv`, separately for each config path.
-Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`;
-custom widgets, event handlers, and arbitrary Lua tables such as per-monitor wallpaper defaults
-still belong there. The wallpaper picker and night light panel can change live state; remembered
-live settings can override their startup defaults.
+Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`.
+Layout, event handlers, and per-monitor wallpaper defaults belong there.
 
 ## Layout
 
-`layout.start` / `center` / `end` are lists of widgets. The middle section stays centered
+`layout.start` / `center` / `end` are lists of enabled plugin ids. Each id appears once.
+A duplicate is logged and skipped. The middle section stays centered
 unless it would overlap a side. It then shifts into the available gap, or hides if it cannot fit.
 `bar.position` is top, bottom, left or right (vertical bars stack along y). One bar per output,
-created and removed on hotplug. `bar.outputs` or a widget's `outputs` filters them.
+created and removed on hotplug. `bar.outputs` or an entry's `outputs` filters them.
+An inline `{ setup = fn }` entry is ignored. A one-off UI is a plugin folder.
 
 Per widget: `padding`, `width` (fixed length along the bar), `align` (content inside a fixed
 width), `style = { bg, hover, active, selected, fg, rounding }`, `tooltip`.
@@ -66,25 +58,63 @@ workspace). Events an item doesn't handle bubble to its widget with `ev.item` se
 only delivers to the deepest mouse-receiving element and never bubbles, so this is done in Lua.
 
 Content rule: content inside a widget must not receive mouse input (no Buttons, no
-`setTooltip`), or it swallows the widget's events. Use items for clickable parts.
+native `setTooltip`), or it swallows the widget's events. Use items for clickable parts.
+Plugins call `w:tip(text)` so the host draws the tooltip.
 
-## Widget modules
+## Plugins
+
+A feature is a folder. The id is the folder name. Search order is
+`~/.config/ht-shell/plugins/<id>/init.lua`, then `plugins/` beside the config file, then
+in-tree `plugins/<id>/init.lua`. The first match wins. A folder does nothing until
+`config.plugins` lists it. The default list is the stock ids. Removing a bar button does
+not unload the plugin.
+
+`config.slots` names one wallpaper plugin, one lock plugin, and one toast plugin. Anyone
+else calls `shell.wallpaper.set`, `shell.lock`, and `shell.notify`. A second claim is
+rejected. One panel is open at a time. Backdrop click and Escape close it.
 
 ```lua
--- widgets/foo.lua
+-- plugins/foo/init.lua
 return {
-  defaults = { interval = 1000 },
-  style = { selected = "#990000" },          -- optional style defaults
-  setup = function(w)
-    local lbl = w:label("...")               -- text content + :set()
-    w:every(w.opts.interval, function() lbl:set(os.date()) end, true)
-    -- w:subscribe(require("lib.hypr"), function(w, state) end)
-    -- w:item{ name, content, on, data, style }, w:box(gap), w:clearItems()
-    -- w:after(ms, fn), w:spawn(cmd), w:setTooltip(s), w:relayout()
-  end,
-  on = { left_click = function(w, ev) end },
+  api = 1,
+  settings = {
+    { key = "step", scope = "plugin", type = "number", min = 1, max = 100, default = 5, label = "Step" },
+  },
+  actions = {
+    toggle = function(shell, output) shell.panel.toggle("foo", output) end,
+  },
+  widget = {
+    defaults = { tooltip = "Foo" },
+    setup = function(w)
+      local lbl = w:label("...")
+      w:subscribe(w.shell.hypr, function(_, st) lbl:set(st.title) end)
+    end,
+    on = { left_click = function(w) w:action("toggle") end },
+  },
+  panel = {
+    title = "Foo",
+    width = 420,
+    height = 360,
+    placement = "center", -- or "near"
+    open = function(view, shell)
+      view:text("Foo")
+      view:button("Close", { onClick = function() shell.panel.close() end })
+    end,
+  },
 }
 ```
+
+Plugins may `require("colors")`. They may not `require("hyprtoolkit")` or `require("lib.*")`.
+Services are `w.shell.audio`, `w.shell.hypr`, and the rest of the host facades. Icons are
+`w.shell.icons`. A panel `view` has `text`, `button`, `row`, `column`, `scroll`, `input`,
+`slider`, `image`, `icon`, `split`, and `bind`. It never returns a hyprtoolkit element.
+Use `w:tip(text)` for the host tooltip. Do not call `WindowBuilder`, `setReceivesMouse`,
+`setTooltip`, or `noEllipsize`.
+
+Existing trigger files stay aliases: `.lock`, `.emoji`, `.launcher`, `.audio`,
+`.brightness`, `.settings`, `.power`. A new plugin is `ht-bar-$SIG.<id>.<action>`.
+A click and a bind call the same action. `w:default(ev)` still chains to the plugin handler
+when config `on` overrides it.
 
 Timers and subscriptions are cancelled when the widget's output goes away.
 
@@ -93,15 +123,20 @@ Timers and subscriptions are cancelled when the widget's output goes away.
 | Module | Owns |
 |---|---|
 | `main.lua` | Toolkit setup and the event loop |
-| `lib/config.lua` | Defaults, config loading, and normalization |
-| `lib/app.lua` | Shared services and panels, output selection, and surface mounting |
-| `lib/widget_spec.lua` | Layout entries and widget module loading |
-| `lib/triggers.lua` | File triggers used by `lock.sh`, `emoji.sh`, `launcher.sh`, and `volume.sh` |
+| `lib/config.lua` | Defaults, including `plugins` and `slots` |
+| `lib/app.lua` | Host services, lock, toasts, tray menus, and output mounting |
+| `lib/plugin.lua` | Enabled-folder loading and the narrowed `require` |
+| `lib/shell.lua` | Service facades plugins are allowed to call |
+| `lib/panel.lua`, `lib/controls.lua` | One panel, and the controls a plugin fills it with |
+| `lib/widget_spec.lua` | Layout entries and plugin widget loading |
+| `lib/triggers.lua` | Alias files and `<id>.<action>` files |
 | `lib/bar.lua`, `lib/widget.lua`, `lib/target.lua` | Per-output layout, widget lifetime, and pointer handling |
+| `plugins/<id>/init.lua` | Stock and third-party feature UI |
 
-Run `lua tests/run.lua && lua tests/bar_widgets.lua` from the project root with Lua 5.4 or
-newer. The tests use a fake backend, so no Wayland session is needed. On Hyprland, run
-`./run.sh` and use `hyprctl layers` to check that the bar is present on each configured output.
+Run `lua tests/run.lua && lua tests/bar_widgets.lua && lua tests/plugins.lua` from the
+project root with Lua 5.4 or newer. The tests use a fake backend, so no Wayland session is
+needed. On Hyprland, run `./run.sh` and use `hyprctl layers` to check that the bar is
+present on each configured output.
 
 ## Known limits
 

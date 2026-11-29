@@ -1,11 +1,11 @@
 -- ht-bar config. Everything here is optional; see defaults in lib/config.lua.
 --
--- Widget entries:
+-- Layout entries are enabled plugin ids, once each:
 --   "clock"                                  -- plugins/clock with defaults
---   { "clock", format = "%H:%M:%S" }         -- options override module defaults
+--   { "clock", format = "%H:%M:%S" }         -- instance options
 --   { "clock", on = { right_click = "gnome-calendar" } }   -- string = shell command
 --   { "clock", on = { scroll_up = function(w, ev) ... end } }
---   { name = "hello", setup = function(w) w:label("hi") end, on = { ... } }  -- inline
+-- An inline setup function is ignored. Put a one-off UI in plugins/<id>/.
 --
 -- Per-widget layout/look: padding, width (fixed length), align ("left"|"center"|"right"),
 -- tooltip, style = { bg, hover, active, selected, fg, rounding }, outputs = { "eDP-1" }.
