@@ -223,6 +223,10 @@ function Modal.text(ht, str, opts)
 end
 
 -- Recessed field. The native textbox sits inside the well so it shares the window levels.
+-- Use an absolute height: hyprtoolkit's TextboxElement registers an async text
+-- texture callback, and a percent-sized textbox crashes in postTexLoad when the
+-- callback fires (SIGSEGV in CTextboxElement::init lambda). Full absolute height
+-- also keeps the value vertically centered in the 34px well without a capsule.
 function Modal.input(ht, opts)
   opts = opts or {}
   local T = Modal.THEME
@@ -231,8 +235,9 @@ function Modal.input(ht, opts)
     and ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width, h)
     or ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h)
   local well = ht.RectangleBuilder.begin()
-    :color(function() return util.hex(ht, colors.transparent) end)
-    :borderThickness(0)
+    :color(function() return util.hex(ht, colors.bg_deep) end)
+    :borderColor(function() return util.hex(ht, colors.border) end)
+    :borderThickness(1)
     :rounding(T.control_radius)
     :size(wellSize)
     :commence()
@@ -246,7 +251,7 @@ function Modal.input(ht, opts)
         if opts.onChange then opts.onChange(txt) end
         if opts.onSubmit then opts.onSubmit(txt) end
       end)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h))
     if opts.password then pcall(function() builder:password(true) end) end
     box = builder:commence()
     box:setPositionMode(ht.HT_POSITION_ABSOLUTE)

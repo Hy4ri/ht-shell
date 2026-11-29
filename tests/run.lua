@@ -711,6 +711,17 @@ local function testSettingsReorderAndPersist()
   os.remove(prefsPath)
 end
 
+local function testModalInputSizing()
+  local f = assert(io.open("lib/modal.lua", "rb"))
+  local src = f:read("*a")
+  f:close()
+  local inputFn = src:match("function Modal%.input.-\nfunction Modal%.slider") or ""
+  assert(inputFn:find(":size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h))", 1, true),
+    "Modal.input must size its textbox at the absolute control height")
+  assert(not inputFn:find("ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT", 1, true),
+    "a percent-height textbox crashes hyprtoolkit's async postTexLoad callback")
+end
+
 local function testColorRoles()
   local colors = require("colors")
   local function differs(a, b, what)
@@ -731,6 +742,7 @@ local function testColorRoles()
 end
 
 testColorRoles()
+testModalInputSizing()
 testSettingsWindow()
 testSettingsReorderAndPersist()
 testTriggers()
