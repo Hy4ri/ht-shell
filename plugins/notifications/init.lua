@@ -47,13 +47,33 @@ return {
     open = function(view, shell)
       local notes = shell.notifications or {}
       view:bind(notes, function(v, st)
+        st = st or {}
+        local items = st.items or {}
+        local activeToasts = st.active_toasts or {}
+        local hasItems = #items > 0 or #activeToasts > 0 or (st.count or 0) > 0
+        local hasUnread = (st.unread or 0) > 0
+        if not hasUnread then
+          for _, item in ipairs(items) do
+            if item.unread then
+              hasUnread = true
+              break
+            end
+          end
+        end
+
         v:text(st.dnd and "Do not disturb" or "Showing alerts", { role = "caption" })
         v:button(st.dnd and "Allow" or "Do not disturb", { onClick = function()
           if notes.toggleDnd then notes.toggleDnd() end
         end })
-        v:button("Mark read", { onClick = function() if notes.markAllRead then notes.markAllRead() end end })
-        v:button("Clear", { variant = "danger", onClick = function() if notes.clearAll then notes.clearAll() end end })
-        local items = st.items or {}
+        v:button("Mark read", {
+          enabled = hasUnread,
+          onClick = function() if notes.markAllRead then notes.markAllRead() end end,
+        })
+        v:button("Clear", {
+          variant = hasItems and "danger" or nil,
+          enabled = hasItems,
+          onClick = function() if notes.clearAll then notes.clearAll() end end,
+        })
         if #items > 0 then
           local list = v:scroll({ width = 388, height = 300, gap = 6 })
           for _, item in ipairs(items) do
@@ -62,6 +82,8 @@ return {
               if notes.dismiss and item.id then notes.dismiss(item.id) end
             end })
           end
+        else
+          v:text("No notifications", { role = "caption", color = colors.muted })
         end
       end)
     end,
