@@ -248,14 +248,19 @@ function Widget:badge(icon, value, o)
   return row, txt
 end
 
--- Fixed-width centered icon+text slot backed by a Null container instead of an
--- AUTO RowLayout. Avoids the +18px/frame multi-frame crawl in pinned
--- hyprtoolkit 9b4e630 (TODO: revisit once hyprtoolkit-lua#1 unblocks newer
--- hyprtoolkit and hyprwm/hyprtoolkit#182 is fixed) and skips bar relayouts and
--- SVG/Pango rebuilds on empty <-> non-empty transitions.
+-- Clamped icon+text slot backed by a Null container instead of an AUTO
+-- RowLayout. Avoids the +18px/frame multi-frame crawl in pinned hyprtoolkit
+-- 9b4e630 (TODO: revisit once hyprtoolkit-lua#1 unblocks newer hyprtoolkit and
+-- hyprwm/hyprtoolkit#182 is fixed) and skips SVG/Pango rebuilds on
+-- empty <-> non-empty transitions. With fixed_width the slot stays fixed; with
+-- max_width it shrinks to fit the measured text width (0 when empty).
 local function fixedIconLabel(self, o)
   local ht = self.ctx.ht
-  local slotW = o.fixed_width
+  local fixed = o.fixed_width and o.fixed_width > 0
+  local maxW = fixed and o.fixed_width or o.max_width
+  local shrink = not fixed
+  local basePadding = self.padding
+  local slotW = shrink and 0 or maxW
   local iconPx = o.icon_size or 16
   local gap = 4
   local iconSpace = iconPx + gap
@@ -279,16 +284,15 @@ local function fixedIconLabel(self, o)
 
   local function alignPair()
     if not txt or not txt.setAbsolutePosition then return end
+    local w = txt.size and txt:size().x or 0
     if hasIcon and glyph then
       if align == "left" then
         if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(0, 0)) end
         txt:setAbsolutePosition(ht.vec2(iconSpace, 0))
       elseif align == "right" then
-        local w = txt.size and txt:size().x or 0
         txt:setAbsolutePosition(ht.vec2(0, 0))
         if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(-(w + gap), 0)) end
       else
-        local w = txt.size and txt:size().x or 0
         txt:setAbsolutePosition(ht.vec2(halfIcon, 0))
         if glyph.setAbsolutePosition then
           glyph:setAbsolutePosition(ht.vec2(-(math.floor(w / 2) + glyphShift), 0))
@@ -297,6 +301,27 @@ local function fixedIconLabel(self, o)
     else
       txt:setAbsolutePosition(ht.vec2(0, 0))
     end
+    if shrink then
+      local empty = not hasIcon and (not currentValue or currentValue == "")
+      local neededW = empty and 0 or math.min(maxW, (hasIcon and iconSpace or 0) + math.ceil(w))
+      local pad = neededW > 0 and basePadding or 0
+      local resized = false
+      if neededW ~= slotW then
+        slotW = neededW
+        if slot.rebuild then
+          slot:rebuild()
+            :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
+            :commence()
+        end
+        resized = true
+      end
+      if pad ~= self.padding then
+        self.padding = pad
+        self:setContent(slot)
+      elseif resized and self.relayout then
+        self:relayout()
+      end
+    end
   end
 
   local function makeText(color)
@@ -304,7 +329,7 @@ local function fixedIconLabel(self, o)
       color = color or o.text_color or o.color,
       size = o.size,
       async = o.async,
-      clamp_width = math.max(1, slotW - iconSpace),
+      clamp_width = math.max(1, maxW - iconSpace),
       callback = alignPair,
     })
     if t.setPositionMode then t:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
@@ -314,6 +339,7 @@ local function fixedIconLabel(self, o)
 
   txt = makeText(nil)
   slot:addChild(txt)
+  if shrink then self.padding = 0 end
   self:setContent(slot)
 
   return {
@@ -351,7 +377,8 @@ end
 
 function Widget:iconLabel(o)
   local ht = self.ctx and self.ctx.ht
-  if not self.vertical and o and o.fixed_width and o.fixed_width > 0 and ht and ht.NullBuilder then
+  local clamped = o and ((o.fixed_width and o.fixed_width > 0) or (o.max_width and o.max_width > 0))
+  if not self.vertical and clamped and ht and ht.NullBuilder then
     return fixedIconLabel(self, o)
   end
   local currentIcon, currentValue, currentColor, text

@@ -11,23 +11,19 @@ end
 
 return {
   api = 1,
-  -- Fixed-width centered slot avoids pinned hyprtoolkit 9b4e630's AUTO
+  -- Clamped shrink-to-fit slot avoids pinned hyprtoolkit 9b4e630's AUTO
   -- RowLayout +18px/frame multi-frame crawl (TODO: revisit after
-  -- hyprtoolkit-lua#1 unblocks newer hyprtoolkit). async=true avoids the
+  -- hyprtoolkit-lua#1 unblocks newer hyprtoolkit) while taking only the width
+  -- the title needs up to max_width/max_chars. async=true avoids the
   -- blank-frame drop on async(false) setText() in hyprwm/hyprtoolkit#182.
   defaults = { max_chars = 60, max_width = 440, empty = "", async = true, animate = false },
-  style = {
-    fg = colors.sec_fg,
-    bg = colors.transparent,
-    hover = colors.transparent,
-    active = colors.transparent,
-  },
+  style = { fg = colors.sec_fg },
   setup = function(w)
     local icons = w.shell.icons
     local lbl = w:iconLabel({
       icon_size = 14,
       async = w.opts.async,
-      fixed_width = w.opts.max_width,
+      max_width = w.opts.max_width,
       align = w.opts.align,
     })
     local symbol = (icons.resolve and icons.resolve(w.opts.icon, icons.window)) or (w.opts.icon or icons.window)
