@@ -91,15 +91,25 @@ function Wallpaper.saveState(state)
   return true
 end
 
--- Scan a directory for supported image files, sorted alphabetically.
-function Wallpaper.listDir(dir)
+-- Scan metadata only. The rotation doesn't need sorting or picker labels.
+function Wallpaper.scanPaths(dir)
   local resolved = Wallpaper.expandPath(dir)
   if not resolved then return {} end
-  local cmd = "find " .. util.shellQuote(resolved)
-    .. " -maxdepth 2 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.jxl' \\) 2>/dev/null | sort"
-  local raw = util.capture(cmd)
+  if resolved:match("^[-!()]") then resolved = "./" .. resolved end
+  local cmd = "exec find " .. util.shellQuote(resolved)
+    .. " -maxdepth 2 -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.jxl' \\) -print0 2>/dev/null"
+  local paths = {}
+  for path in util.capture(cmd):gmatch("([^%z]+)%z") do
+    paths[#paths + 1] = path
+  end
+  return paths
+end
+
+function Wallpaper.listDir(dir)
+  local paths = Wallpaper.scanPaths(dir)
+  table.sort(paths)
   local files = {}
-  for line in raw:gmatch("[^\r\n]+") do
+  for _, line in ipairs(paths) do
     local name = line:match("([^/]+)$") or line
     local label = name:gsub("%.%w+$", ""):gsub("[_%-]+", " ")
     files[#files + 1] = {
@@ -114,7 +124,7 @@ end
 
 -- Resolve effective { path, fit, background } for a given output port.
 -- Returns nil if no wallpaper should be mounted on this output.
-function Wallpaper.resolve(cfg, port, saved)
+function Wallpaper.resolve(cfg, port, saved, allowEmpty)
   if not cfg or cfg.enabled == false then return nil end
   local per = cfg.outputs and cfg.outputs[port]
   if per == false then return nil end
@@ -141,7 +151,7 @@ function Wallpaper.resolve(cfg, port, saved)
     end
   end
 
-  if not spec.path and type(per) ~= "table" then return nil end
+  if not spec.path and not allowEmpty and type(per) ~= "table" then return nil end
   spec.path = Wallpaper.expandPath(spec.path)
   return spec
 end
@@ -210,24 +220,23 @@ function Wallpaper:set(path, fit)
     fitName = "cover"
   end
 
-  self.spec.path = resolved
-  self.spec.fit = fitName
+  if self.img and self.spec.path == resolved and self.spec.fit == fitName then return true end
 
-  local fullSize = ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1)
   if self.img then
     self.img:rebuild()
       :path(resolved)
       :fitMode(fitMode)
-      :size(fullSize)
       :commence()
   else
     self.img = ht.ImageBuilder.begin()
       :path(resolved)
       :fitMode(fitMode)
-      :size(fullSize)
+      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
       :commence()
     self.bg:addChild(self.img)
   end
+  self.spec.path = resolved
+  self.spec.fit = fitName
   return true
 end
 
@@ -238,6 +247,8 @@ function Wallpaper:destroy()
   self.conns = {}
   self.app.wallpapers[self.port] = nil
   pcall(function() self.win:close() end)
+  self.win, self.bg, self.img = nil, nil, nil
+  if self.app.wallpaperRotation then self.app.wallpaperRotation:sync() end
 end
 
 return Wallpaper

@@ -18,6 +18,15 @@ values are listed. Closing the panel keeps the running shell up. Preferences sti
 Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`.
 Layout, event handlers, and per-monitor wallpaper defaults belong there.
 
+In **Settings → Shell → Wallpaper**, set **Random rotation (seconds, 0 = off)**
+and save. The equivalent Lua option is `wallpaper.rotation_seconds` (0–86400).
+Each tick picks a different image from **Image folder** when possible, using
+the same image on all wallpaper-enabled monitors and keeping their fit modes.
+Manual picks last until the next tick and are still remembered if enabled.
+Turning rotation off keeps the current image until you pick another or restart.
+New or removed files are picked up on the next folder refresh (at most one scan
+per minute while rotating).
+
 ## Layout
 
 `layout.start` / `center` / `end` are lists of enabled plugin ids. Each id appears once.
@@ -148,7 +157,7 @@ Timers and subscriptions are cancelled when the widget's output goes away.
 | `lib/bar.lua`, `lib/widget.lua`, `lib/target.lua` | Per-output layout, widget lifetime, and pointer handling |
 | `plugins/<id>/init.lua` | Stock and third-party feature UI |
 
-Run `lua tests/run.lua && lua tests/bar_widgets.lua && lua tests/plugins.lua` from the
+Run `lua tests/run.lua && lua tests/bar_widgets.lua && lua tests/plugins.lua && lua tests/wallpaper.lua` from the
 project root with Lua 5.4 or newer. The tests use a fake backend, so no Wayland session is
 needed. On Hyprland, run `./run.sh` and use `hyprctl layers` to check that the bar is
 present on each configured output.

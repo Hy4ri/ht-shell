@@ -3,6 +3,7 @@ local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local Settings = require("lib.settings")
+local Rotation = require("lib.wallpaper_rotation")
 
 local M = {}
 
@@ -43,6 +44,7 @@ local function defaults()
       enabled = true,
       dir = "~/Pictures/wallpapers", -- folder scanned by the wallpaper picker
       persist = true,                -- remember picked wallpapers across restarts
+      rotation_seconds = 0,          -- 0 = off; otherwise seconds between random picks
       path = nil,                    -- default image path (supports ~/...), nil = none
       fit = "cover",                 -- cover | contain | stretch | tile
       background = colors.bg_deep, -- fallback / letterbox colour
@@ -217,6 +219,11 @@ function M.load(configPath, settingsPath)
       (type(config.font.family) ~= "string" or not config.font.family:find("%S")) then
     util.log("warn", "config.font.family invalid, using the palette default")
     config.font.family = nil
+  end
+
+  if not Rotation.validInterval(config.wallpaper.rotation_seconds) then
+    util.log("warn", "wallpaper.rotation_seconds invalid, disabling rotation")
+    config.wallpaper.rotation_seconds = 0
   end
 
   local path = settingsPath or Settings.path(configPath)
