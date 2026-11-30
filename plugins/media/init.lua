@@ -118,6 +118,40 @@ local function render(w, st)
   w:setContent(box)
 end
 
+local function parseBool(v)
+  if type(v) == "boolean" then return v end
+  if v == "true" then return true end
+  if v == "false" then return false end
+  return nil
+end
+
+local function shouldShowControls(shell)
+  local prefs = shell and shell.preferences and shell.preferences()
+  if type(prefs) == "table" then
+    local saved = prefs.saved and prefs.saved["widget.media.1.options.show_controls"]
+    local parsed = parseBool(saved)
+    if parsed ~= nil then return parsed end
+    if type(prefs.entries) == "table" then
+      for _, e in ipairs(prefs.entries) do
+        if e.name == "media" and type(e.spec) == "table" and e.spec.show_controls ~= nil then
+          return e.spec.show_controls ~= false
+        end
+      end
+    end
+    local field = prefs.fieldById and prefs.fieldById["widget.media.1.options.show_controls"]
+    if field then
+      local base = parseBool(field.base)
+      if base ~= nil then return base end
+    end
+  end
+  if shell and shell.config then
+    local val = shell.config("media", "show_controls")
+    local parsed = parseBool(val)
+    if parsed ~= nil then return parsed end
+  end
+  return true
+end
+
 return {
   api = 1,
   defaults = {
@@ -208,24 +242,39 @@ return {
     open = function(view, shell)
       local media = shell.media or {}
       view:bind(media, function(v, st)
-        local player = st.active or st.player or st.current or {}
+        st = st or {}
+        local player = st.active or st.player or st.current
+        if type(player) ~= "table" or next(player) == nil then
+          v:text("Nothing playing", { role = "caption", color = colors.muted })
+          for _, p in ipairs(st.players or {}) do
+            local pbus = p.bus or p.name
+            v:button(p.identity or p.short_name or p.name or "Player", {
+              onClick = function()
+                if media.selectPlayer and pbus then media.selectPlayer(pbus) end
+              end,
+            })
+          end
+          return
+        end
         local title = (type(player.title) == "string" and player.title ~= "") and player.title
-          or (player.identity or player.name or "Nothing playing")
+          or (player.identity or player.short_name or player.name or "Media")
         v:text(title)
         if type(player.artist) == "string" and player.artist ~= "" then
           v:text(player.artist, { role = "caption" })
         end
         local bus = player.bus or player.name
-        local transport = v:row(8)
-        transport:button("Previous", { width = 110, onClick = function()
-          if media.previous then media.previous(bus) end
-        end })
-        transport:button(player.status == "Playing" and "Pause" or "Play", { width = 110, onClick = function()
-          if media.playPause then media.playPause(bus) end
-        end })
-        transport:button("Next", { width = 110, onClick = function()
-          if media.next then media.next(bus) end
-        end })
+        if shouldShowControls(shell) then
+          local transport = v:row(8)
+          transport:button("Previous", { width = 110, onClick = function()
+            if media.previous then media.previous(bus) end
+          end })
+          transport:button(player.status == "Playing" and "Pause" or "Play", { width = 110, onClick = function()
+            if media.playPause then media.playPause(bus) end
+          end })
+          transport:button("Next", { width = 110, onClick = function()
+            if media.next then media.next(bus) end
+          end })
+        end
         for _, p in ipairs(st.players or {}) do
           local pbus = p.bus or p.name
           v:button(p.identity or p.short_name or p.name or "Player", {

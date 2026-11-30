@@ -766,6 +766,72 @@ do
   vlcBtn.props.onClick()
   assertEq(selectedBus, "org.mpris.MediaPlayer2.vlc", "media panel selects player by bus")
 
+  -- Media panel honors widget.media.1.options.show_controls=false from saved preferences
+  local mNoCtrlView = Controls.view({}, nil)
+  mediaPlugin.panel.open(mNoCtrlView, {
+    preferences = function()
+      return {
+        saved = { ["widget.media.1.options.show_controls"] = "false" },
+      }
+    end,
+    media = stubSvc({
+      active = {
+        bus = "org.mpris.MediaPlayer2.vivaldi",
+        identity = "Vivaldi",
+        title = "Bohemian Rhapsody",
+        artist = "Queen",
+        status = "Playing",
+      },
+      players = {
+        { bus = "org.mpris.MediaPlayer2.vivaldi", identity = "Vivaldi" },
+      },
+    }),
+  })
+  assert(hasText(mNoCtrlView, "Bohemian Rhapsody"), "media panel still shows title when show_controls=false")
+  assert(hasText(mNoCtrlView, "Queen"), "media panel still shows artist when show_controls=false")
+  assert(not findBtn(mNoCtrlView, "Previous"), "media panel hides Previous when show_controls=false")
+  assert(not findBtn(mNoCtrlView, "Pause"), "media panel hides Pause when show_controls=false")
+  assert(not findBtn(mNoCtrlView, "Play"), "media panel hides Play when show_controls=false")
+  assert(not findBtn(mNoCtrlView, "Next"), "media panel hides Next when show_controls=false")
+  assert(findBtn(mNoCtrlView, "Vivaldi"), "media panel still lists players when show_controls=false")
+
+  -- Media panel honors show_controls=false from config layout entries
+  local mEntryNoCtrlView = Controls.view({}, nil)
+  mediaPlugin.panel.open(mEntryNoCtrlView, {
+    preferences = function()
+      return {
+        saved = {},
+        entries = {
+          { name = "media", idx = 1, spec = { "media", show_controls = false } },
+        },
+      }
+    end,
+    media = stubSvc({
+      active = {
+        bus = "org.mpris.MediaPlayer2.vivaldi",
+        identity = "Vivaldi",
+        title = "Track",
+        status = "Paused",
+      },
+      players = {},
+    }),
+  })
+  assert(not findBtn(mEntryNoCtrlView, "Play"), "media panel hides Play when entry spec sets show_controls=false")
+
+  -- Media panel empty state omits transport buttons
+  local mEmptyView = Controls.view({}, nil)
+  mediaPlugin.panel.open(mEmptyView, {
+    media = stubSvc({
+      active = nil,
+      players = {},
+    }),
+  })
+  assert(hasText(mEmptyView, "Nothing playing"), "media panel shows Nothing playing when empty")
+  assert(not findBtn(mEmptyView, "Previous"), "media panel hides Previous when nothing is playing")
+  assert(not findBtn(mEmptyView, "Play"), "media panel hides Play when nothing is playing")
+  assert(not findBtn(mEmptyView, "Pause"), "media panel hides Pause when nothing is playing")
+  assert(not findBtn(mEmptyView, "Next"), "media panel hides Next when nothing is playing")
+
   -- Weather panel renders current metrics, hourly, and 5-day forecast
   local weatherPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "weather" } }).byId.weather
   local wView = Controls.view({}, nil)
