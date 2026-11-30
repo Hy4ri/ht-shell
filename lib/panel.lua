@@ -138,6 +138,8 @@ function Panel:toggle(id, output)
       header = plugin.panel.header,
       width = plugin.panel.width or 420,
       height = plugin.panel.height or 360,
+      min_height = plugin.panel.min_height,
+      fixed_height = plugin.panel.fixed_height,
       padding = plugin.panel.padding,
       gap = plugin.panel.gap,
       output = output,
@@ -153,20 +155,25 @@ function Panel:toggle(id, output)
       local anchor = (self.queryAnchor or queryAnchor)()
       local port = output and output.port and output:port() or nil
       if anchor and (not port or not anchor.output or anchor.output == port) then
+        local barCfg = self.app.config and self.app.config.bar
+        modalOpts.positioner = function(w, h)
+          return Panel.computePosition(anchor, w, h, barCfg)
+        end
         local cardW, cardH = Modal.cardSize(modalOpts)
-        modalOpts.position = Panel.computePosition(anchor, cardW, cardH, self.app.config and self.app.config.bar)
+        modalOpts.position = modalOpts.positioner(cardW, cardH)
       end
     end
     local modal = Modal.new(self.app.ctx, modalOpts)
     self.modal = modal
     parent = modal.body
-    modal:open()
   end
   local view = Controls.view(self.app.ctx, parent, self.modal)
   if plugin.panel.open then
     local opened, err = pcall(plugin.panel.open, view, self.app.shell)
     if not opened then util.log("error", "%s.panel: %s", id, tostring(err)) end
   end
+  if view.fit then pcall(function() view:fit() end) end
+  if self.modal then self.modal:open() end
   self.view = view
   if self.onOpen then self.onOpen(id, output, view) end
 end

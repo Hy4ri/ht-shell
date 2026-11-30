@@ -53,11 +53,15 @@ return {
         end })
         v:button("Mark read", { onClick = function() if notes.markAllRead then notes.markAllRead() end end })
         v:button("Clear", { variant = "danger", onClick = function() if notes.clearAll then notes.clearAll() end end })
-        for _, item in ipairs(st.items or {}) do
-          local label = item.summary or item.title or "Note"
-          v:button(label, { onClick = function()
-            if notes.dismiss and item.id then notes.dismiss(item.id) end
-          end })
+        local items = st.items or {}
+        if #items > 0 then
+          local list = v:scroll({ width = 388, height = 300, gap = 6 })
+          for _, item in ipairs(items) do
+            local label = item.summary or item.title or "Note"
+            list:button(label, { alignLeft = true, onClick = function()
+              if notes.dismiss and item.id then notes.dismiss(item.id) end
+            end })
+          end
         end
       end)
     end,

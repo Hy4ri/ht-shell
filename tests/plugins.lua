@@ -870,6 +870,62 @@ do
   assert(not hasText(vView, "Mic: " .. longMic), "volume panel does not render unclipped long mic name")
   assert(hasText(vView, audioMod.truncate(longSink, 40)), "volume panel truncates long sink name")
   assert(findBtn(vView, audioMod.truncate(longSink, 40)), "volume panel truncates long sink button label")
+
+  -- Panels shrink to fit rendered content height, clamp to maxHeight, and respect fixed_height
+  local Modal = require("lib.modal")
+  local function mockModal(opts)
+    local m = setmetatable({
+      cardW = opts.width or 420,
+      cardH = (opts.height or 420) + 45,
+      chrome = 45,
+      padding = 14,
+      gap = 8,
+      maxHeight = opts.height or 420,
+      minHeight = opts.min_height or 64,
+      fixedHeight = opts.fixed_height == true,
+      positioner = opts.positioner,
+      closed = false,
+    }, Modal)
+    return m
+  end
+
+  -- Empty notifications panel shrinks well below its 520px max height, then expands when items arrive
+  local notePlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "notifications" } }).byId.notifications
+  local noteModal = mockModal({ width = notePlugin.panel.width, height = notePlugin.panel.height })
+  local noteCb
+  local noteSvc = {
+    get = function() return { dnd = false, items = {} } end,
+    subscribe = function(fn) noteCb = fn; fn({ dnd = false, items = {} }) end,
+  }
+  local noteView = Controls.view({}, nil, noteModal)
+  notePlugin.panel.open(noteView, { notifications = noteSvc })
+  local emptyH = noteModal.cardH
+  assert(emptyH < 260, "empty notifications panel should shrink below 260px, got " .. tostring(emptyH))
+  noteCb({ dnd = false, items = {
+    { id = 1, summary = "One" }, { id = 2, summary = "Two" }, { id = 3, summary = "Three" },
+  } })
+  assert(noteModal.cardH > emptyH, "populated notifications panel should grow to fit items")
+  assert(noteModal.cardH <= notePlugin.panel.height + 45, "notifications panel must not exceed max height")
+
+  -- Bluetooth scroll area shrinks when empty and caps at maxHeight when full
+  local btModal = mockModal({ width = btPlugin.panel.width, height = btPlugin.panel.height })
+  local btEmptyView = Controls.view({}, nil, btModal)
+  btPlugin.panel.open(btEmptyView, { bluetooth = stubSvc({ powered = true, paired = {}, discovered = {} }) })
+  assert(btModal.cardH < 240, "empty bluetooth panel should shrink below 240px, got " .. tostring(btModal.cardH))
+
+  -- Idle panel shrinks to compact height
+  local idleModal = mockModal({ width = idlePlugin.panel.width, height = idlePlugin.panel.height })
+  local idleFitView = Controls.view({}, nil, idleModal)
+  idlePlugin.panel.open(idleFitView, { idle = stubSvc({ inhibited = false }) })
+  assert(idleModal.cardH < 170, "idle panel should shrink below 170px, got " .. tostring(idleModal.cardH))
+
+  -- Fixed-height panels (settings, control_center) opt out of auto-shrinking
+  local fixedPlugins = Plugin.load({}, { roots = { "plugins" }, ids = { "settings", "control_center" } }).byId
+  assertEq(fixedPlugins.settings.panel.fixed_height, true, "settings panel keeps fixed_height")
+  assertEq(fixedPlugins.control_center.panel.fixed_height, true, "control_center panel keeps fixed_height")
+  local fixedModal = mockModal({ width = 820, height = 560, fixed_height = true })
+  assertEq(fixedModal:setContentHeight(120), false, "fixed_height modal ignores setContentHeight")
+  assertEq(fixedModal.cardH, 560 + 45, "fixed_height modal retains configured height")
 end
 
 os.execute("rm -rf " .. root)

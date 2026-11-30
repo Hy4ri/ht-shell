@@ -57,6 +57,7 @@ return {
             if shell.panel and shell.panel.close then shell.panel.close() end
           end })
         end
+        view:relayout()
         painting = false
       end
       paint("")
