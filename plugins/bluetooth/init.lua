@@ -76,16 +76,61 @@ return {
             if bt.setPowered then bt.setPowered(on) end
           end,
         })
-        v:button(st.discovering and "Stop scan" or "Scan", { onClick = function()
-          if bt.setDiscovering then bt.setDiscovering(not st.discovering) end
-        end })
-        for _, dev in ipairs(st.paired or st.devices or {}) do
-          local label = dev.name or dev.address or "Device"
-          if dev.connected then label = label .. " (connected)" end
-          v:button(label, { onClick = function()
-            if dev.connected and bt.disconnect then bt.disconnect(dev.path)
-            elseif bt.connect then bt.connect(dev.path) end
-          end })
+        v:button(st.discovering and "Stop scan" or "Scan", {
+          enabled = st.powered == true,
+          onClick = function()
+            if bt.setDiscovering then bt.setDiscovering(not st.discovering) end
+          end,
+        })
+        if st.last_error and st.last_error ~= "" then
+          v:text(tostring(st.last_error), { role = "caption", color = colors.warning })
+        end
+        local paired = st.paired or st.devices or {}
+        local discovered = st.discovered or {}
+        local busy = st.busy or {}
+        local list = v:scroll({ width = 388, height = 300, gap = 4 })
+        if #paired > 0 then
+          list:text("Paired", { role = "caption", color = colors.muted })
+          for _, dev in ipairs(paired) do
+            local label = dev.name or dev.address or "Device"
+            if busy[dev.path] then
+              label = label .. "  ·  Working..."
+            elseif dev.connected then
+              label = label .. "  ·  Connected"
+              if type(dev.battery) == "number" then
+                label = label .. string.format(" (%d%%)", math.floor(dev.battery + 0.5))
+              end
+            end
+            list:button(label, {
+              alignLeft = true,
+              selected = dev.connected == true,
+              onClick = function()
+                if dev.connected and bt.disconnect then bt.disconnect(dev.path)
+                elseif bt.connect then bt.connect(dev.path) end
+              end,
+            })
+          end
+        end
+        if #discovered > 0 then
+          if #paired > 0 then list:spacer(6) end
+          list:text("Nearby", { role = "caption", color = colors.muted })
+          for _, dev in ipairs(discovered) do
+            local label = dev.name or dev.address or "Device"
+            label = label .. (busy[dev.path] and "  ·  Pairing..." or "  ·  Pair")
+            list:button(label, {
+              alignLeft = true,
+              onClick = function()
+                if bt.pair then bt.pair(dev.path)
+                elseif bt.connect then bt.connect(dev.path) end
+              end,
+            })
+          end
+        end
+        if #paired == 0 and #discovered == 0 then
+          list:text(st.discovering and "Scanning for devices..." or "No devices", {
+            role = "caption",
+            color = colors.muted,
+          })
         end
       end)
     end,
