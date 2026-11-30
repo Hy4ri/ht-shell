@@ -21,6 +21,7 @@ local media = require("lib.media")
 local power = require("lib.power")
 local Bar = require("lib.bar")
 local Wallpaper = require("lib.wallpaper")
+local Rotation = require("lib.wallpaper_rotation")
 local WidgetSpec = require("lib.widget_spec")
 
 -- Host surfaces. Feature panels are plugins; lib/panel.lua opens the existing
@@ -74,7 +75,7 @@ local function attachOutput(app, output)
 
   local port = output:port()
   if not app.wallpapers[port] then
-    local spec = Wallpaper.resolve(config.wallpaper, port, app.savedWallpapers)
+    local spec = Wallpaper.resolve(config.wallpaper, port, app.savedWallpapers, Rotation.interval(config.wallpaper) > 0)
     if spec then
       local ok, wp = pcall(Wallpaper.new, app, output, spec)
       if ok then
@@ -96,8 +97,10 @@ end
 local function mountOutputs(app)
   local backend = app.ctx.backend
   for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
+  app.wallpaperRotation:sync()
   app.outputConnection = backend:onOutputAdded(function(output)
     attachOutput(app, output)
+    app.wallpaperRotation:sync()
     nightlight.reapply()
     brightness.rescan(true)
   end)
@@ -215,6 +218,8 @@ function M.start(ht, backend, config, trace, preferences)
     return ok
   end
 
+  app.wallpaperRotation = Rotation.new(app, app.setWallpaper)
+
   local function changed(a, b)
     if a == b then return false end
     if type(a) ~= "table" or type(b) ~= "table" then return true end
@@ -231,7 +236,11 @@ function M.start(ht, backend, config, trace, preferences)
       or changed(old.bar, nextConfig.bar) or changed(old.style, nextConfig.style)
       or changed(old.events, nextConfig.events) or changed(old.layout, nextConfig.layout)
       or fontChanged
-    local rebuildWallpaper = changed(old.wallpaper, nextConfig.wallpaper)
+    local rebuildWallpaper = false
+    for _, key in ipairs({"enabled", "path", "fit", "background", "namespace", "outputs", "persist"}) do
+      if changed(old.wallpaper[key], nextConfig.wallpaper[key]) then rebuildWallpaper = true; break end
+    end
+    local startRotation = Rotation.interval(old.wallpaper) == 0 and Rotation.interval(nextConfig.wallpaper) > 0
     if rebuildBar then
       for _, bar in pairs(app.bars) do bar:destroy() end
     end
@@ -265,9 +274,10 @@ function M.start(ht, backend, config, trace, preferences)
       app.notificationToasts:configure()
     end
 
-    if rebuildBar or rebuildWallpaper then
+    if rebuildBar or rebuildWallpaper or startRotation then
       for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
     end
+    app.wallpaperRotation:sync()
   end
 
   function app.isLocked()

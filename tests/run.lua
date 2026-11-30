@@ -403,7 +403,7 @@ local function testApp()
   local function output(name) return { port = function() return name end } end
   local first, second, third = output("first"), output("second"), output("third")
   local outputs = { first, second }
-  local onAdded, connection
+  local onAdded, connection, rotationTimer
   connection = {}
   local fontVars = {}
   local palette = {
@@ -414,6 +414,11 @@ local function testApp()
     getPalette = function() return palette end,
     getOutputs = function() return outputs end,
     onOutputAdded = function(_, fn) onAdded = fn; return connection end,
+    addTimer = function(_, ms)
+      assert(not rotationTimer)
+      rotationTimer = { delay = ms, cancel = function() rotationTimer = nil end }
+      return rotationTimer
+    end,
   }
   local path = os.tmpname()
   os.remove(path)
@@ -476,6 +481,18 @@ local function testApp()
   app.applySettings(util.merge(nextConfig, {font = {}}), {})
   eq(fontVars.fontFamily, "Sans Serif")
   eq(app.outputConnection, connection)
+  local originalWallpaper = app.wallpapers.first
+  local function setRotation(seconds)
+    local config = app.config
+    app.applySettings(util.merge(config, { wallpaper = util.merge(config.wallpaper, { rotation_seconds = seconds }) }), {})
+    eq(app.wallpapers.first, originalWallpaper)
+  end
+  setRotation(1)
+  eq(rotationTimer.delay, 1000)
+  setRotation(5)
+  eq(rotationTimer.delay, 5000)
+  setRotation(0)
+  eq(rotationTimer, nil)
   outputs = {}
   before = #calls
   app.toggleMedia()

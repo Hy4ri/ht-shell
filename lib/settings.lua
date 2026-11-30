@@ -1,6 +1,7 @@
 -- The settings window edits typed overrides, never the user's executable Lua.
 local util = require("lib.util")
 local barIcons = require("lib.bar_icons")
+local Rotation = require("lib.wallpaper_rotation")
 local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
@@ -55,9 +56,10 @@ local shell = {
   }, "Pick a system font from the list or type any Pango font description. Blank uses the toolkit default."},
   {"Wallpaper", "wallpaper", {
     field("enabled", "boolean"), field("dir", "text", "Image folder"), field("path", "text?", "Default image path"),
+    field("rotation_seconds", number(0, Rotation.MAX_SECONDS), "Random rotation (seconds, 0 = off)"),
     field("fit", choices("cover", "contain", "stretch", "tile")), field("background", "color", "Fallback color"),
     field("persist", "boolean", "Remember picked images"), field("namespace", "name"),
-  }, "Saved picks and per-output Lua settings can override these defaults.", "togglePicker", "Wallpaper picker"},
+  }, "Rotation picks from the image folder without changing your saved picks.", "togglePicker", "Wallpaper picker"},
   {"Weather", "weather", {
     field("location", "text?", "City (blank = auto)"), field("lat", number(-90, 90, "decimal?"), "Latitude"),
     field("lon", number(-180, 180, "decimal?"), "Longitude"), field("units", choices("metric", "imperial")),
