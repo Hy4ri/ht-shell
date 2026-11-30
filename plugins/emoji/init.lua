@@ -32,25 +32,45 @@ return {
     placement = "center",
     open = function(view, shell)
       local emoji = shell.emoji or {}
+      local list
       local painting = false
       local function paint(query)
         if painting then return end
         painting = true
-        view:clear()
-        view:input({ placeholder = "Search", value = query or "", onChange = function(txt) paint(txt) end })
+        list:clear()
         local rows = {}
-        if query and query ~= "" and emoji.search then rows = emoji.search(query) or {}
-        elseif emoji.recents then rows = emoji.recents() or {} end
-        for i, entry in ipairs(rows) do
-          if i > 40 then break end
-          local glyph = entry.emoji or entry.char or entry[1] or "?"
-          view:button(glyph .. " " .. (entry.name or ""), { onClick = function()
-            if emoji.copy then emoji.copy(entry) end
-            if shell.panel and shell.panel.close then shell.panel.close() end
-          end })
+        if query and query ~= "" and emoji.search then
+          rows = emoji.search(query) or {}
+        else
+          if emoji.recents then rows = emoji.recents() or {} end
+          if #rows == 0 and emoji.all then rows = emoji.all() or {} end
         end
+        if #rows == 0 then
+          list:text("No matching emoji", { role = "caption" })
+        else
+          for i, entry in ipairs(rows) do
+            if i > 60 then break end
+            local glyph = entry.e or entry.emoji or entry.char or entry[1] or "?"
+            local name = entry.n or entry.name or ""
+            local label = name ~= "" and (glyph .. "  " .. name) or glyph
+            list:button(label, {
+              alignLeft = true,
+              onClick = function()
+                if emoji.copy then emoji.copy(entry) end
+                if shell.panel and shell.panel.close then shell.panel.close() end
+              end,
+            })
+          end
+        end
+        list:relayout()
         painting = false
       end
+      view:input({
+        placeholder = "Search emoji...",
+        value = "",
+        onChange = function(txt) paint(txt) end,
+      })
+      list = view:scroll({ width = 388, height = 360, gap = 4 })
       paint("")
     end,
   },

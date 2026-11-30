@@ -208,9 +208,13 @@ return {
     open = function(view, shell)
       local media = shell.media or {}
       view:bind(media, function(v, st)
-        local player = st.player or st.current or {}
-        v:text(player.title or player.name or "Nothing playing")
-        if player.artist then v:text(player.artist) end
+        local player = st.active or st.player or st.current or {}
+        local title = (type(player.title) == "string" and player.title ~= "") and player.title
+          or (player.identity or player.name or "Nothing playing")
+        v:text(title)
+        if type(player.artist) == "string" and player.artist ~= "" then
+          v:text(player.artist, { role = "caption" })
+        end
         local bus = player.bus or player.name
         local transport = v:row(8)
         transport:button("Previous", { width = 110, onClick = function()
@@ -223,9 +227,13 @@ return {
           if media.next then media.next(bus) end
         end })
         for _, p in ipairs(st.players or {}) do
-          v:button(p.identity or p.name or "Player", { onClick = function()
-            if media.selectPlayer and p.name then media.selectPlayer(p.name) end
-          end })
+          local pbus = p.bus or p.name
+          v:button(p.identity or p.short_name or p.name or "Player", {
+            selected = bus ~= nil and pbus == bus,
+            onClick = function()
+              if media.selectPlayer and pbus then media.selectPlayer(pbus) end
+            end,
+          })
         end
       end)
     end,
