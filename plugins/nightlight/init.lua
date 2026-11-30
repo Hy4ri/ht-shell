@@ -59,6 +59,9 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("nightlight", output) end,
+    toggle_enabled = function(shell)
+      if shell.nightlight and shell.nightlight.toggle then shell.nightlight.toggle() end
+    end,
   },
   panel = {
     title = "Night light",

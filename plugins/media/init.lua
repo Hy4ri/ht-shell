@@ -233,6 +233,26 @@ return {
     toggle = function(shell, output)
       shell.panel.toggle("media", output)
     end,
+    play_pause = function(shell)
+      if shell.media and shell.media.playPause then shell.media.playPause() end
+    end,
+    next = function(shell)
+      if shell.media and shell.media.next then shell.media.next() end
+    end,
+    previous = function(shell)
+      if shell.media and shell.media.previous then shell.media.previous() end
+    end,
+    stop = function(shell)
+      if shell.media and shell.media.stop then shell.media.stop() end
+    end,
+    cycle_player = function(shell)
+      if not (shell.media and shell.media.cyclePlayer) then return end
+      local nxt = shell.media.cyclePlayer(1)
+      if nxt and shell.hypr and shell.hypr.notify then
+        local label = nxt.title ~= "" and nxt.title or nxt.identity
+        shell.hypr.notify(string.format("Media: %s (%s)", nxt.identity, label))
+      end
+    end,
   },
   panel = {
     title = "Media",

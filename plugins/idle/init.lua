@@ -37,6 +37,9 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("idle", output) end,
+    toggle_inhibit = function(shell)
+      if shell.idle and shell.idle.toggle then shell.idle.toggle() end
+    end,
   },
   panel = {
     title = "Idle",

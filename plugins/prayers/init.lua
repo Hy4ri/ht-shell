@@ -38,6 +38,10 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("prayers", output) end,
+    refresh = function(shell)
+      if shell.prayers and shell.prayers.refresh then shell.prayers.refresh(true) end
+      if shell.notify then shell.notify("Prayers: refreshing...") end
+    end,
   },
   panel = {
     title = "Prayers",

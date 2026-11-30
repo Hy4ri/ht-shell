@@ -51,4 +51,12 @@ return {
     scroll_up = function(w) w.shell.hypr.focusWorkspace("m-1") end,
     scroll_down = function(w) w.shell.hypr.focusWorkspace("m+1") end,
   },
+  actions = {
+    prev = function(shell)
+      if shell.hypr and shell.hypr.focusWorkspace then shell.hypr.focusWorkspace("m-1") end
+    end,
+    next = function(shell)
+      if shell.hypr and shell.hypr.focusWorkspace then shell.hypr.focusWorkspace("m+1") end
+    end,
+  },
 }

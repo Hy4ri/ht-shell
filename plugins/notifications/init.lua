@@ -38,6 +38,14 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("notifications", output) end,
+    toggle_dnd = function(shell)
+      if shell.notifications and shell.notifications.toggleDnd then shell.notifications.toggleDnd() end
+    end,
+    dismiss_all = function(shell)
+      local n = shell.notifications
+      if not n then return end
+      if not (n.dismissAllToasts and n.dismissAllToasts()) and n.markAllRead then n.markAllRead() end
+    end,
   },
   panel = {
     title = "Notifications",

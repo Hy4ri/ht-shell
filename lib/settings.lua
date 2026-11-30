@@ -140,6 +140,72 @@ local genericWidget = {
   field("align", align, "Alignment"), field("tooltip", "text?", "Tooltip"),
   field("outputs", "list", "Monitors (blank = all; none = off)"),
 }
+local clickEvents = {
+  { "left_click", "Left click" },
+  { "right_click", "Right click" },
+  { "middle_click", "Middle click" },
+}
+local actionLabels = {
+  toggle = "Toggle panel",
+  play_pause = "Play / pause",
+  next = "Next track",
+  previous = "Previous track",
+  prev = "Previous",
+  stop = "Stop",
+  cycle_player = "Cycle player",
+  toggle_mute = "Toggle mute",
+  toggle_mic_mute = "Toggle mic mute",
+  volume_up = "Volume up",
+  volume_down = "Volume down",
+  toggle_dim = "Toggle dim",
+  cycle_keyboard = "Cycle keyboard backlight",
+  brightness_up = "Brightness up",
+  brightness_down = "Brightness down",
+  toggle_power = "Toggle power",
+  toggle_dnd = "Toggle DND",
+  dismiss_all = "Dismiss all",
+  toggle_enabled = "Toggle on / off",
+  toggle_inhibit = "Toggle inhibit",
+  cycle = "Next wallpaper",
+  random = "Random wallpaper",
+  refresh = "Refresh",
+  toggle_units = "Toggle °C / °F",
+  copy_latest = "Copy latest",
+  copy_last = "Copy last",
+  rescan = "Rescan apps",
+  lock = "Lock screen",
+  main = "Main view",
+  wifi = "Wi-Fi view",
+  bluetooth = "Bluetooth view",
+  volume = "Audio view",
+  brightness = "Brightness view",
+  notifications = "Notifications view",
+}
+local function clickActionRule(mod, widgetName)
+  local list = { { "none", "None (disabled)" } }
+  local plugin = mod and mod.plugin
+  local actions = plugin and plugin.actions
+  if type(actions) == "table" then
+    local names = {}
+    for k, v in pairs(actions) do
+      if type(v) == "function" then names[#names + 1] = k end
+    end
+    table.sort(names, function(a, b)
+      if a == "toggle" then return true end
+      if b == "toggle" then return false end
+      return a < b
+    end)
+    for _, name in ipairs(names) do
+      local title = actionLabels[name] or label(name)
+      if widgetName == "workspaces" then
+        if name == "prev" then title = "Previous workspace"
+        elseif name == "next" then title = "Next workspace" end
+      end
+      list[#list + 1] = { "action:" .. name, title }
+    end
+  end
+  return { choices = list, special = "text?", allowCustom = true }
+end
 -- Blank text overrides use the built-in vector icon. Keep these preference
 -- keys stable so settings saved before the bar refresh still apply.
 local widgetIconKeys = {
@@ -207,6 +273,7 @@ local function parse(rule, raw)
         end
       end
       if raw == "" and rule.special == "text?" then return true, nil end
+      if rule.allowCustom then return parse(rule.special or "text", raw) end
       return false, nil, "Choose one of the listed values."
     end
     if raw == "" and rule.optional then return true, nil end
@@ -483,6 +550,21 @@ function M.model(config, values)
     end
     discover(function(d, path) bindOption(d, path, e.defaults, true) end,
       e.defaults, "", widgetRules[e.name] or {})
+    local clickRule = clickActionRule(mod, e.name)
+    for _, ev in ipairs(clickEvents) do
+      local evKey, evTitle = ev[1], ev[2]
+      local p = "on." .. evKey
+      local value = get(e.spec, p)
+      if type(value) == "function" then
+        value = nil
+      elseif value == false then
+        value = "none"
+      end
+      add(model, g, prefix .. "options." .. p, field(evKey, clickRule, evTitle), value, function(v)
+        set(e.spec, p, v)
+        e.raw = e.spec; layoutEdited = true
+      end)
+    end
     for key in (widgetIconKeys[e.name] or ""):gmatch("%S+") do
       bindOption(field(key, "text?", "Icon: " .. label(key)), "icons.", e.defaults)
     end

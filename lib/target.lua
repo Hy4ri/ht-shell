@@ -164,9 +164,43 @@ function Target:findHandler(name)
   while t do
     for _, set in ipairs(t.handlers) do
       local h = set[name]
-      if h ~= nil then return h, t end
+      if h ~= nil and h ~= "" then return h, t end
     end
     t = t.parent
+  end
+end
+
+-- Run a resolved handler on this target.
+-- Supported values:
+--   false / "none"       -> explicitly disabled (no-op)
+--   "action:<name>"      -> invoke plugin action (or "<plugin>.<action>")
+--   "cmd:<command>"      -> spawn shell command
+--   "<command>"          -> spawn shell command
+--   function(owner, ev)  -> Lua callback
+function Target:runHandler(h, ev, name)
+  if h == nil or h == "" or h == false or h == "none" then return end
+  if type(h) == "string" then
+    if h:sub(1, 7) == "action:" then
+      local act = h:sub(8):match("^%s*(.-)%s*$")
+      local widget = (ev and ev.widget) or self
+      if act == "" then
+        util.log("warn", "%s.%s: empty action name", self.name, tostring(name))
+      elseif type(widget.action) == "function" then
+        widget:action(act)
+      else
+        util.log("warn", "%s.%s: target has no action dispatcher for %q", self.name, tostring(name), act)
+      end
+      return
+    end
+    if h:sub(1, 4) == "cmd:" then
+      local cmd = h:sub(5):match("^%s*(.-)%s*$")
+      if cmd ~= "" then util.spawn(cmd) end
+      return
+    end
+    util.spawn(h)
+  elseif type(h) == "function" then
+    local ok, err = pcall(h, self, ev)
+    if not ok then util.log("error", "%s.%s: %s", self.name, tostring(name), tostring(err)) end
   end
 end
 
@@ -185,12 +219,7 @@ function Target:emit(name, ev)
   end
   local h, owner = self:findHandler(name)
   if h == nil then return false end
-  if type(h) == "string" then
-    util.spawn(h)
-  elseif type(h) == "function" then
-    local ok, err = pcall(h, owner, ev)
-    if not ok then util.log("error", "%s.%s: %s", owner.name, name, tostring(err)) end
-  end
+  owner:runHandler(h, ev, name)
   return true
 end
 

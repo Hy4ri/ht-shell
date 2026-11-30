@@ -28,6 +28,11 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("wallpaper", output) end,
+    random = function(shell)
+      local list = shell.wallpaper and shell.wallpaper.list and shell.wallpaper.list() or {}
+      if #list == 0 then return end
+      shell.wallpaper.set(list[math.random(#list)].path)
+    end,
     cycle = function(shell, output, delta)
       local list = shell.wallpaper.list and shell.wallpaper.list() or {}
       if #list == 0 then return end

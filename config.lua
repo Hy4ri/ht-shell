@@ -4,6 +4,8 @@
 --   "clock"                                  -- plugins/clock with defaults
 --   { "clock", format = "%H:%M:%S" }         -- instance options
 --   { "clock", on = { right_click = "gnome-calendar" } }   -- string = shell command
+--   { "media", on = { left_click = "action:next", right_click = "action:play_pause" } }
+--   { "clock", on = { right_click = "none" } }             -- disable a click handler
 --   { "clock", on = { scroll_up = function(w, ev) ... end } }
 -- An inline setup function is ignored. Put a one-off UI in plugins/<id>/.
 --
