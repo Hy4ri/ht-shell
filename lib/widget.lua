@@ -194,10 +194,17 @@ function Widget:label(str, o)
 end
 
 -- Passive pictogram (stock SVG, custom SVG/image file), or Nerd glyph / text.
+-- Text glyphs get a thin space on each side: hyprtoolkit sizes a standalone
+-- target from the text advance, while Nerd Font and emoji glyphs often paint
+-- ink wider than their advance and get clipped at the layer edge. Badges and
+-- fixed-width icon labels opt out so their icon/text alignment stays exact.
 function Widget:icon(icon, o)
   o = o or {}
   icon = icons.resolve(icon)
-  if type(icon) == "string" then return self:text(icon, o) end
+  if type(icon) == "string" then
+    if o.glyph_pad ~= false and icon ~= "" then icon = " " .. icon .. " " end
+    return self:text(icon, o)
+  end
   if type(icon) ~= "table" then return self:text("", o) end
   local ht = self.ctx.ht
   local px = o.icon_size or 16
@@ -231,7 +238,7 @@ function Widget:badge(icon, value, o)
   o = o or {}
   icon = icon ~= "" and icon or nil
   if not icon and (not value or value == "") then return nil end
-  local glyph = icon and self:icon(icon, o)
+  local glyph = icon and self:icon(icon, util.merge(o, { glyph_pad = false }))
   if not value or value == "" then return glyph end
   local txt = self:text(value, { color = o.text_color or o.color, size = o.size, async = o.async })
   if not glyph then return txt, txt end
@@ -329,7 +336,7 @@ local function fixedIconLabel(self, o)
       if icon ~= nil then
         if not glyph or icon ~= lastGlyphIcon or color ~= lastGlyphColor then
           if glyph and slot.removeChild then slot:removeChild(glyph) end
-          local opts = util.merge(o, color and { color = color })
+          local opts = util.merge(o, { glyph_pad = false }, color and { color = color })
           glyph = self:icon(icon, opts)
           if glyph.setPositionMode then glyph:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
           if glyph.setPositionFlag then glyph:setPositionFlag(posFlag, true) end

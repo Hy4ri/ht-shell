@@ -282,6 +282,18 @@ assert(icons.resolve("svg:sun") == icons.sun)
 assert(icons.pick({ wifi = "svg:globe" }, "wifi", "wifi") == icons.globe)
 assert(icons.resolve(nerdList[1].glyph) == nerdList[1].glyph)
 
+-- Text glyphs need breathing room in standalone widgets; badges and fixed
+-- icon labels keep tight alignment so the value does not drift.
+local nerdGlyph = nerdList[1].glyph
+local paddedIcon = widget:icon(nerdGlyph)
+assert(paddedIcon.kind == "text" and paddedIcon.value == " " .. nerdGlyph .. " ",
+  "standalone text icons must be padded")
+local tightIcon = widget:icon(nerdGlyph, { glyph_pad = false })
+assert(tightIcon.value == nerdGlyph)
+local badgeRow = widget:badge(nerdGlyph, "50%")
+assert(badgeRow.children[1].value == nerdGlyph and badgeRow.children[2].value == "50%",
+  "badge icons must stay tight")
+
 local tmpSvg = os.tmpname() .. ".svg"
 local f = assert(io.open(tmpSvg, "wb"))
 f:write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke="currentColor" d="M0 0"/></svg>')
