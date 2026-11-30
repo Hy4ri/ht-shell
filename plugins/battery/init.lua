@@ -61,18 +61,68 @@ return {
   panel = {
     title = "Battery",
     width = 380,
-    height = 320,
+    height = 380,
     placement = "center",
     open = function(view, shell)
       local bat = shell.battery or {}
       view:bind(bat, function(v, st)
-        local dev = st.primary or (st.devices and st.devices[1]) or {}
+        local dev = st.primary or (st.devices and st.devices[1]) or (st.all and st.all[1])
+        if not dev then
+          v:heading("Battery")
+          v:text("No battery detected", { role = "caption", color = colors.muted })
+          return
+        end
         local pct = dev.percent or dev.percentage or st.percent
-        v:text(dev.name or "Battery")
-        v:text(string.format("%s%%", tostring(pct or "--")))
+        v:heading(dev.name or "Battery")
+        local stateStr = (bat.formatState and dev.state) and bat.formatState(dev.state) or nil
+        local summary = string.format("%s%%", tostring(pct or "--"))
+        if stateStr and stateStr ~= "" and stateStr ~= "Unknown" then
+          summary = summary .. "  ·  " .. stateStr
+        end
+        v:text(summary)
         if pct then v:progress({ value = pct }) end
-        if bat.formatState then v:text(bat.formatState(st) or "") end
-        if dev.time_to_empty and bat.formatDuration then v:text(bat.formatDuration(dev.time_to_empty)) end
+        local eta = nil
+        if bat.formatDuration then
+          if dev.state == "charging" and type(dev.time_to_full) == "number" and dev.time_to_full > 0 then
+            local dur = bat.formatDuration(dev.time_to_full)
+            if dur then eta = dur .. " until full" end
+          elseif type(dev.time_to_empty) == "number" and dev.time_to_empty > 0 then
+            local dur = bat.formatDuration(dev.time_to_empty)
+            if dur then eta = dur .. " remaining" end
+          end
+        end
+        if eta then v:text(eta, { role = "caption", color = colors.muted }) end
+        local details = {}
+        if type(dev.energy_rate) == "number" and dev.energy_rate > 0.1 then
+          details[#details + 1] = string.format("%.1f W", dev.energy_rate)
+        end
+        if type(dev.health) == "number" and dev.health > 0 then
+          details[#details + 1] = string.format("Health %d%%", math.floor(dev.health + 0.5))
+        end
+        if #details > 0 then
+          v:text(table.concat(details, "  ·  "), { role = "caption", color = colors.muted })
+        end
+        local others = {}
+        local pool = (st.all and #st.all > 0) and st.all or (st.devices or {})
+        for _, item in ipairs(pool) do
+          if item ~= dev and (not dev.id or item.id ~= dev.id) then
+            others[#others + 1] = item
+          end
+        end
+        if #others > 0 then
+          v:separator()
+          v:text("Devices", { role = "caption", color = colors.muted })
+          for _, item in ipairs(others) do
+            local label = item.name or (bat.formatKind and bat.formatKind(item.kind)) or "Device"
+            local ipct = item.percent or item.percentage
+            local line = string.format("%s  ·  %s%%", label, tostring(ipct or "--"))
+            local istate = (bat.formatState and item.state) and bat.formatState(item.state) or nil
+            if istate and istate ~= "" and istate ~= "Unknown" then
+              line = line .. "  (" .. istate .. ")"
+            end
+            v:text(line)
+          end
+        end
       end)
     end,
   },

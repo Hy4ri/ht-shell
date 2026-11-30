@@ -765,6 +765,85 @@ do
   assert(vlcBtn, "media panel lists players")
   vlcBtn.props.onClick()
   assertEq(selectedBus, "org.mpris.MediaPlayer2.vlc", "media panel selects player by bus")
+
+  -- Weather panel renders current metrics, hourly, and 5-day forecast
+  local weatherPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "weather" } }).byId.weather
+  local wView = Controls.view({}, nil)
+  local unitsToggled = false
+  weatherPlugin.panel.open(wView, {
+    weather = stubSvc({
+      ready = true,
+      location = "Salt",
+      country = "Jordan",
+      units = "metric",
+      current = { temp_c = 19, feels_c = 18, humidity = 52, wind_kmh = 12, wind_dir = 270, label = "Clear sky" },
+      hourly = { { time = "15:00", temp_c = 20, label = "Partly cloudy", precip_prob = 20 } },
+      daily = { { day = "Today", temp_max_c = 21, temp_min_c = 11, label = "Clear sky", precip_prob = 10 } },
+    }, {
+      formatTemp = function(c) return tostring(c) .. "°C" end,
+      formatTempShort = function(c) return tostring(c) .. "°" end,
+      formatWind = function(w) return tostring(w) .. " km/h" end,
+      windCompass = function() return "W" end,
+      toggleUnits = function() unitsToggled = true end,
+    }),
+  })
+  assert(hasText(wView, "Salt, Jordan"), "weather panel location")
+  assert(hasText(wView, "19°C  ·  Clear sky"), "weather panel current")
+  assert(hasText(wView, "Feels 18°C") and hasText(wView, "Humidity 52%") and hasText(wView, "Wind 12 km/h W"), "weather panel metrics")
+  assert(hasText(wView, "15:00") and hasText(wView, "Partly cloudy"), "weather panel hourly")
+  assert(hasText(wView, "Today") and hasText(wView, "21° / 11°"), "weather panel daily")
+  local unitBtn = findBtn(wView, "Use °F")
+  assert(unitBtn, "weather panel unit toggle button")
+  unitBtn.props.onClick()
+  assertEq(unitsToggled, true, "weather panel unit toggle fires")
+
+  -- Battery panel passes dev.state to formatState, shows time_to_full, and lists peripheral devices
+  local batPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "battery" } }).byId.battery
+  local bView = Controls.view({}, nil)
+  local sawStateArg = nil
+  batPlugin.panel.open(bView, {
+    battery = stubSvc({
+      primary = {
+        id = "bat0", name = "Laptop Battery", percentage = 74, state = "charging",
+        time_to_full = 2700, energy_rate = 18.5, health = 91,
+      },
+      all = {
+        { id = "bat0", name = "Laptop Battery", percentage = 74, state = "charging" },
+        { id = "mouse0", name = "MX Master", kind = "mouse", percentage = 60, state = "discharging" },
+      },
+    }, {
+      formatState = function(s)
+        sawStateArg = s
+        return s == "charging" and "Charging" or (s == "discharging" and "Discharging" or "Unknown")
+      end,
+      formatDuration = function() return "45m" end,
+    }),
+  })
+  assert(hasText(bView, "74%  ·  Charging"), "battery panel renders dev.state")
+  assert(hasText(bView, "45m until full"), "battery panel renders time_to_full")
+  assert(hasText(bView, "18.5 W  ·  Health 91%"), "battery panel renders power/health")
+  assert(hasText(bView, "MX Master  ·  60%"), "battery panel lists peripheral devices")
+
+  -- Bluetooth panel renders paired and discovered devices and pairs discovered ones
+  local btPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "bluetooth" } }).byId.bluetooth
+  local btView = Controls.view({}, nil)
+  local pairedPath = nil
+  btPlugin.panel.open(btView, {
+    bluetooth = stubSvc({
+      powered = true,
+      discovering = true,
+      paired = { { path = "/dev/1", name = "AirPods", connected = true, battery = 85 } },
+      discovered = { { path = "/dev/2", name = "Keychron K2", connected = false } },
+      busy = {},
+    }, {
+      pair = function(path) pairedPath = path end,
+    }),
+  })
+  assert(findBtn(btView, "AirPods  ·  Connected (85%)"), "bluetooth panel renders paired device")
+  local pairBtn = findBtn(btView, "Keychron K2  ·  Pair")
+  assert(pairBtn, "bluetooth panel renders discovered device")
+  pairBtn.props.onClick()
+  assertEq(pairedPath, "/dev/2", "bluetooth panel click pairs discovered device")
 end
 
 os.execute("rm -rf " .. root)
