@@ -225,6 +225,69 @@ function Widget:icon(icon, o)
     :commence()
 end
 
+-- Horizontal icon+text measured in one pass. An AUTO RowLayout clamps Pango
+-- to the previous slot and crawls +iconSpace px/frame (hyprtoolkit#182). Media
+-- with controls off is this pair, and that crawl reflows the start section, so
+-- the workspace chip and window title stay stale until it finishes.
+local function stageBadge(self, glyph, value, o)
+  local ht = self.ctx.ht
+  local iconPx = o.icon_size or 16
+  local gap = 4
+  local iconSpace = iconPx + gap
+  local maxW = o.max_width and o.max_width > 0 and o.max_width or nil
+  local stageW = maxW or 1024
+  local slotW = 0
+  local slot = ht.NullBuilder.begin()
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, 0, 1))
+    :commence()
+  local stage = ht.NullBuilder.begin()
+    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, stageW, 1))
+    :commence()
+  if stage.setPositionMode then stage:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
+  slot:addChild(stage)
+
+  local function place(el, x)
+    if not el then return end
+    if el.setPositionMode then el:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
+    if el.setPositionFlag and ht.HT_POSITION_FLAG_VCENTER then
+      el:setPositionFlag(ht.HT_POSITION_FLAG_VCENTER, true)
+    end
+    if el.setAbsolutePosition then el:setAbsolutePosition(ht.vec2(x, 0)) end
+  end
+  place(glyph, 0)
+  stage:addChild(glyph)
+
+  local txt
+  local function applyWidth()
+    local textW = 0
+    if txt and txt.size then textW = math.ceil(txt:size().x or 0) end
+    local glyphW = iconPx
+    if glyph and glyph.size and glyph:size().x > 0 then glyphW = math.ceil(glyph:size().x) end
+    local contentW = textW > 0 and (glyphW + gap + textW) or glyphW
+    if maxW then contentW = math.min(maxW, contentW) end
+    if contentW == slotW then return end
+    slotW = contentW
+    if slot.rebuild then
+      slot:rebuild()
+        :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
+        :commence()
+    end
+    if self.relayout then self:relayout() end
+  end
+
+  txt = self:text(value, {
+    color = o.text_color or o.color,
+    size = o.size,
+    async = o.async,
+    clamp_width = maxW and math.max(1, maxW - iconSpace) or nil,
+    callback = applyWidth,
+  })
+  place(txt, iconSpace)
+  stage:addChild(txt)
+  applyWidth()
+  return slot, txt
+end
+
 -- A compact, non-interactive icon/value pair. The Target remains the only
 -- mouse receiver. Vertical bars stack the pair instead of widening the bar.
 function Widget:badge(icon, value, o)
@@ -233,9 +296,12 @@ function Widget:badge(icon, value, o)
   if not icon and (not value or value == "") then return nil end
   local glyph = icon and self:icon(icon, o)
   if not value or value == "" then return glyph end
+  local ht = self.ctx.ht
+  if glyph and not self.vertical and ht.NullBuilder then
+    return stageBadge(self, glyph, value, o)
+  end
   local txt = self:text(value, { color = o.text_color or o.color, size = o.size, async = o.async })
   if not glyph then return txt, txt end
-  local ht = self.ctx.ht
   local layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
   local row = layout.begin():gap(self.vertical and 2 or 4)
     :size(ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_AUTO, 0, 0))

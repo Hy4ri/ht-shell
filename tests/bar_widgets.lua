@@ -302,6 +302,25 @@ freeTxt.w = 198
 freeTxt.cb()
 assert(freeW.content.sizeSpec[3] == 218 and freeW.padding == 6)
 
+-- Media controls-off uses badge(icon, text). That must not be an AUTO row:
+-- the row crawls and the shared start section holds the chip and title stale.
+local badgeLayouts = 0
+local badgeW = setmetatable({
+  ctx = { ht = fixedHt }, style = { fg = colors.fg }, padding = 6,
+  setContent = function() end,
+  relayout = function() badgeLayouts = badgeLayouts + 1 end,
+  onContentChanged = function() end,
+}, { __index = Widget })
+local badgeEl, badgeTxt = badgeW:badge(icons.wifi, "Track")
+assert(badgeEl.kind == "null", "horizontal icon badge must not use a crawling row")
+assert(badgeEl.children[1].sizeSpec[3] == 1024)
+badgeTxt.w = 120
+badgeTxt.cb()
+assert(badgeEl.sizeSpec[3] == 140)
+local layoutsAtWidth = badgeLayouts
+badgeTxt.cb()
+assert(badgeLayouts == layoutsAtWidth, "same measured width must not crawl another frame")
+
 assert(titleMod.style.bg == nil)
 assert(titleMod.style.hover == nil)
 assert(titleMod.style.active == nil)
