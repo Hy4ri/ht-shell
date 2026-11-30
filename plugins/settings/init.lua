@@ -1105,6 +1105,7 @@ return {
   panel = {
     title = "Settings",
     header = false,
+    fixed_height = true,
     width = WIDTH,
     height = HEIGHT,
     padding = PAD,

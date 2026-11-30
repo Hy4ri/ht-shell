@@ -169,12 +169,33 @@ local function fraction(opts, value)
   return math.max(0, math.min(1, (n - min) / (max - min)))
 end
 
+local function textHeight(str, opts)
+  opts = opts or {}
+  local role = opts.role or "body"
+  local lineH = role == "title" and 26 or (role == "caption" and 18 or 21)
+  if opts.clamp then return lineH end
+  local s = tostring(str or "")
+  if s == "" then return lineH end
+  local cols = role == "title" and 34 or (role == "caption" and 56 or 48)
+  local lines = 0
+  for part in (s .. "\n"):gmatch("([^\n]*)\n") do
+    lines = lines + math.max(1, math.ceil(#part / cols))
+  end
+  return math.max(1, lines) * lineH
+end
+
 local function make(ctx, parent, root, extra)
   local body = parent
-  local view = { _items = {} }
-  local owner = root or view
   extra = extra or {}
   local modal = extra.modal
+  local view = {
+    _items = {},
+    _nodes = {},
+    _kind = extra.kind or "column",
+    _gap = extra.gap ~= nil and extra.gap or ((modal and modal.gap) or 8),
+    _fixedH = extra.fixedHeight,
+  }
+  local owner = root or view
   local onWheel = extra.onWheel
   local rowInputs = extra.rowInputs
   local inSplit = extra.inSplit
@@ -182,6 +203,9 @@ local function make(ctx, parent, root, extra)
 
   local function add(el)
     if body and el and body.addChild then body:addChild(el) end
+  end
+  local function addNode(node)
+    view._nodes[#view._nodes + 1] = node
   end
   local function remember(item)
     view._items[#view._items + 1] = item
@@ -250,6 +274,7 @@ local function make(ctx, parent, root, extra)
     end
     owner._afterDrag = nil
     view._items = {}
+    view._nodes = {}
     if root and root ~= view then root._items = {} end
     if body and body.clearChildren then pcall(function() body:clearChildren() end) end
     return true
@@ -265,10 +290,75 @@ local function make(ctx, parent, root, extra)
   function view:redraw()
     view:destroy()
     view._items = {}
+    view._nodes = {}
     if body and body.clearChildren then pcall(function() body:clearChildren() end) end
   end
 
+  function view:measureContentHeight()
+    local nodes = view._nodes
+    if #nodes == 0 then return 0 end
+    if view._kind == "row" then
+      local maxH = 0
+      for i = 1, #nodes do
+        local n = nodes[i]
+        local h = type(n) == "number" and n or (n.measureHeight and n:measureHeight() or 0)
+        if h > maxH then maxH = h end
+      end
+      return maxH
+    end
+    local total = 0
+    for i = 1, #nodes do
+      local n = nodes[i]
+      local h = type(n) == "number" and n or (n.measureHeight and n:measureHeight() or 0)
+      total = total + h
+    end
+    return total + view._gap * (#nodes - 1)
+  end
+
+  function view:measureHeight()
+    if view._kind == "scroll" then
+      if view._fittedH ~= nil then return view._fittedH end
+      if view._scrollFixed then return view._scrollMaxH end
+      local inner = view:measureContentHeight()
+      if #view._nodes > 0 then inner = inner + 4 end
+      return math.max(view._scrollMinH or 0, math.min(view._scrollMaxH or 220, inner))
+    end
+    if view._fixedH then return view._fixedH end
+    return view:measureContentHeight()
+  end
+
+  function view:fit()
+    for i = 1, #view._nodes do
+      local n = view._nodes[i]
+      if type(n) == "table" and n.fit then n:fit() end
+    end
+    if view._kind == "scroll" then
+      local inner = view:measureContentHeight()
+      if #view._nodes > 0 then inner = inner + 4 end
+      local targetH = view._scrollFixed and view._scrollMaxH
+        or math.max(view._scrollMinH or 0, math.min(view._scrollMaxH or 220, inner))
+      view._fittedH = targetH
+      local toolkit = ht()
+      if view._scrollEl and toolkit and targetH ~= view._scrollH then
+        view._scrollH = targetH
+        pcall(function()
+          view._scrollEl:rebuild()
+            :size(toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, view._scrollW, targetH))
+            :commence()
+        end)
+      end
+      return targetH
+    end
+    local inner = view:measureHeight()
+    if view == owner and modal and modal.setContentHeight then
+      local pad = modal.padding or Modal.THEME.pad or 14
+      pcall(function() modal:setContentHeight(inner + pad * 2 + 6) end)
+    end
+    return inner
+  end
+
   function view:relayout()
+    if owner and owner.fit then pcall(function() owner:fit() end) end
     if modal and modal.relayout then pcall(function() modal:relayout() end) end
   end
 
@@ -292,6 +382,7 @@ local function make(ctx, parent, root, extra)
       el = Modal.text(toolkit, tostring(str or ""), renderOpts)
       add(el)
     end
+    addNode(textHeight(str, opts))
     local item = remember(plain("text", { text = str, role = opts.role, color = opts.color }))
     function item:set(nextText)
       local s = tostring(nextText or "")
@@ -338,6 +429,7 @@ local function make(ctx, parent, root, extra)
       if onWheel and btn and btn.setMouseAxis then btn:setMouseAxis(onWheel) end
       add(btn)
     end
+    addNode(opts.height or 36)
     return remember(plain("button", {
       label = label,
       onClick = click,
@@ -353,8 +445,16 @@ local function make(ctx, parent, root, extra)
     local toolkit = ht()
     local Builder = toolkit and (which == "row" and toolkit.RowLayoutBuilder or toolkit.ColumnLayoutBuilder)
     local child
+    local childExtra = {
+      modal = modal,
+      onWheel = onWheel,
+      rowInputs = rowInputs,
+      gap = gap,
+      kind = which,
+      fixedHeight = h,
+    }
     if not Builder then
-      child = make(ctx, nil, owner, extra)
+      child = make(ctx, nil, owner, childExtra)
     else
       local size
       if w and h then
@@ -368,10 +468,11 @@ local function make(ctx, parent, root, extra)
       end
       local box = Builder.begin():gap(gap):size(size):commence()
       add(box)
-      child = make(ctx, box, owner, { modal = modal, onWheel = onWheel, rowInputs = rowInputs })
+      child = make(ctx, box, owner, childExtra)
     end
     child.kind = which
     child.props = { gap = gap }
+    addNode(child)
     return child
   end
 
@@ -401,19 +502,30 @@ local function make(ctx, parent, root, extra)
     end
     item.left.kind = "row"
     item.right.kind = "row"
+    addNode(height or 34)
     return remember(item)
   end
 
   function view:scroll(opts)
     opts = opts or {}
-    if not ht() then return make(ctx, nil, owner) end
-    local list = Modal.scrollList(ht(), body, {
-      width = opts.width or 380,
-      height = opts.height or 220,
-      gap = opts.gap or 8,
-    })
-    local child = make(ctx, list.column, owner)
+    local width = opts.width or 380
+    local maxH = opts.height or 220
+    local gap = opts.gap or 8
+    local childExtra = { modal = modal, onWheel = onWheel, rowInputs = rowInputs, gap = gap, kind = "scroll" }
+    local list = ht() and Modal.scrollList(ht(), body, {
+      width = width,
+      height = maxH,
+      gap = gap,
+    }) or nil
+    local child = make(ctx, list and list.column or nil, owner, childExtra)
     child.kind = "scroll"
+    child._scrollW = width
+    child._scrollMaxH = maxH
+    child._scrollMinH = opts.minHeight or 0
+    child._scrollFixed = opts.fixed == true
+    child._scrollH = maxH
+    child._scrollEl = list and list.scroll or nil
+    addNode(child)
     return child
   end
 
@@ -426,6 +538,7 @@ local function make(ctx, parent, root, extra)
       end)
       if ok then add(el) end
     end
+    addNode(px)
     return remember(plain("spacer", { size = px }))
   end
 
@@ -443,6 +556,7 @@ local function make(ctx, parent, root, extra)
         end)
         if ok then add(el) end
       end
+      addNode(opts.height or 200)
       return remember(plain("separator", { vertical = true }))
     end
     if toolkit and toolkit.RectangleBuilder then
@@ -465,6 +579,7 @@ local function make(ctx, parent, root, extra)
       end)
       if ok then add(el) end
     end
+    addNode(1)
     return remember(plain("separator"))
   end
 
@@ -480,6 +595,7 @@ local function make(ctx, parent, root, extra)
     local contentW = math.max(120, width - scrollGap)
     local shown = math.max(1, math.floor(height / rowH))
     local toolkit = ht()
+    addNode(height)
 
     if not toolkit then
       local stub = { width = contentW, height = height, rowHeight = rowH }
@@ -593,6 +709,7 @@ local function make(ctx, parent, root, extra)
       if rowInputs and box then rowInputs[#rowInputs + 1] = box end
       add(well)
     end
+    addNode(opts.height or Modal.THEME.control_h)
     return remember(plain("input", {
       value = opts.value,
       password = opts.password and true or false,
@@ -614,6 +731,7 @@ local function make(ctx, parent, root, extra)
       end)
       if ok then add(el) end
     end
+    addNode(h)
     return remember(plain("image", { path = path, width = w, height = h }))
   end
 
@@ -632,7 +750,9 @@ local function make(ctx, parent, root, extra)
         if ok and el then add(el); painted = true end
       end
     end
-    if not painted and type(name) == "string" and name ~= "" then
+    if painted then
+      addNode(px)
+    elseif type(name) == "string" and name ~= "" then
       self:text(name, { color = opts.color })
     end
     return remember(plain("icon", { name = name, size = px }))
@@ -678,6 +798,7 @@ local function make(ctx, parent, root, extra)
         row:addChild(box)
         row:addChild(Modal.text(toolkit, tostring(label or ""), { color = opts.color }))
       end
+      addNode(math.max(opts.size or 22, 24))
     else
       view:button(tostring(label or (checked and "On" or "Off")), {
         width = opts.width or 360,
@@ -806,6 +927,7 @@ local function make(ctx, parent, root, extra)
       end)
       if ok and el then
         add(el)
+        addNode(opts.height or 28)
         item.props.engine = "native"
         return remember(item)
       end
@@ -821,6 +943,7 @@ local function make(ctx, parent, root, extra)
         rounding = radius,
         onChange = emit,
       }, ctx.backend))
+      addNode(58)
       item.props.engine = "modal"
       return remember(item)
     end
@@ -859,6 +982,7 @@ local function make(ctx, parent, root, extra)
       end)
       if ok and bar then el = bar; add(bar) end
     end
+    addNode(opts.height or 8)
     return remember(item)
   end
 
@@ -909,6 +1033,7 @@ local function make(ctx, parent, root, extra)
         if ok and box then
           current = box
           add(box)
+          addNode(opts.height or 32)
           return
         end
       end
@@ -949,6 +1074,7 @@ local function make(ctx, parent, root, extra)
         if ok and box then
           current = box
           add(box)
+          addNode(opts.height or 32)
           return
         end
       end
@@ -1002,6 +1128,7 @@ local function make(ctx, parent, root, extra)
         if parsed then item.props.value = toHex(parsed) end
       end
     end
+    addNode(h)
     return remember(item)
   end
 
@@ -1194,6 +1321,7 @@ local function make(ctx, parent, root, extra)
       if self:clear(function() paint(service and service.get and service.get() or {}) end) == false then return end
       local ok, err = pcall(render, self, st or {})
       if not ok then self:text(tostring(err)) end
+      if owner and owner.fit then pcall(function() owner:fit() end) end
     end
     if service and service.subscribe then
       service.subscribe(paint)

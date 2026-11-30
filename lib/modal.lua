@@ -521,6 +521,16 @@ function Modal.new(ctx, opts)
   -- Modal card (swallows clicks so clicking inside does not dismiss).
   -- The header sits outside the content height plugins asked for.
   local cardW, cardH, showHeader = Modal.cardSize(opts)
+  self.cardW = cardW
+  self.cardH = cardH
+  self.showHeader = showHeader
+  self.chrome = showHeader and (T.header + 1) or 0
+  self.padding = opts.padding ~= nil and opts.padding or T.pad
+  self.gap = opts.gap ~= nil and opts.gap or T.gap
+  self.maxHeight = opts.max_height or opts.height or 420
+  self.minHeight = opts.min_height or 64
+  self.fixedHeight = opts.fixed_height == true
+  self.positioner = opts.positioner
   local cardBg = util.hex(ht, opts.background or T.bg)
   local cardBorder = util.hex(ht, opts.border_color or T.border)
   self.card = ht.RectangleBuilder.begin()
@@ -618,6 +628,28 @@ end
 
 function Modal:isOpen()
   return self.opened and not self.closed
+end
+
+function Modal:setContentHeight(contentH)
+  if self.fixedHeight or self.closed or type(contentH) ~= "number" then return false end
+  local bodyH = math.max(self.minHeight, math.min(self.maxHeight, math.ceil(contentH)))
+  local nextH = bodyH + self.chrome
+  if nextH == self.cardH then return false end
+  self.cardH = nextH
+  if self.card and self.ctx and self.ctx.ht then
+    local ht = self.ctx.ht
+    self.card:rebuild()
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, self.cardW, nextH))
+      :commence()
+    if self.positioner then
+      local pos = self.positioner(self.cardW, nextH)
+      if pos and pos.x ~= nil and pos.y ~= nil then
+        self.card:setAbsolutePosition(ht.vec2(pos.x, pos.y))
+      end
+    end
+    if self:isOpen() then self.card:forceReposition() end
+  end
+  return true
 end
 
 function Modal:relayout()
