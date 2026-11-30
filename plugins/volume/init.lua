@@ -86,9 +86,15 @@ return {
     placement = "center",
     open = function(view, shell)
       local audio = shell.audio or {}
+      local MAX_LABEL = 40
+      local function trim(s)
+        if not s then return "" end
+        if audio.truncate then return audio.truncate(s, MAX_LABEL) end
+        return s
+      end
       view:bind(audio, function(v, st)
         local sink = st.sink or {}
-        v:text(sink.name or "Output")
+        v:text(sink.name and trim(sink.name) or "Output")
         if sink.muted then v:text("Muted", { role = "caption", color = colors.warning }) end
         v:button(sink.muted and "Unmute" or "Mute", { onClick = function()
           if audio.toggleMute then audio.toggleMute("@DEFAULT_AUDIO_SINK@") end
@@ -103,12 +109,12 @@ return {
           end,
         })
         for _, item in ipairs(st.sinks or {}) do
-          v:button(item.name or item.description or item.id or "Sink", { onClick = function()
+          v:button(trim(item.name or item.description or tostring(item.id or "Sink")), { onClick = function()
             if audio.setDefault and item.id then audio.setDefault(item.id) end
           end })
         end
         local src = st.source or {}
-        v:text(src.name and ("Mic: " .. src.name) or "Microphone")
+        v:text(src.name and trim("Mic: " .. src.name) or "Microphone")
         v:button(src.muted and "Unmute mic" or "Mute mic", { onClick = function()
           if audio.toggleMute then audio.toggleMute("@DEFAULT_AUDIO_SOURCE@") end
         end })
