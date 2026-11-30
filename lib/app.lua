@@ -85,7 +85,7 @@ local function attachOutput(app, output)
       end
     end
   end
-  if not wanted(port) or app.bars[port] then return end
+  if app.barsHidden or not wanted(port) or app.bars[port] then return end
   local ok, bar = pcall(Bar.new, app, output)
   if ok then
     app.bars[port] = bar
@@ -176,6 +176,7 @@ function M.start(ht, backend, config, trace, preferences)
     config = config,
     preferences = preferences,
     bars = {},
+    barsHidden = false,
     wallpapers = {},
     savedWallpapers = config.wallpaper.persist ~= false and Wallpaper.loadState() or { outputs = {} },
     normalizeSpec = WidgetSpec.normalize,
@@ -219,6 +220,24 @@ function M.start(ht, backend, config, trace, preferences)
   end
 
   app.wallpaperRotation = Rotation.new(app, app.setWallpaper)
+
+  -- Hide or show every bar without touching the wallpaper or panel surfaces.
+  function app.setBarsHidden(hidden)
+    hidden = hidden == true
+    if app.barsHidden == hidden then return true end
+    app.barsHidden = hidden
+    if hidden then
+      if app.panel then app.panel:close() end
+      for _, bar in pairs(app.bars) do bar:destroy() end
+    else
+      for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
+    end
+    return true
+  end
+
+  function app.toggleBar()
+    return app.setBarsHidden(not app.barsHidden)
+  end
 
   local function changed(a, b)
     if a == b then return false end

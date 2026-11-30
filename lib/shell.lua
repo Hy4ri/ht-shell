@@ -38,6 +38,12 @@ function M.bind(shell, app)
     openId = function() return app.panel.openId end,
   }
   shell.lock = function() return app:requestLock() end
+  shell.bar = {
+    toggle = function() return app.toggleBar() end,
+    hide = function() return app.setBarsHidden(true) end,
+    show = function() return app.setBarsHidden(false) end,
+    hidden = function() return app.barsHidden == true end,
+  }
   shell.openTrayMenu = function(output, item)
     if app.openTrayItemMenu then return app.openTrayItemMenu(output, item) end
   end

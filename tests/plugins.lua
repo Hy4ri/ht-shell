@@ -1062,5 +1062,13 @@ do
   assertEq(fixedModal.cardH, 560 + 45, "fixed_height modal retains configured height")
 end
 
+-- 8. Bar visibility plugin: actions exist without a widget.
+local barPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "bar" } }).byId.bar
+assert(barPlugin, "bar plugin not loaded")
+assert(type(barPlugin.actions.toggle) == "function", "bar toggle action missing")
+assert(type(barPlugin.actions.hide) == "function", "bar hide action missing")
+assert(type(barPlugin.actions.show) == "function", "bar show action missing")
+assert(barPlugin.widget == nil, "bar plugin must not add a widget")
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")
