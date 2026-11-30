@@ -408,7 +408,8 @@ local function make(ctx, parent, root, extra)
 
   function view:button(label, opts)
     opts = opts or {}
-    local click = opts.enabled == false and nil or opts.onClick
+    local click = nil
+    if opts.enabled ~= false then click = opts.onClick end
     if ht() then
       local btn = Modal.button(ht(), tostring(label or ""), {
         onClick = click,

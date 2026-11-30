@@ -832,6 +832,74 @@ do
   assert(not findBtn(mEmptyView, "Pause"), "media panel hides Pause when nothing is playing")
   assert(not findBtn(mEmptyView, "Next"), "media panel hides Next when nothing is playing")
 
+  -- Notifications panel disables Mark read and Clear when there is nothing to act on
+  local notifPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "notifications" } }).byId.notifications
+  local markedRead, clearedAll = 0, 0
+  local nEmptyView = Controls.view({}, nil)
+  notifPlugin.panel.open(nEmptyView, {
+    notifications = stubSvc({
+      dnd = false,
+      unread = 0,
+      count = 0,
+      items = {},
+      active_toasts = {},
+    }, {
+      markAllRead = function() markedRead = markedRead + 1 end,
+      clearAll = function() clearedAll = clearedAll + 1 end,
+    }),
+  })
+  local dndBtn = findBtn(nEmptyView, "Do not disturb")
+  local markBtn = findBtn(nEmptyView, "Mark read")
+  local clearBtn = findBtn(nEmptyView, "Clear")
+  assert(dndBtn and dndBtn.props.enabled == true, "notifications panel keeps DND enabled when empty")
+  assert(markBtn and markBtn.props.enabled == false and markBtn.props.onClick == nil,
+    "notifications panel disables Mark read when empty and unread == 0")
+  assert(clearBtn and clearBtn.props.enabled == false and clearBtn.props.onClick == nil and clearBtn.props.variant ~= "danger",
+    "notifications panel disables Clear when empty")
+  assert(hasText(nEmptyView, "No notifications"), "notifications panel shows empty state text")
+
+  -- Notifications panel with read items enables Clear but keeps Mark read disabled
+  local nReadView = Controls.view({}, nil)
+  notifPlugin.panel.open(nReadView, {
+    notifications = stubSvc({
+      dnd = false,
+      unread = 0,
+      count = 1,
+      items = { { id = 1, summary = "Read note", unread = false } },
+    }, {
+      markAllRead = function() markedRead = markedRead + 1 end,
+      clearAll = function() clearedAll = clearedAll + 1 end,
+    }),
+  })
+  local markReadBtn2 = findBtn(nReadView, "Mark read")
+  local clearBtn2 = findBtn(nReadView, "Clear")
+  assert(markReadBtn2 and markReadBtn2.props.enabled == false and markReadBtn2.props.onClick == nil,
+    "notifications panel keeps Mark read disabled when all items are read")
+  assert(clearBtn2 and clearBtn2.props.enabled == true and clearBtn2.props.variant == "danger",
+    "notifications panel enables Clear when items exist")
+  clearBtn2.props.onClick()
+  assertEq(clearedAll, 1, "notifications Clear button invokes clearAll")
+
+  -- Notifications panel with unread items enables both Mark read and Clear
+  local nUnreadView = Controls.view({}, nil)
+  notifPlugin.panel.open(nUnreadView, {
+    notifications = stubSvc({
+      dnd = false,
+      unread = 1,
+      count = 1,
+      items = { { id = 2, summary = "Unread note", unread = true } },
+    }, {
+      markAllRead = function() markedRead = markedRead + 1 end,
+      clearAll = function() clearedAll = clearedAll + 1 end,
+    }),
+  })
+  local markReadBtn3 = findBtn(nUnreadView, "Mark read")
+  local clearBtn3 = findBtn(nUnreadView, "Clear")
+  assert(markReadBtn3 and markReadBtn3.props.enabled == true, "notifications panel enables Mark read when unread > 0")
+  assert(clearBtn3 and clearBtn3.props.enabled == true, "notifications panel enables Clear when unread items exist")
+  markReadBtn3.props.onClick()
+  assertEq(markedRead, 1, "notifications Mark read button invokes markAllRead")
+
   -- Weather panel renders current metrics, hourly, and 5-day forecast
   local weatherPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "weather" } }).byId.weather
   local wView = Controls.view({}, nil)
