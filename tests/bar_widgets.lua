@@ -179,7 +179,18 @@ assert(type(titleMod.defaults.max_width) == "number" and titleMod.defaults.max_w
 
 -- Fixed-width iconLabel avoids relayouts and element rebuilds on updates.
 local fixedHt = {
-  NullBuilder = builder("null"),
+  NullBuilder = { begin = function()
+    local el = { kind = "null", children = {} }
+    function el:addChild(child) table.insert(self.children, child) end
+    local function makeBuilder()
+      local b = {}
+      function b:size(sz) el.sizeSpec = sz; return b end
+      function b:commence() return el end
+      return b
+    end
+    function el:rebuild() return makeBuilder() end
+    return makeBuilder()
+  end },
   ImageBuilder = { begin = function()
     local el = { kind = "image", children = {} }
     function el:setPositionMode(m) self.posMode = m end
@@ -244,8 +255,35 @@ leftLbl:set(icons.window, "Luna - Vivaldi")
 local leftTxt, leftGlyph = leftW.content.children[1], leftW.content.children[2]
 assert(leftTxt.posFlag == (fixedHt.HT_POSITION_FLAG_LEFT | fixedHt.HT_POSITION_FLAG_VCENTER))
 assert(leftTxt.absPos.x == 18 and leftGlyph.absPos.x == 0)
-assert(titleMod.style.bg == colors.transparent)
-assert(titleMod.style.hover == colors.transparent)
+-- Shrink-to-fit max_width iconLabel sizes to measured text, caps at max_width,
+-- and collapses padding + width to 0 when empty.
+local shrinkLayouts = 0
+local shrinkW = setmetatable({
+  ctx = { ht = fixedHt }, style = { fg = colors.fg }, padding = 6,
+  setContent = function(self, content) self.content = content; shrinkLayouts = shrinkLayouts + 1 end,
+  onContentChanged = function() shrinkLayouts = shrinkLayouts + 1 end,
+}, { __index = Widget })
+local shrinkLbl = shrinkW:iconLabel({ icon_size = 14, async = true, max_width = 440 })
+assert(shrinkW.content.sizeSpec[3] == 0 and shrinkW.padding == 0)
+shrinkLbl:set(icons.window, "zsh")
+local shrinkTxt = shrinkW.content.children[1]
+assert(shrinkTxt.clamp.x == 422)
+shrinkTxt.w = 40
+shrinkTxt.cb()
+assert(shrinkW.content.sizeSpec[3] == 58 and shrinkW.padding == 6)
+shrinkTxt.w = 500
+shrinkTxt.cb()
+assert(shrinkW.content.sizeSpec[3] == 440 and shrinkW.padding == 6)
+shrinkLbl:set(icons.window, "hi")
+shrinkTxt.w = 18
+shrinkTxt.cb()
+assert(shrinkW.content.sizeSpec[3] == 36 and shrinkW.padding == 6)
+shrinkLbl:set(nil, "")
+assert(shrinkW.content.sizeSpec[3] == 0 and shrinkW.padding == 0)
+
+assert(titleMod.style.bg == nil)
+assert(titleMod.style.hover == nil)
+assert(titleMod.style.active == nil)
 local titleIconLabelOpts
 local titleCalls = 0
 local titleW = {
@@ -259,7 +297,8 @@ local titleW = {
 }
 titleMod.setup(titleW)
 assert(titleIconLabelOpts.async == true)
-assert(titleIconLabelOpts.fixed_width == titleMod.defaults.max_width)
+assert(titleIconLabelOpts.max_width == titleMod.defaults.max_width)
+assert(titleIconLabelOpts.fixed_width == nil)
 titleW.update({ title = "Steam" })
 titleW.update({ title = "Steam" })
 assert(titleCalls == 1)
