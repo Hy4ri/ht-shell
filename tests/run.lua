@@ -1028,8 +1028,128 @@ local function testFontPicker()
   os.remove(configPath); os.remove(prefsPath)
 end
 
+local function testIconPicker()
+  local Config = require("lib.config")
+  local icons = require("lib.bar_icons")
+  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local configPath = os.tmpname() .. ".lua"
+  local prefsPath = os.tmpname() .. ".tsv"
+  local file = assert(io.open(configPath, "w"))
+  assert(file:write("return {}\n")); assert(file:close())
+  local _, prefs = Config.load(configPath, prefsPath)
+
+  -- Validate icon? rule: accepts stock svg:<name>, Nerd glyphs, file paths; rejects unknown svg:<name>.
+  local ok1 = prefs.validate({ ["widget.launcher.1.options.label"] = "svg:rocket" })
+  assert(ok1 == true)
+  local ok2 = prefs.validate({ ["widget.clock.1.options.icon"] = icons.nerdList()[1].glyph })
+  assert(ok2 == true)
+  local ok3 = prefs.validate({ ["widget.title.1.options.icon"] = "~/icons/custom.svg" })
+  assert(ok3 == true)
+  local ok4 = prefs.validate({ ["widget.launcher.1.options.label"] = "svg:definitely_not_real_icon" })
+  assert(not ok4, "unknown svg:<name> must fail validation")
+
+  -- All icon-bearing widgets expose icon? fields (including clock, title, prayers, control_center).
+  for _, id in ipairs({
+    "widget.launcher.1.options.label",
+    "widget.control_center.1.options.label",
+    "widget.clock.1.options.icon",
+    "widget.title.1.options.icon",
+    "widget.prayers.1.options.icon",
+    "widget.network.1.options.icons.wifi",
+    "widget.media.1.options.icons.music",
+  }) do
+    local f = prefs.fieldById[id]
+    assert(f and f.rule == "icon?", "expected icon? field for " .. id)
+  end
+
+  local buttons, inputs = {}, {}
+  local function makeView()
+    local v = {}
+    function v:clear() end
+    function v:text() end
+    function v:icon() end
+    function v:separator() end
+    function v:spacer() end
+    function v:relayout() end
+    function v:scroll() return makeView() end
+    function v:button(label, opts)
+      local item = { label = label, opts = opts or {} }
+      buttons[#buttons + 1] = item
+      return item
+    end
+    function v:input(opts)
+      local item = { opts = opts or {} }
+      inputs[#inputs + 1] = item
+      return item
+    end
+    function v:split() return { left = makeView(), right = makeView() } end
+    function v:row() return makeView() end
+    function v:column() return makeView() end
+    function v:form(opts)
+      local form = { width = opts and opts.width or 200 }
+      function form:row() return { left = makeView(), right = makeView() } end
+      function form:finish() end
+      function form:getOffset() return 1 end
+      function form:reveal() end
+      return form
+    end
+    return v
+  end
+  local function lastButton(label)
+    for i = #buttons, 1, -1 do if buttons[i].label == label then return buttons[i] end end
+  end
+  local function findButtonMatch(pat)
+    for i = #buttons, 1, -1 do
+      if type(buttons[i].label) == "string" and buttons[i].label:find(pat, 1, true) then return buttons[i] end
+    end
+  end
+  local function lastInput(placeholder)
+    for i = #inputs, 1, -1 do if inputs[i].opts.placeholder == placeholder then return inputs[i] end end
+  end
+
+  local saved
+  local shell = {
+    icons = icons,
+    preferences = function() return prefs end,
+    plugins = function() return { order = {}, byId = {} } end,
+    saveSettings = function(values) saved = values; return true end,
+    panel = { close = function() end },
+  }
+  mod.panel.open(makeView(), shell)
+  lastButton("Widgets").opts.onClick()
+  lastButton("App launcher").opts.onClick()
+  local pick = lastButton("Pick")
+  assert(pick, "icon field needs a Pick button")
+  pick.opts.onClick()
+  local search = lastInput("Search SVG icons...")
+  assert(search, "icon picker needs SVG search input")
+  buttons, inputs = {}, {}
+  search.opts.onChange("rocket")
+  local rocketBtn = lastButton("Rocket")
+  assert(rocketBtn and rocketBtn.opts.icon == icons.rocket)
+  rocketBtn.opts.onClick()
+  lastButton("Save").opts.onClick()
+  eq(saved["widget.launcher.1.options.label"], "svg:rocket")
+
+  -- Switch to Nerd tab and pick NixOS icon.
+  lastButton("Pick").opts.onClick()
+  lastButton("Nerd").opts.onClick()
+  local nerdSearch = lastInput("Search Nerd Font icons...")
+  assert(nerdSearch, "icon picker needs Nerd search input")
+  buttons, inputs = {}, {}
+  nerdSearch.opts.onChange("nixos")
+  local nixBtn = findButtonMatch("NixOS")
+  assert(nixBtn, "Nerd search should match NixOS")
+  nixBtn.opts.onClick()
+  lastButton("Save").opts.onClick()
+  eq(saved["widget.launcher.1.options.label"], utf8.char(0xf313))
+
+  os.remove(configPath); os.remove(prefsPath)
+end
+
 testFonts()
 testFontPicker()
+testIconPicker()
 testRounding()
 testColorRoles()
 testModalInputSizing()

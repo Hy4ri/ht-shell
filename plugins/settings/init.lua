@@ -10,6 +10,9 @@ local CTRL_W = 300
 local FONT_PICKER_H = 196
 local FONT_ROW_H = 30
 local FONT_LIMIT = 80
+local ICON_PICKER_H = 236
+local ICON_ROW_H = 38
+local ICON_COLS = 3
 
 local CATEGORIES = { "Bar", "Widgets", "Shell", "Plugins" }
 
@@ -195,6 +198,9 @@ local function openWindow(view, shell)
     railOffset = {},
     fontPicker = false,
     fontUnsub = nil,
+    iconPicker = nil,
+    iconTab = "svg",
+    iconUnsub = nil,
   }
 
   -- Local search service: typing filters the font list without rebuilding the
@@ -233,6 +239,37 @@ local function openWindow(view, shell)
       end
     end
     return out, total
+  end
+
+  -- Local search service for the icon picker so typing keeps input focus.
+  local iconSubs, iconTerm = {}, ""
+  local iconSvc = {}
+  function iconSvc.get() return { term = iconTerm } end
+  function iconSvc.subscribe(fn)
+    iconSubs[#iconSubs + 1] = fn
+    return function()
+      for i, cb in ipairs(iconSubs) do
+        if cb == fn then table.remove(iconSubs, i); break end
+      end
+    end
+  end
+  function iconSvc.setTerm(term)
+    iconTerm = tostring(term or "")
+    for _, fn in ipairs(iconSubs) do pcall(fn, iconSvc.get()) end
+  end
+  function iconSvc.match(list)
+    local needle = iconTerm:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+    local out = {}
+    for _, item in ipairs(list or {}) do
+      if needle == ""
+        or (item.name and item.name:lower():find(needle, 1, true))
+        or (item.label and item.label:lower():find(needle, 1, true))
+        or (item.tags and item.tags:lower():find(needle, 1, true))
+        or (item.glyph and item.glyph == needle) then
+        out[#out + 1] = item
+      end
+    end
+    return out
   end
 
   local activeForm, activeRail
@@ -426,6 +463,136 @@ local function openWindow(view, shell)
     end
     if state.fontUnsub then state.fontUnsub() end
     state.fontUnsub = fontSvc.subscribe(render)
+    render()
+  end
+
+  local function paintIconPicker(pane, field, offsetFn)
+    local icons = shell.icons or {}
+    local current = state.draft[field.id]
+    if current == nil then current = field.base or "" end
+    local function choose(val)
+      setDraft(field, val)
+      state.iconPicker = nil
+      paint(offsetFn())
+    end
+
+    local head = pane:split(32, 6)
+    head.left:text("Icon · " .. (field.title or "Widget"), { role = "heading", clamp = PANE_W - 340 })
+    for _, tab in ipairs({ { "svg", "SVG", 56 }, { "nerd", "Nerd", 60 }, { "file", "File", 52 } }) do
+      head.right:button(tab[2], {
+        width = tab[3], height = 28,
+        variant = "secondary",
+        selected = state.iconTab == tab[1],
+        onClick = function()
+          if state.iconTab == tab[1] then return end
+          state.iconTab = tab[1]
+          paint(offsetFn())
+        end,
+      })
+    end
+    head.right:button("Default", {
+      width = 72, height = 28,
+      variant = "ghost",
+      onClick = function() choose("") end,
+    })
+    head.right:button("Done", {
+      width = 60, height = 28,
+      variant = "ghost",
+      onClick = function()
+        state.iconPicker = nil
+        paint(offsetFn())
+      end,
+    })
+
+    if state.iconTab == "file" then
+      local fileVal = tostring(current or "")
+      local hint = pane:split(24, 0)
+      hint.left:text("Path to an .svg (or image) file. SVGs using currentColor match bar text.", {
+        role = "caption", clamp = PANE_W - 8,
+      })
+      local entry = pane:split(38, 6)
+      entry.left:input({
+        width = PANE_W - 170, height = 34,
+        value = fileVal,
+        placeholder = "~/icons/custom.svg",
+        onChange = function(txt) fileVal = tostring(txt or "") end,
+      })
+      entry.right:button("Apply", {
+        width = 78, height = 34,
+        variant = "primary",
+        onClick = function() choose(fileVal) end,
+      })
+      entry.right:button("Clear", {
+        width = 72, height = 34,
+        variant = "secondary",
+        onClick = function() choose("") end,
+      })
+      if fileVal ~= "" then
+        local prev = pane:split(30, 8)
+        prev.left:text("Current:", { role = "caption" })
+        prev.left:icon(fileVal, { size = 18 })
+        prev.left:text(fileVal, { role = "caption", clamp = PANE_W - 120 })
+      end
+      return
+    end
+
+    local listH = ICON_PICKER_H - 32 - 34 - 12
+    local search = pane:split(34, 0)
+    search.left:input({
+      width = PANE_W - 8, height = 32,
+      value = iconSvc.get().term,
+      placeholder = state.iconTab == "nerd" and "Search Nerd Font icons..." or "Search SVG icons...",
+      onChange = function(txt) iconSvc.setTerm(txt) end,
+    })
+
+    local list = pane:column({ gap = 6, width = PANE_W, height = listH })
+    local function render()
+      list:clear()
+      local form = list:form({
+        width = PANE_W, height = listH, rowHeight = ICON_ROW_H, scrollGap = 10,
+      })
+      local rawList = state.iconTab == "nerd"
+        and (icons.nerdList and icons.nerdList() or {})
+        or (icons.svgList and icons.svgList() or {})
+      local matches = iconSvc.match(rawList)
+      if #matches == 0 then
+        local r = form:row()
+        r.left:text("No icons match that search.", { role = "caption" })
+      else
+        local btnW = math.floor((form.width - (ICON_COLS - 1) * 6) / ICON_COLS)
+        for i = 1, #matches, ICON_COLS do
+          local r = form:row()
+          for c = 0, ICON_COLS - 1 do
+            local item = matches[i + c]
+            if item then
+              local active = tostring(current) == item.value
+              if state.iconTab == "nerd" then
+                r.left:button(item.glyph .. "  " .. item.label, {
+                  width = btnW, height = 32,
+                  variant = active and "secondary" or "ghost",
+                  selected = active,
+                  alignLeft = true,
+                  onClick = function() choose(item.value) end,
+                })
+              else
+                r.left:button(item.label, {
+                  width = btnW, height = 32,
+                  icon = item.icon,
+                  icon_size = 16,
+                  variant = active and "secondary" or "ghost",
+                  selected = active,
+                  alignLeft = true,
+                  onClick = function() choose(item.value) end,
+                })
+              end
+            end
+          end
+        end
+      end
+      form:finish(1)
+    end
+    if state.iconUnsub then state.iconUnsub() end
+    state.iconUnsub = iconSvc.subscribe(render)
     render()
   end
 
@@ -673,12 +840,14 @@ local function openWindow(view, shell)
 
     local hasFonts = field.id == "font.family" and type(shell.fonts) == "table"
       and type(shell.fonts.list) == "function"
+    local isIcon = field.rule == "icon?"
     row.right:input({
-      width = hasFonts and (CTRL_W - 84) or CTRL_W,
+      width = (hasFonts or isIcon) and (CTRL_W - 84) or CTRL_W,
       height = 34,
       value = tostring(raw),
       placeholder = field.rule == "list" and "All monitors"
-        or (hasFonts and "Default (Sans Serif)" or "Default"),
+        or (hasFonts and "Default (Sans Serif)"
+        or (isIcon and "Default icon" or "Default")),
       onChange = function(txt)
         setDraft(field, txt)
       end,
@@ -691,6 +860,30 @@ local function openWindow(view, shell)
         onClick = function()
           state.fontPicker = not state.fontPicker
           if state.fontPicker then fontSvc.refresh() end
+          paint(formOffsetFn())
+        end,
+      })
+    elseif isIcon then
+      local open = state.iconPicker == field.id
+      row.right:button(open and "Hide" or "Pick", {
+        width = 78, height = 34,
+        variant = "secondary",
+        selected = open,
+        onClick = function()
+          if open then
+            state.iconPicker = nil
+          else
+            state.iconPicker = field.id
+            local v = tostring(raw or "")
+            if v:sub(1, 5) == "file:" or v:sub(1, 1) == "/" or v:sub(1, 2) == "~/" or v:lower():match("%.svg$") then
+              state.iconTab = "file"
+            elseif v ~= "" and not v:match("^svg:") then
+              state.iconTab = "nerd"
+            else
+              state.iconTab = "svg"
+            end
+            iconSvc.setTerm("")
+          end
           paint(formOffsetFn())
         end,
       })
@@ -789,7 +982,12 @@ local function openWindow(view, shell)
       state.fontUnsub()
       state.fontUnsub = nil
     end
+    if state.iconUnsub then
+      state.iconUnsub()
+      state.iconUnsub = nil
+    end
     local fontPickerOpen = false
+    local iconPickerField = nil
     if activeRail and activeRail.getOffset then
       state.railOffset[state.category] = activeRail:getOffset()
     end
@@ -866,6 +1064,7 @@ local function openWindow(view, shell)
           state.category = cat
           state.expanded = nil
           state.fontPicker = false
+          state.iconPicker = nil
           state.addingCol = nil
           paint(1)
         end,
@@ -968,6 +1167,7 @@ local function openWindow(view, shell)
             state.selected[state.category] = i
             state.expanded = nil
             state.fontPicker = false
+            state.iconPicker = nil
             state.addingCol = nil
             paint(1)
           end,
@@ -1014,9 +1214,17 @@ local function openWindow(view, shell)
             end
           end
         end
-        local pickerH = fontPickerOpen and FONT_PICKER_H or 0
+        if state.iconPicker then
+          for _, f in ipairs(activeGroupObj.fields or {}) do
+            if f.id == state.iconPicker and f.rule == "icon?" then
+              iconPickerField = f
+              break
+            end
+          end
+        end
+        local pickerH = fontPickerOpen and FONT_PICKER_H or (iconPickerField and ICON_PICKER_H or 0)
         local contentH = BODY_H - 38 - 6 - (hasHint and 28 or 0)
-          - pickerH - (fontPickerOpen and 8 or 0)
+          - pickerH - ((fontPickerOpen or iconPickerField) and 8 or 0)
 
         if activeGroupObj.layoutEditor then
           paintPositions(pane, prefs, contentH)
@@ -1037,6 +1245,8 @@ local function openWindow(view, shell)
                 break
               end
             end
+          elseif iconPickerField then
+            paintIconPicker(pane, iconPickerField, offsetFn)
           end
         end
       else

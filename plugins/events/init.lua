@@ -13,16 +13,19 @@ for _, n in ipairs(NAMES) do
     local h = w.data.hist
     table.insert(h, 1, n .. (extra ~= "" and ("(" .. extra .. ")") or ""))
     h[4] = nil
-    w.data.lbl:set(w.shell.icons.terminal, table.concat(h, "  ‹  "))
+    w.data.lbl:set(w.data.icon, table.concat(h, "  ‹  "))
   end
 end
 
 return {
   api = 1,
   setup = function(w)
-    w.data = { hist = {} }
+    local icons = w.shell.icons
+    local symbol = (icons.resolve and icons.resolve(w.opts and w.opts.icon, icons.terminal))
+      or ((w.opts and w.opts.icon) or icons.terminal)
+    w.data = { hist = {}, icon = symbol }
     w.data.lbl = w:iconLabel()
-    w.data.lbl:set(w.shell.icons.terminal, "Hover to inspect events")
+    w.data.lbl:set(symbol, "Hover to inspect events")
   end,
   on = on,
 }

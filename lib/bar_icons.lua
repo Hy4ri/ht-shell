@@ -1,8 +1,19 @@
--- Stock bar pictograms. Use SVG data so neither an icon theme nor a patched
--- font is required. A string passed to Widget:icon() remains literal text.
+-- Stock bar pictograms, Nerd Font presets, and icon resolution.
+-- Stock pictograms use SVG data so neither an icon theme nor a patched font is
+-- required. Icon specs passed as strings may be:
+--   "svg:<name>"          built-in vector icon by name
+--   "/path/to/icon.svg"   custom SVG or image file (also "~/..." or "file:...")
+--   "<glyph or text>"     Nerd Font glyph, emoji, or literal text
 local M = {}
+local svgOrder = {}
+
+local function labelOf(name)
+  return (name:gsub("_", " "):gsub("^(%a)", string.upper))
+end
+
 local function add(name, path)
-  M[name] = { path = path }
+  M[name] = { path = path, name = name }
+  svgOrder[#svgOrder + 1] = name
 end
 
 add("apps", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
@@ -70,14 +81,210 @@ add("play", "M8 5l12 7-12 7z")
 add("pause", "M9 5v14m6-14v14")
 add("terminal", "M3 5h18v14H3zM7 9l3 3-3 3m6 0h4")
 
+-- Extra general-purpose vector icons for the settings icon picker.
+add("home", "M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6")
+add("star", "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 21l1.1-6.5L2.6 9.8l6.5-.9z")
+add("heart", "M12 20.5S4 15.2 4 9.5A4.5 4.5 0 0 1 12 6.6a4.5 4.5 0 0 1 8 2.9c0 5.7-8 11-8 11z")
+add("folder", "M3 6h6l2 2h10v11H3z")
+add("globe", "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18")
+add("cpu", "M7 7h10v10H7zM9 3v4m6-4v4M9 17v4m6-4v4M3 9h4m-4 6h4m10-6h4m-4 6h4")
+add("memory", "M4 8h16v8H4zM7 8V5m5 3V5m5 3V5M7 16v3m5-3v3m5-3v3")
+add("disk", "M4 6h16v12H4zM4 13h16M8 16h.1m3.9 0h.1")
+add("flame", "M12 3c2 3 6 5.5 6 10a6 6 0 1 1-12 0c0-2.5 1.5-4.5 3-6 0 2 1 3 2 3 0-3 1-5 1-7z")
+add("bolt", "M13 2L4 14h7l-1 8 9-12h-7z")
+add("calendar", "M4 5h16v15H4zM8 3v4m8-4v4M4 10h16")
+add("mail", "M3 6h18v12H3zM3 7l9 6 9-6")
+add("chat", "M4 5h16v11H8l-4 4z")
+add("search", "M11 5a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM16 16l5 5")
+add("code", "M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14")
+add("shield", "M12 3l8 3v6c0 4-3 7-8 9-5-2-8-5-8-9V6z")
+add("rocket", "M12 3c4 2 6 6 6 10l-4 4-4-4c0-4 2-8 6-10zM6 15l-2 5 5-2M12 9h.1")
+add("compass", "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM16 8l-2.5 6.5L8 16l2.5-6.5z")
+add("palette", "M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4a5 5 0 0 0 0-9h-4zM8 10h.1m3.9-3h.1M7.5 14h.1")
+add("leaf", "M5 20C5 11 11 5 20 4c-1 9-7 15-15 16zM5 20l7-7")
+add("coffee", "M4 8h12v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 9h2a2 2 0 0 1 0 4h-2M7 4v2m5-2v2")
+add("user", "M12 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM5 20a7 7 0 0 1 14 0")
+add("bookmark", "M6 4h12v17l-6-4-6 4z")
+add("layers", "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5")
+add("mic", "M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 12a6 6 0 0 0 12 0M12 18v3")
+add("mic_off", "M12 4a3 3 0 0 1 3 3v5M9 9v3a3 3 0 0 0 5.1 2.1M6 12a6 6 0 0 0 10.5 4M12 18v3M3 3l18 18")
+
+-- Curated Nerd Font v3 icon presets (Material Design, Font Awesome, Linux).
+local NERD_SPECS = {
+  { "nixos", "NixOS", 0xf313, "linux distro os launcher" },
+  { "arch", "Arch Linux", 0xf08c7, "linux distro os launcher" },
+  { "linux", "Linux", 0xf17c, "tux os launcher" },
+  { "apps", "Apps grid", 0xf003b, "launcher menu" },
+  { "rocket", "Rocket", 0xf14de, "launcher launch" },
+  { "terminal", "Terminal", 0xf018d, "shell console events" },
+  { "code", "Code", 0xf0a1e, "dev editor" },
+  { "window", "Window", 0xf05af, "title app" },
+  { "home", "Home", 0xf02dc, "house" },
+  { "folder", "Folder", 0xf024b, "files directory" },
+  { "search", "Search", 0xf0349, "find launcher" },
+  { "sliders", "Control center", 0xf0493, "settings sliders tune" },
+  { "settings", "Settings gear", 0xf08bb, "cog config" },
+  { "lock", "Lock", 0xf033e, "security screen" },
+  { "power", "Power", 0xf0425, "shutdown off" },
+  { "reboot", "Reboot", 0xf0709, "restart refresh" },
+  { "logout", "Log out", 0xf0343, "exit session" },
+  { "sleep", "Sleep", 0xf04b2, "suspend zzz" },
+  { "hibernate", "Hibernate", 0xf0904, "snowflake" },
+  { "shield", "Shield", 0xf0498, "security vpn" },
+  { "cpu", "CPU", 0xf0ee0, "chip processor" },
+  { "memory", "Memory", 0xf035b, "ram" },
+  { "disk", "Disk", 0xf02ca, "storage drive" },
+  { "monitor", "Monitor", 0xf0379, "display screen idle" },
+  { "awake", "Coffee / Awake", 0xf0176, "idle caffeine" },
+  { "volume_high", "Volume high", 0xf057e, "audio speaker sound" },
+  { "volume_mid", "Volume medium", 0xf0580, "audio speaker sound" },
+  { "volume_low", "Volume low", 0xf057f, "audio speaker sound" },
+  { "volume_off", "Volume muted", 0xf075f, "audio mute silent" },
+  { "mic", "Microphone", 0xf036c, "audio input" },
+  { "mic_off", "Mic muted", 0xf036d, "audio input mute" },
+  { "headphones", "Headphones", 0xf02cb, "audio headset" },
+  { "music", "Music", 0xf075a, "media note song" },
+  { "play", "Play", 0xf040a, "media" },
+  { "pause", "Pause", 0xf03e4, "media" },
+  { "prev", "Previous", 0xf04ae, "media back" },
+  { "next", "Next", 0xf04ad, "media forward" },
+  { "wifi", "Wi-Fi", 0xf05a9, "network wireless" },
+  { "wifi_off", "Wi-Fi off", 0xf05aa, "network offline" },
+  { "ethernet", "Ethernet", 0xf0200, "network wired lan" },
+  { "vpn", "VPN", 0xf099d, "network tunnel" },
+  { "globe", "Globe", 0xf059f, "network web internet" },
+  { "bluetooth", "Bluetooth", 0xf00af, "wireless bt" },
+  { "bluetooth_connected", "Bluetooth connected", 0xf00b1, "wireless bt" },
+  { "bluetooth_off", "Bluetooth off", 0xf00b2, "wireless bt" },
+  { "battery_full", "Battery full", 0xf0079, "power charge" },
+  { "battery_high", "Battery high", 0xf0081, "power charge" },
+  { "battery_mid", "Battery mid", 0xf007e, "power charge" },
+  { "battery_low", "Battery low", 0xf007b, "power charge" },
+  { "battery_charging", "Battery charging", 0xf0084, "power bolt" },
+  { "bolt", "Lightning", 0xf140b, "power fast flash" },
+  { "sun", "Sun / Brightness high", 0xf0599, "weather light day" },
+  { "brightness_mid", "Brightness mid", 0xf00df, "display light" },
+  { "brightness_low", "Brightness low", 0xf00de, "display light" },
+  { "moon", "Moon / Night light", 0xf0594, "night dark weather" },
+  { "cloud", "Cloud", 0xf0590, "weather overcast" },
+  { "partly_cloudy", "Partly cloudy", 0xf0595, "weather" },
+  { "rain", "Rain", 0xf0597, "weather shower" },
+  { "snow", "Snow", 0xf0598, "weather winter" },
+  { "storm", "Storm", 0xf0593, "weather thunder" },
+  { "fog", "Fog", 0xf0591, "weather mist" },
+  { "clock", "Clock", 0xf0954, "time watch" },
+  { "calendar", "Calendar", 0xf00ed, "date schedule" },
+  { "prayer", "Mosque / Prayer", 0xf167a, "prayers islam" },
+  { "bell", "Bell / Notifications", 0xf009a, "alert dnd" },
+  { "bell_off", "Bell off / DND", 0xf009b, "alert silent" },
+  { "clipboard", "Clipboard", 0xf014c, "copy paste history" },
+  { "smile", "Emoji / Smile", 0xf0785, "face happy" },
+  { "picture", "Wallpaper / Image", 0xf0e09, "photo gallery" },
+  { "palette", "Palette / Theme", 0xf03d8, "color paint" },
+  { "mail", "Mail", 0xf01ee, "inbox message" },
+  { "chat", "Chat", 0xf0b79, "message comment" },
+  { "star", "Star", 0xf04ce, "favorite" },
+  { "heart", "Heart", 0xf02d1, "love" },
+  { "flame", "Flame", 0xf0238, "fire hot" },
+  { "leaf", "Leaf", 0xf032a, "nature eco" },
+  { "keyboard", "Keyboard", 0xf030c, "input device" },
+  { "mouse", "Mouse", 0xf037d, "input device" },
+  { "gamepad", "Gamepad", 0xf0297, "controller gaming" },
+  { "phone", "Phone", 0xf011c, "mobile device" },
+  { "camera", "Camera", 0xf0100, "photo device" },
+  { "warning", "Warning", 0xf0026, "alert error" },
+}
+
+local nerdListCache
+function M.nerdList()
+  if not nerdListCache then
+    nerdListCache = {}
+    for _, spec in ipairs(NERD_SPECS) do
+      local glyph = utf8.char(spec[3])
+      nerdListCache[#nerdListCache + 1] = {
+        name = spec[1],
+        label = spec[2],
+        glyph = glyph,
+        value = glyph,
+        tags = spec[4] or "",
+      }
+    end
+  end
+  return nerdListCache
+end
+
+local svgListCache
+function M.svgList()
+  if not svgListCache then
+    svgListCache = {}
+    local names = {}
+    for _, name in ipairs(svgOrder) do names[#names + 1] = name end
+    table.sort(names)
+    for _, name in ipairs(names) do
+      svgListCache[#svgListCache + 1] = {
+        name = name,
+        label = labelOf(name),
+        value = "svg:" .. name,
+        icon = M[name],
+      }
+    end
+  end
+  return svgListCache
+end
+
+local function expandPath(path)
+  if path:sub(1, 2) == "~/" then
+    local home = os.getenv("HOME")
+    if home and home ~= "" then return home .. path:sub(2) end
+  end
+  return path
+end
+
+local function isFileSpec(s)
+  if s:sub(1, 5) == "file:" then return true end
+  if s:sub(1, 1) == "/" or s:sub(1, 2) == "~/" then return true end
+  return s:lower():match("%.svg$") ~= nil
+end
+
+-- Resolve a saved icon string or icon table into:
+--   { path = "..." }               built-in vector icon
+--   { file = "...", is_svg = bool } custom SVG/image file
+--   string                         Nerd Font glyph, emoji, or literal text
+function M.resolve(spec, fallback)
+  if spec == nil or spec == "" then return fallback end
+  if type(spec) == "table" then return spec end
+  if type(spec) ~= "string" then return fallback end
+  local svgName = spec:match("^svg:([%w_]+)$")
+  if svgName then
+    local icon = M[svgName]
+    if type(icon) == "table" and icon.path then return icon end
+    return fallback or spec
+  end
+  if isFileSpec(spec) then
+    local raw = spec:sub(1, 5) == "file:" and spec:sub(6) or spec
+    local path = expandPath(raw)
+    if path ~= "" then
+      return { file = path, is_svg = path:lower():sub(-4) == ".svg" }
+    end
+    return fallback
+  end
+  return spec
+end
+
 function M.pick(overrides, key, name)
-  return (overrides and overrides[key]) or assert(M[name], "unknown bar icon: " .. name)
+  local fallback = assert(M[name], "unknown bar icon: " .. name)
+  local custom = overrides and overrides[key]
+  if custom ~= nil and custom ~= "" then
+    return M.resolve(custom, fallback)
+  end
+  return fallback
 end
 
 -- Only accept hex palette values in generated markup. Cache bytes, not GUI
 -- elements, which cannot be shared across parents or outputs.
 local cache = setmetatable({}, { __mode = "k" })
 function M.svg(icon, color, size)
+  if type(icon) ~= "table" or not icon.path then return nil end
   local hex = type(color) == "string" and color:match("^#?(%x+)$") or ""
   if #hex ~= 6 and #hex ~= 8 then return nil end
   local variants = cache[icon]
@@ -89,6 +296,34 @@ function M.svg(icon, color, size)
       :format(size, size, icon.path, hex:sub(1, 6), tostring(opacity):gsub(",", "."))
   end
   return variants[key]
+end
+
+local SVG_FILE_LIMIT = 256 * 1024
+local fileCache = {}
+
+-- Read a custom SVG file and substitute currentColor with the widget foreground.
+function M.svgFile(path, color)
+  if type(path) ~= "string" or path == "" then return nil end
+  local hex = type(color) == "string" and color:match("^#?(%x+)$") or ""
+  local key = path .. ":" .. hex
+  if fileCache[key] ~= nil then return fileCache[key] or nil end
+  local f = io.open(path, "rb")
+  if not f then
+    fileCache[key] = false
+    return nil
+  end
+  local data = f:read(SVG_FILE_LIMIT + 1)
+  f:close()
+  if not data or #data == 0 or #data > SVG_FILE_LIMIT or not data:find("<svg", 1, true) then
+    fileCache[key] = false
+    return nil
+  end
+  if #hex == 6 or #hex == 8 then
+    local col = "#" .. hex:sub(1, 6)
+    data = data:gsub("[Cc][Uu][Rr][Rr][Ee][Nn][Tt][Cc][Oo][Ll][Oo][Rr]", col)
+  end
+  fileCache[key] = data
+  return data
 end
 
 return M
