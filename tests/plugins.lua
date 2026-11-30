@@ -616,5 +616,156 @@ do
   assertEq(toggledPanel, "settings", "Settings button opens settings panel")
 end
 
+-- 10. Individual plugin panels render live service data (prayers, emoji, network, idle, media).
+do
+  local Controls = require("lib.controls")
+  local function stubSvc(st, extra)
+    local svc = {
+      get = function() return st end,
+      subscribe = function(fn)
+        fn(st)
+        return function() end
+      end,
+    }
+    for k, v in pairs(extra or {}) do svc[k] = v end
+    return svc
+  end
+
+  local function hasText(view, needle)
+    for _, it in ipairs(view._items) do
+      if it.kind == "text" and it.props and type(it.props.text) == "string"
+        and it.props.text:find(needle, 1, true) then
+        return true
+      end
+    end
+    return false
+  end
+
+  local function findBtn(view, needle)
+    for _, it in ipairs(view._items) do
+      if it.kind == "button" and it.props and type(it.props.label) == "string"
+        and it.props.label:find(needle, 1, true) then
+        return it
+      end
+    end
+  end
+
+  -- Prayers panel reads state.prayers and formats times
+  local prayersPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "prayers" } }).byId.prayers
+  local pView = Controls.view({}, nil)
+  prayersPlugin.panel.open(pView, {
+    prayers = stubSvc({
+      ready = true,
+      city = "Salt",
+      country = "Jordan",
+      format_24h = true,
+      date_readable = "30 Nov 2026",
+      hijri = "20 Jumada 1448",
+      next_prayer = { key = "Asr", name = "Asr", time = "14:45", remaining_sec = 2700 },
+      prayers = {
+        { key = "Fajr", name = "Fajr", time = "05:12", passed = true, is_next = false },
+        { key = "Dhuhr", name = "Dhuhr", time = "11:48", passed = true, is_next = false },
+        { key = "Asr", name = "Asr", time = "14:45", passed = false, is_next = true },
+      },
+    }, {
+      formatClock = function(hhmm) return hhmm end,
+      formatRemaining = function() return "45m" end,
+    }),
+  })
+  assert(hasText(pView, "Salt, Jordan"), "prayers panel city/country")
+  assert(hasText(pView, "Next: Asr in 45m"), "prayers panel next countdown")
+  assert(hasText(pView, "Fajr") and hasText(pView, "05:12"), "prayers panel Fajr row")
+  assert(hasText(pView, "Asr") and hasText(pView, "14:45"), "prayers panel Asr row")
+
+  -- Emoji panel reads lib/emoji_data fields (e, n) and falls back to all() when recents empty
+  local emojiPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "emoji" } }).byId.emoji
+  local copied = nil
+  local eView = Controls.view({}, nil)
+  local sampleEmojis = {
+    { e = "😀", n = "grinning face", c = 1, k = "smile" },
+    { e = "😊", n = "smiling face with smiling eyes", c = 1, k = "smile" },
+  }
+  emojiPlugin.panel.open(eView, {
+    panel = { close = function() end },
+    emoji = {
+      recents = function() return {} end,
+      all = function() return sampleEmojis end,
+      search = function(q) return q == "smile" and sampleEmojis or {} end,
+      copy = function(entry) copied = entry end,
+    },
+  })
+  local grinBtn = findBtn(eView, "😀  grinning face")
+  assert(grinBtn, "emoji panel renders glyph + name from e/n fields")
+  assert(not findBtn(eView, "?"), "emoji panel must not render ? fallback")
+  grinBtn.props.onClick()
+  assertEq(copied and copied.e, "😀", "emoji panel click copies entry")
+
+  -- Network panel reads state.wifi_aps
+  local netPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "network" } }).byId.network
+  local netView = Controls.view({}, nil)
+  local connectedSsid = nil
+  netPlugin.panel.open(netView, {
+    network = stubSvc({
+      wifi_enabled = true,
+      primary = { ssid = "HomeNet", iface = "wlan0", ip4 = "192.168.1.50" },
+      wifi_aps = {
+        { ssid = "HomeNet", strength = 85, active = true },
+        { ssid = "Guest", strength = 45, active = false },
+      },
+    }, {
+      connectWifi = function(ssid) connectedSsid = ssid end,
+    }),
+  })
+  local guestBtn = findBtn(netView, "Guest  (45%)")
+  assert(guestBtn, "network panel renders wifi_aps")
+  guestBtn.props.onClick()
+  assertEq(connectedSsid, "Guest", "network panel click connects wifi")
+
+  -- Idle panel reads state.inhibited, state.remaining_sec, state.reason
+  local idlePlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "idle" } }).byId.idle
+  local iView = Controls.view({}, nil)
+  idlePlugin.panel.open(iView, {
+    idle = stubSvc({
+      inhibited = true,
+      remaining_sec = 900,
+      reason = "Manual inhibitor",
+    }, {
+      formatRemaining = function() return "15m" end,
+    }),
+  })
+  assert(hasText(iView, "Manual inhibitor"), "idle panel shows reason")
+  assert(hasText(iView, "15m"), "idle panel shows remaining_sec")
+  assert(findBtn(iView, "Allow idle"), "idle panel reflects inhibited state")
+
+  -- Media panel reads state.active and selects player by bus
+  local mediaPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "media" } }).byId.media
+  local mView = Controls.view({}, nil)
+  local selectedBus = nil
+  mediaPlugin.panel.open(mView, {
+    media = stubSvc({
+      active = {
+        bus = "org.mpris.MediaPlayer2.spotify",
+        identity = "Spotify",
+        title = "Midnight City",
+        artist = "M83",
+        status = "Playing",
+      },
+      players = {
+        { bus = "org.mpris.MediaPlayer2.spotify", identity = "Spotify" },
+        { bus = "org.mpris.MediaPlayer2.vlc", identity = "VLC" },
+      },
+    }, {
+      selectPlayer = function(bus) selectedBus = bus end,
+    }),
+  })
+  assert(hasText(mView, "Midnight City"), "media panel shows active track title")
+  assert(hasText(mView, "M83"), "media panel shows active artist")
+  assert(findBtn(mView, "Pause"), "media panel shows Pause when playing")
+  local vlcBtn = findBtn(mView, "VLC")
+  assert(vlcBtn, "media panel lists players")
+  vlcBtn.props.onClick()
+  assertEq(selectedBus, "org.mpris.MediaPlayer2.vlc", "media panel selects player by bus")
+end
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

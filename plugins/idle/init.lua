@@ -46,9 +46,11 @@ return {
     open = function(view, shell)
       local idle = shell.idle or {}
       view:bind(idle, function(v, st)
-        v:text(st.enabled and "Inhibitor on" or "Idle allowed")
-        if idle.formatRemaining and st.remaining then v:text(idle.formatRemaining(st.remaining)) end
-        v:button(st.enabled and "Allow idle" or "Inhibit", { onClick = function()
+        local active = st.inhibited == true or st.enabled == true
+        v:text(st.reason or (active and "Inhibitor on" or "Idle allowed"))
+        local rem = st.remaining_sec or st.remaining
+        if idle.formatRemaining and rem then v:text(idle.formatRemaining(rem), { role = "caption" }) end
+        v:button(active and "Allow idle" or "Inhibit", { onClick = function()
           if idle.toggle then idle.toggle() end
         end })
       end)

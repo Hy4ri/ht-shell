@@ -81,10 +81,11 @@ return {
     placement = "center",
     open = function(view, shell)
       local net = shell.network or {}
+      if net.refresh then net.refresh(true) end
       view:bind(net, function(v, st)
         local p = st.primary
         v:text(p and (p.ssid or p.name or p.iface) or "Disconnected")
-        if p and p.ip4 then v:text(p.ip4) end
+        if p and p.ip4 then v:text(p.ip4, { role = "caption" }) end
         v:toggle("Wi-Fi", {
           value = st.wifi_enabled ~= false,
           onChange = function(on)
@@ -95,11 +96,24 @@ return {
         if p and p.iface and net.disconnectDevice then
           v:button("Disconnect", { onClick = function() net.disconnectDevice(p.path, p.iface) end })
         end
-        for _, ap in ipairs(st.access_points or st.aps or {}) do
-          local name = ap.ssid or ap.name or "Network"
-          v:button(name, { onClick = function()
-            if net.connectWifi then net.connectWifi(ap.ssid or name) end
-          end })
+        local aps = st.wifi_aps or st.access_points or st.aps or {}
+        if #aps > 0 then
+          local list = v:scroll({ width = 388, height = 220, gap = 4 })
+          for _, ap in ipairs(aps) do
+            local name = ap.ssid or ap.name or "Network"
+            local label = name
+            if type(ap.strength) == "number" then
+              label = string.format("%s  (%d%%)", label, ap.strength)
+            end
+            if ap.active then label = label .. "  ·  Connected" end
+            list:button(label, {
+              alignLeft = true,
+              selected = ap.active == true,
+              onClick = function()
+                if net.connectWifi then net.connectWifi(ap.ssid or name) end
+              end,
+            })
+          end
         end
       end)
     end,
