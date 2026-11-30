@@ -248,16 +248,20 @@ function Widget:badge(icon, value, o)
   return row, txt
 end
 
--- Clamped icon+text slot backed by a Null container instead of an AUTO
--- RowLayout. Avoids the +18px/frame multi-frame crawl in pinned hyprtoolkit
--- 9b4e630 (TODO: revisit once hyprtoolkit-lua#1 unblocks newer hyprtoolkit and
--- hyprwm/hyprtoolkit#182 is fixed) and skips SVG/Pango rebuilds on
--- empty <-> non-empty transitions. With fixed_width the slot stays fixed; with
--- max_width it shrinks to fit the measured text width (0 when empty).
+-- Horizontal icon+text slot backed by a Null container instead of an AUTO
+-- RowLayout. Avoids the +iconSpace px/frame multi-frame crawl in pinned
+-- hyprtoolkit 9b4e630 (TODO: revisit once hyprtoolkit-lua#1 unblocks newer
+-- hyprtoolkit and hyprwm/hyprtoolkit#182 is fixed) and skips SVG/Pango
+-- rebuilds on empty <-> non-empty transitions. With fixed_width the slot stays
+-- fixed; otherwise it shrinks to fit the measured content (capped at max_width
+-- when set, 0 when empty).
+local DEFAULT_STAGE_W = 1024
+
 local function fixedIconLabel(self, o)
   local ht = self.ctx.ht
   local fixed = o.fixed_width and o.fixed_width > 0
-  local maxW = fixed and o.fixed_width or o.max_width
+  local maxW = fixed and o.fixed_width or (o.max_width and o.max_width > 0 and o.max_width or nil)
+  local stageW = maxW or DEFAULT_STAGE_W
   local shrink = not fixed
   local basePadding = self.padding
   local slotW = shrink and 0 or maxW
@@ -278,13 +282,13 @@ local function fixedIconLabel(self, o)
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
     :commence()
 
-  -- In shrink-to-fit mode, keep text/icon inside a maxW-wide inner stage so
-  -- hyprtoolkit measures the full new title width in one pass instead of
+  -- In shrink-to-fit mode, keep text/icon inside a wide inner stage so
+  -- hyprtoolkit measures the full new text width in one pass instead of
   -- clamping txt to the previous slotW and crawling +iconSpace px per frame.
   local host = slot
   if shrink then
     local stage = ht.NullBuilder.begin()
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, maxW, 1))
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, stageW, 1))
       :commence()
     if stage.setPositionMode then stage:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
     if stage.setPositionFlag then stage:setPositionFlag(posFlag, true) end
@@ -298,9 +302,13 @@ local function fixedIconLabel(self, o)
 
   local function alignPair()
     if not txt or not txt.setAbsolutePosition then return end
-    local w = txt.size and txt:size().x or 0
+    local hasText = currentValue ~= nil and currentValue ~= ""
+    local w = hasText and (txt.size and txt:size().x or 0) or 0
     if hasIcon and glyph then
-      if align == "left" then
+      if not hasText then
+        if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(0, 0)) end
+        txt:setAbsolutePosition(ht.vec2(0, 0))
+      elseif align == "left" then
         if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(0, 0)) end
         txt:setAbsolutePosition(ht.vec2(iconSpace, 0))
       elseif align == "right" then
@@ -316,8 +324,19 @@ local function fixedIconLabel(self, o)
       txt:setAbsolutePosition(ht.vec2(0, 0))
     end
     if shrink then
-      local empty = not hasIcon and (not currentValue or currentValue == "")
-      local neededW = empty and 0 or math.min(maxW, (hasIcon and iconSpace or 0) + math.ceil(w))
+      local empty = not hasIcon and not hasText
+      local contentW = 0
+      if not empty then
+        local gW = (glyph and glyph.size and glyph:size().x > 0) and math.ceil(glyph:size().x) or iconPx
+        if hasIcon and hasText then
+          contentW = gW + gap + math.ceil(w)
+        elseif hasIcon then
+          contentW = gW
+        else
+          contentW = math.ceil(w)
+        end
+      end
+      local neededW = maxW and math.min(maxW, contentW) or contentW
       local pad = neededW > 0 and basePadding or 0
       local resized = false
       if neededW ~= slotW then
@@ -343,7 +362,7 @@ local function fixedIconLabel(self, o)
       color = color or o.text_color or o.color,
       size = o.size,
       async = o.async,
-      clamp_width = math.max(1, maxW - iconSpace),
+      clamp_width = maxW and math.max(1, maxW - iconSpace) or nil,
       callback = alignPair,
     })
     if t.setPositionMode then t:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
@@ -391,9 +410,8 @@ end
 
 function Widget:iconLabel(o)
   local ht = self.ctx and self.ctx.ht
-  local clamped = o and ((o.fixed_width and o.fixed_width > 0) or (o.max_width and o.max_width > 0))
-  if not self.vertical and clamped and ht and ht.NullBuilder then
-    return fixedIconLabel(self, o)
+  if not self.vertical and ht and ht.NullBuilder then
+    return fixedIconLabel(self, o or {})
   end
   local currentIcon, currentValue, currentColor, text
   local padding = self.padding

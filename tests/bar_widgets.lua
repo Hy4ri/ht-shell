@@ -283,6 +283,25 @@ assert(shrinkW.content.sizeSpec[3] == 36 and shrinkW.padding == 6)
 shrinkLbl:set(nil, "")
 assert(shrinkW.content.sizeSpec[3] == 0 and shrinkW.padding == 0)
 
+-- Unclamped horizontal iconLabel also uses a wide measuring stage, centers
+-- icon-only content without a trailing gap, and grows without a fixed width.
+local freeW = setmetatable({
+  ctx = { ht = fixedHt }, style = { fg = colors.fg }, padding = 6,
+  setContent = function(self, content) self.content = content end,
+  onContentChanged = function() end,
+}, { __index = Widget })
+local freeLbl = freeW:iconLabel()
+local freeStage = freeW.content.children[1]
+assert(freeStage.sizeSpec[3] == 1024)
+freeLbl:set(icons.wifi, "")
+local freeTxt, freeGlyph = freeStage.children[1], freeStage.children[2]
+assert(freeTxt.clamp == nil)
+assert(freeGlyph.absPos.x == 0 and freeW.content.sizeSpec[3] == 16 and freeW.padding == 6)
+freeLbl:set(icons.wifi, "MyLongWiFiNetworkName_5G")
+freeTxt.w = 198
+freeTxt.cb()
+assert(freeW.content.sizeSpec[3] == 218 and freeW.padding == 6)
+
 assert(titleMod.style.bg == nil)
 assert(titleMod.style.hover == nil)
 assert(titleMod.style.active == nil)
