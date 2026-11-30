@@ -55,6 +55,13 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("weather", output) end,
+    refresh = function(shell)
+      if shell.weather and shell.weather.refresh then shell.weather.refresh(true) end
+      if shell.notify then shell.notify("Weather: refreshing...") end
+    end,
+    toggle_units = function(shell)
+      if shell.weather and shell.weather.toggleUnits then shell.weather.toggleUnits() end
+    end,
   },
   panel = {
     title = "Weather",

@@ -68,6 +68,42 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("brightness", output) end,
+    toggle_dim = function(shell, output)
+      local bri = shell.brightness
+      if not (bri and bri.get and bri.toggleDim) then return end
+      local st = bri.get()
+      local port = type(output) == "table" and output.port and output:port() or output
+      local d = (port and bri.forOutput and bri.forOutput(port)) or (st and st.primary)
+      if d then bri.toggleDim(d, 20) end
+    end,
+    cycle_keyboard = function(shell)
+      local bri = shell.brightness
+      if not (bri and bri.get and bri.cycleKeyboard) then return end
+      local st = bri.get()
+      if st and st.keyboard then
+        bri.cycleKeyboard()
+        local k = bri.get().keyboard
+        if k and shell.notify then
+          shell.notify(string.format("Keyboard backlight: %d/%d", k.current or 0, k.max or 0))
+        end
+      end
+    end,
+    brightness_up = function(shell, output)
+      local bri = shell.brightness
+      if not (bri and bri.get and bri.adjust) then return end
+      local st = bri.get()
+      local port = type(output) == "table" and output.port and output:port() or output
+      local d = (port and bri.forOutput and bri.forOutput(port)) or (st and st.primary)
+      if d then bri.adjust(d, 5) end
+    end,
+    brightness_down = function(shell, output)
+      local bri = shell.brightness
+      if not (bri and bri.get and bri.adjust) then return end
+      local st = bri.get()
+      local port = type(output) == "table" and output.port and output:port() or output
+      local d = (port and bri.forOutput and bri.forOutput(port)) or (st and st.primary)
+      if d then bri.adjust(d, -5) end
+    end,
   },
   panel = {
     title = "Brightness",

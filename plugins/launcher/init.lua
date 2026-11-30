@@ -33,6 +33,13 @@ return {
     toggle = function(shell, output)
       shell.panel.toggle("launcher", output)
     end,
+    rescan = function(shell)
+      if not (shell.launcher and shell.launcher.scan) then return end
+      local list = shell.launcher.scan()
+      if shell.hypr and shell.hypr.notify then
+        shell.hypr.notify(string.format("Launcher rescanned: %d apps", #list))
+      end
+    end,
   },
   panel = {
     title = "Launcher",

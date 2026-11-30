@@ -32,6 +32,11 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("clipboard", output) end,
+    copy_latest = function(shell)
+      local st = shell.clipboard and shell.clipboard.get and shell.clipboard.get() or {}
+      local top = st.items and st.items[1]
+      if top and shell.clipboard.copy then shell.clipboard.copy(top.id) end
+    end,
   },
   panel = {
     title = "Clipboard",

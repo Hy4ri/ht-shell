@@ -24,6 +24,10 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("emoji", output) end,
+    copy_last = function(shell)
+      local st = shell.emoji and shell.emoji.get and shell.emoji.get() or {}
+      if st.last and shell.emoji.copy then shell.emoji.copy(st.last) end
+    end,
   },
   panel = {
     title = "Emoji",

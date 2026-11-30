@@ -62,8 +62,8 @@ end
 
 function Widget:default(ev)
   local h = self.mod.on and self.mod.on[ev.name]
-  if type(h) == "function" then return h(self, ev) end
-  if type(h) == "string" then util.spawn(h) end
+  if h == nil or h == "" then return end
+  return self:runHandler(h, ev, ev.name)
 end
 
 -- Named plugin action. A config on handler can chain here with w:default() or w:action().
@@ -97,15 +97,30 @@ function Widget:trayIcon(it)
 end
 
 function Widget:action(name, ...)
-  local plugin = self.plugin
-  local fn = plugin and plugin.actions and plugin.actions[name]
-  if type(fn) ~= "function" then return end
+  local plugin, actName = self.plugin, name
+  if type(name) == "string" then
+    local pid, sub = name:match("^([^.]+)%.(.+)$")
+    if pid and sub then
+      local plugins = self.bar and self.bar.app and self.bar.app.plugins
+      plugin = plugins and plugins.byId and plugins.byId[pid]
+      actName = sub
+    end
+  end
+  local fn = plugin and plugin.actions and plugin.actions[actName]
+  if type(fn) ~= "function" then
+    util.log("warn", "%s: unknown action %q", self.name, tostring(name))
+    return false
+  end
   local extra = table.pack(...)
   local output = self.bar and self.bar.output
   local ok, err = pcall(function()
     fn(self.shell, output, table.unpack(extra, 1, extra.n))
   end)
-  if not ok then util.log("error", "%s.%s: %s", self.name, name, tostring(err)) end
+  if not ok then
+    util.log("error", "%s.%s: %s", self.name, tostring(name), tostring(err))
+    return false
+  end
+  return true
 end
 
 -- Repeating timer, cancelled automatically when the widget goes away.

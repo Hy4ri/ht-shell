@@ -188,6 +188,7 @@ local function openWindow(view, shell)
     note = nil,
     noteWarn = false,
     expanded = nil,
+    customField = nil,
     confirmClose = false,
     selectedPlaceKey = nil,
     addingCol = nil,
@@ -622,7 +623,8 @@ local function openWindow(view, shell)
 
     local items = fieldOptions(field)
     if items then
-      if shortSegmented(items) then
+      local allowCustom = type(field.rule) == "table" and field.rule.allowCustom == true
+      if not allowCustom and shortSegmented(items) then
         local segW = math.floor((CTRL_W - (#items - 1) * 6) / #items)
         for _, item in ipairs(items) do
           local active = item[1] == tostring(raw)
@@ -638,9 +640,19 @@ local function openWindow(view, shell)
         end
       else
         local expanded = state.expanded == field.id
-        local display = tostring(raw) ~= "" and tostring(raw) or "Choose..."
+        local rawStr = tostring(raw)
+        local matched = false
+        local display = rawStr ~= "" and rawStr or "Choose..."
         for _, item in ipairs(items) do
-          if item[1] == tostring(raw) then display = item[2]; break end
+          if item[1] == rawStr then
+            display = item[2]
+            matched = true
+            break
+          end
+        end
+        local isCustom = allowCustom and ((not matched and rawStr ~= "") or state.customField == field.id)
+        if isCustom then
+          display = "Custom command"
         end
         row.right:button(display .. (expanded and "  ▴" or "  ▾"), {
           width = CTRL_W, height = 34,
@@ -654,18 +666,51 @@ local function openWindow(view, shell)
         if expanded then
           for _, item in ipairs(items) do
             local optRow = form:row()
+            local selected = not (state.customField == field.id) and item[1] == rawStr
             optRow.right:button(item[2], {
               width = CTRL_W, height = 32,
-              variant = item[1] == tostring(raw) and "secondary" or "ghost",
-              selected = item[1] == tostring(raw),
+              variant = selected and "secondary" or "ghost",
+              selected = selected,
               alignLeft = true,
               onClick = function()
+                if state.customField == field.id then state.customField = nil end
                 setDraft(field, item[1])
                 state.expanded = nil
                 paint(formOffsetFn())
               end,
             })
           end
+          if allowCustom then
+            local customOptRow = form:row()
+            customOptRow.right:button("Custom command...", {
+              width = CTRL_W, height = 32,
+              variant = isCustom and "secondary" or "ghost",
+              selected = isCustom,
+              alignLeft = true,
+              onClick = function()
+                state.customField = field.id
+                state.expanded = nil
+                paint(formOffsetFn())
+              end,
+            })
+          end
+        end
+        if isCustom then
+          local cmdRow = form:row()
+          cmdRow.left:text("Command", {
+            role = "caption",
+            clamp = form.width - CTRL_W - 18,
+          })
+          local cmdVal = (not matched) and rawStr or ""
+          cmdRow.right:input({
+            width = CTRL_W,
+            height = 34,
+            value = cmdVal,
+            placeholder = "Shell command (e.g. pavucontrol)",
+            onChange = function(txt)
+              setDraft(field, txt)
+            end,
+          })
         end
       end
       return
@@ -865,6 +910,7 @@ local function openWindow(view, shell)
           if state.category == cat then return end
           state.category = cat
           state.expanded = nil
+          state.customField = nil
           state.fontPicker = false
           state.addingCol = nil
           paint(1)
@@ -967,6 +1013,7 @@ local function openWindow(view, shell)
             if chosen == i then return end
             state.selected[state.category] = i
             state.expanded = nil
+            state.customField = nil
             state.fontPicker = false
             state.addingCol = nil
             paint(1)
@@ -1077,6 +1124,7 @@ local function openWindow(view, shell)
             end
           end
           state.expanded = nil
+          state.customField = nil
           state.note = nil
           state.noteWarn = false
           paint(activeForm and activeForm:getOffset() or 1)

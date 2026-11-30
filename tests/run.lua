@@ -1028,6 +1028,275 @@ local function testFontPicker()
   os.remove(configPath); os.remove(prefsPath)
 end
 
+local function testWidgetClickActions()
+  local Widget = require("lib.widget")
+  local Plugin = require("lib.plugin")
+  local spawned = {}
+  local origSpawn = util.spawn
+  util.spawn = function(cmd) spawned[#spawned + 1] = cmd end
+
+  local ht = {
+    color = function(...) return { ... } end,
+    dynamicSize = function() end,
+    Animation = {},
+    HT_POSITION_FLAG_VCENTER = 1,
+    HT_POSITION_FLAG_HCENTER = 2,
+  }
+  local function builder()
+    local b, el = {}, {}
+    function b:color(fn) el.color = fn; return self end
+    function b:commence() return el end
+    function el:rebuild() return b end
+    for _, k in ipairs({ "size", "rounding", "gap", "text", "fontSize", "async", "data" }) do
+      b[k] = function() return b end
+    end
+    for _, k in ipairs({ "setPositionMode", "setPositionFlag", "addChild", "clearChildren",
+                         "animateColor", "setReceivesMouse", "setMouseEnter", "setMouseLeave",
+                         "setMouseMove", "setMouseButton", "setMouseAxis", "setTooltip" }) do
+      el[k] = function() end
+    end
+    function el:size() return { x = 60, y = 24 } end
+    return b
+  end
+  ht.RectangleBuilder = { begin = builder }
+  ht.RowLayoutBuilder = { begin = builder }
+  ht.ColumnLayoutBuilder = { begin = builder }
+  ht.TextBuilder = { begin = builder }
+  ht.ImageBuilder = { begin = builder }
+
+  local calls = {}
+  local mediaPlugin = assert(loadfile("plugins/media/init.lua"))()
+  local mediaMod = Plugin.widgetOf(mediaPlugin)
+  local otherPlugin = {
+    api = 1,
+    actions = {
+      ping = function(_, output) calls[#calls + 1] = "other.ping:" .. tostring(output) end,
+    },
+  }
+  local shell = {
+    media = {
+      get = function() return { players = {}, active = nil } end,
+      subscribe = function() return function() end end,
+      next = function() calls[#calls + 1] = "media.next" end,
+      playPause = function() calls[#calls + 1] = "media.playPause" end,
+      previous = function() calls[#calls + 1] = "media.previous" end,
+      stop = function() calls[#calls + 1] = "media.stop" end,
+    },
+    panel = {
+      toggle = function(id) calls[#calls + 1] = "panel:" .. id end,
+    },
+    icons = require("lib.bar_icons"),
+  }
+  local ctx = {
+    ht = ht,
+    style = { padding = 4 },
+    events = { double_click_ms = 300, double_click_slop = 6, scroll_step = 15, scroll_reset_ms = 250 },
+  }
+  local bar = {
+    ctx = ctx,
+    port = "DP-1",
+    output = "DP-1",
+    vertical = false,
+    relayout = function() end,
+    app = {
+      shell = shell,
+      plugins = { byId = { media = mediaPlugin, other = otherPlugin } },
+    },
+  }
+
+  local w = Widget.new(bar, {
+    name = "media",
+    widget = "media",
+    on = {
+      left_click = "action:next",
+      right_click = "action:play_pause",
+      middle_click = "none",
+    },
+  }, mediaMod)
+  w:emit("left_click", { button = "left" })
+  w:emit("right_click", { button = "right" })
+  w:emit("middle_click", { button = "middle" })
+  eq(#calls, 2)
+  eq(calls[1], "media.next")
+  eq(calls[2], "media.playPause")
+  eq(#spawned, 0)
+
+  -- Cross-plugin action, cmd: prefix, plain command, empty string fallback, unknown action
+  local w2 = Widget.new(bar, {
+    name = "media",
+    widget = "media",
+    on = {
+      left_click = "",
+      right_click = "action:other.ping",
+      middle_click = "cmd:echo hi",
+    },
+  }, mediaMod)
+  calls, spawned = {}, {}
+  w2:emit("left_click", { button = "left" })
+  w2:emit("right_click", { button = "right" })
+  w2:emit("middle_click", { button = "middle" })
+  eq(calls[1], "panel:media")
+  eq(calls[2], "other.ping:DP-1")
+  eq(spawned[1], "echo hi")
+
+  local w3 = Widget.new(bar, {
+    name = "media",
+    widget = "media",
+    on = {
+      left_click = "pavucontrol",
+      right_click = "action:nonexistent",
+    },
+  }, mediaMod)
+  spawned = {}
+  local logStart = #logs
+  w3:emit("left_click", { button = "left" })
+  w3:emit("right_click", { button = "right" })
+  eq(spawned[1], "pavucontrol")
+  eq(#spawned, 1)
+  assert(#logs > logStart and logs[#logs]:find("unknown action", 1, true), "unknown action should warn")
+
+  util.spawn = origSpawn
+end
+
+local function testClickActionSettings()
+  local Config = require("lib.config")
+  local Settings = require("lib.settings")
+  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local configPath, prefsPath = os.tmpname(), os.tmpname()
+  os.remove(prefsPath)
+  local file = assert(io.open(configPath, "w"))
+  assert(file:write([[
+return {
+  layout = {
+    start = { "media" },
+    center = {},
+    ["end"] = {
+      { "clock", on = { right_click = function() return "lua-cb" end } },
+    },
+  },
+}
+]]))
+  assert(file:close())
+
+  local _, prefs = Config.load(configPath, prefsPath)
+  local leftField = prefs.fieldById["widget.media.1.options.on.left_click"]
+  local rightField = prefs.fieldById["widget.media.1.options.on.right_click"]
+  local clockRight = prefs.fieldById["widget.clock.1.options.on.right_click"]
+  assert(leftField and rightField and clockRight, "click action fields must exist")
+  eq(leftField.rule.allowCustom, true)
+  eq(clockRight.base, "")
+
+  local hasNext, hasPlayPause, hasNone = false, false, false
+  for _, c in ipairs(leftField.rule.choices) do
+    if c[1] == "action:next" then hasNext = true end
+    if c[1] == "action:play_pause" then hasPlayPause = true end
+    if c[1] == "none" then hasNone = true end
+  end
+  assert(hasNext and hasPlayPause and hasNone, "media click choices must include next, play_pause, and none")
+
+  -- Commit presets + custom command and reload
+  local _, rev = Settings.read(prefsPath)
+  local values = {
+    ["widget.media.1.options.on.left_click"] = "action:next",
+    ["widget.media.1.options.on.right_click"] = "action:play_pause",
+    ["widget.clock.1.options.on.left_click"] = "gnome-calendar",
+  }
+  assert(Settings.commit(prefs, values, rev))
+  local reloaded = Config.load(configPath, prefsPath)
+  eq(reloaded.layout.start[1].on.left_click, "action:next")
+  eq(reloaded.layout.start[1].on.right_click, "action:play_pause")
+  eq(reloaded.layout["end"][1].on.left_click, "gnome-calendar")
+  eq(type(reloaded.layout["end"][1].on.right_click), "function")
+
+  -- Exercise Settings UI dropdown + custom command input
+  os.remove(prefsPath)
+  local _, uiPrefs = Config.load(configPath, prefsPath)
+  local buttons, inputs = {}, {}
+  local function makeView()
+    local v = {}
+    function v:clear() end
+    function v:text() end
+    function v:separator() end
+    function v:spacer() end
+    function v:relayout() end
+    function v:scroll() return makeView() end
+    function v:button(label, opts)
+      local item = { label = label, opts = opts or {} }
+      buttons[#buttons + 1] = item
+      return item
+    end
+    function v:input(opts)
+      local item = { opts = opts or {} }
+      inputs[#inputs + 1] = item
+      return item
+    end
+    function v:split() return { left = makeView(), right = makeView() } end
+    function v:row() return makeView() end
+    function v:column() return makeView() end
+    function v:form(opts)
+      local form = { width = opts and opts.width or 200 }
+      function form:row() return { left = makeView(), right = makeView() } end
+      function form:finish() end
+      function form:getOffset() return 1 end
+      function form:reveal() end
+      return form
+    end
+    return v
+  end
+  local function findButton(label)
+    for i = #buttons, 1, -1 do if buttons[i].label == label then return buttons[i] end end
+  end
+  local function findButtons(label)
+    local out = {}
+    for _, b in ipairs(buttons) do if b.label == label then out[#out + 1] = b end end
+    return out
+  end
+  local function findInput(placeholder)
+    for i = #inputs, 1, -1 do if inputs[i].opts.placeholder == placeholder then return inputs[i] end end
+  end
+  local saved
+  local shell = {
+    preferences = function() return uiPrefs end,
+    plugins = function() return { order = {}, byId = {} } end,
+    saveSettings = function(v) saved = v; return true end,
+    panel = { close = function() end },
+  }
+  mod.panel.open(makeView(), shell)
+  local widgetsTab = findButton("Widgets")
+  buttons, inputs = {}, {}
+  widgetsTab.opts.onClick()
+  local mediaBtn = findButton("Media")
+  buttons, inputs = {}, {}
+  mediaBtn.opts.onClick()
+  local defaults = findButtons("Default  ▾")
+  assert(#defaults >= 3, "Media should have 3 click dropdowns defaulting to Default")
+  -- Expand Left click (first Default dropdown) and choose Next track
+  buttons, inputs = {}, {}
+  defaults[1].opts.onClick()
+  local nextTrackBtn = findButton("Next track")
+  assert(nextTrackBtn, "Left click dropdown should offer Next track")
+  buttons, inputs = {}, {}
+  nextTrackBtn.opts.onClick()
+  -- Expand Right click (now first remaining Default dropdown) and choose Custom command...
+  defaults = findButtons("Default  ▾")
+  buttons, inputs = {}, {}
+  defaults[1].opts.onClick()
+  local customBtn = findButton("Custom command...")
+  assert(customBtn, "Click dropdown should offer Custom command...")
+  buttons, inputs = {}, {}
+  customBtn.opts.onClick()
+  local cmdInput = findInput("Shell command (e.g. pavucontrol)")
+  assert(cmdInput, "Custom command input should render")
+  cmdInput.opts.onChange("playerctl play-pause")
+  findButton("Save").opts.onClick()
+  eq(saved["widget.media.1.options.on.left_click"], "action:next")
+  eq(saved["widget.media.1.options.on.right_click"], "playerctl play-pause")
+
+  os.remove(configPath); os.remove(prefsPath)
+end
+
+testWidgetClickActions()
+testClickActionSettings()
 testFonts()
 testFontPicker()
 testRounding()

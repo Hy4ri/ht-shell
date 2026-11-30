@@ -78,6 +78,33 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("volume", output) end,
+    toggle_mute = function(shell)
+      if shell.audio and shell.audio.toggleMute then shell.audio.toggleMute("@DEFAULT_AUDIO_SINK@") end
+    end,
+    toggle_mic_mute = function(shell)
+      if not (shell.audio and shell.audio.toggleMute) then return end
+      shell.audio.toggleMute("@DEFAULT_AUDIO_SOURCE@")
+      local st = shell.audio.get and shell.audio.get()
+      if st and st.source and shell.notify then
+        local name = st.source.name or "mic"
+        if shell.audio.truncate then name = shell.audio.truncate(name, 28) end
+        shell.notify(string.format(
+          "Mic (%s): %s",
+          name,
+          st.source.muted and "MUTED" or string.format("%d%%", st.source.percent or 0)
+        ))
+      end
+    end,
+    volume_up = function(shell)
+      local n = shell.config and shell.config("volume", "step")
+      if type(n) ~= "number" then n = 5 end
+      if shell.audio and shell.audio.adjustVolume then shell.audio.adjustVolume("@DEFAULT_AUDIO_SINK@", n) end
+    end,
+    volume_down = function(shell)
+      local n = shell.config and shell.config("volume", "step")
+      if type(n) ~= "number" then n = 5 end
+      if shell.audio and shell.audio.adjustVolume then shell.audio.adjustVolume("@DEFAULT_AUDIO_SINK@", -n) end
+    end,
   },
   panel = {
     title = "Volume",

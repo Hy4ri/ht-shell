@@ -61,6 +61,11 @@ return {
   },
   actions = {
     toggle = function(shell, output) shell.panel.toggle("bluetooth", output) end,
+    toggle_power = function(shell)
+      local bt = shell.bluetooth
+      local st = bt and bt.get and bt.get() or {}
+      if st.available and bt.setPowered then bt.setPowered(not st.powered) end
+    end,
   },
   panel = {
     title = "Bluetooth",
