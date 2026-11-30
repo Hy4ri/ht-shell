@@ -265,8 +265,10 @@ local shrinkW = setmetatable({
 }, { __index = Widget })
 local shrinkLbl = shrinkW:iconLabel({ icon_size = 14, async = true, max_width = 440 })
 assert(shrinkW.content.sizeSpec[3] == 0 and shrinkW.padding == 0)
+local shrinkStage = shrinkW.content.children[1]
+assert(shrinkStage.sizeSpec[3] == 440)
 shrinkLbl:set(icons.window, "zsh")
-local shrinkTxt = shrinkW.content.children[1]
+local shrinkTxt = shrinkStage.children[1]
 assert(shrinkTxt.clamp.x == 422)
 shrinkTxt.w = 40
 shrinkTxt.cb()

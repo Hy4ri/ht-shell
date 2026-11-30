@@ -278,6 +278,20 @@ local function fixedIconLabel(self, o)
     :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
     :commence()
 
+  -- In shrink-to-fit mode, keep text/icon inside a maxW-wide inner stage so
+  -- hyprtoolkit measures the full new title width in one pass instead of
+  -- clamping txt to the previous slotW and crawling +iconSpace px per frame.
+  local host = slot
+  if shrink then
+    local stage = ht.NullBuilder.begin()
+      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, maxW, 1))
+      :commence()
+    if stage.setPositionMode then stage:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
+    if stage.setPositionFlag then stage:setPositionFlag(posFlag, true) end
+    slot:addChild(stage)
+    host = stage
+  end
+
   local glyph, txt, hasIcon
   local currentIcon, currentValue, currentColor
   local lastGlyphIcon, lastGlyphColor
@@ -338,7 +352,7 @@ local function fixedIconLabel(self, o)
   end
 
   txt = makeText(nil)
-  slot:addChild(txt)
+  host:addChild(txt)
   if shrink then self.padding = 0 end
   self:setContent(slot)
 
@@ -348,18 +362,18 @@ local function fixedIconLabel(self, o)
       value = value or ""
       if icon == currentIcon and value == currentValue and color == currentColor then return end
       if color ~= currentColor then
-        if slot.removeChild then slot:removeChild(txt) end
+        if host.removeChild then host:removeChild(txt) end
         txt = makeText(color)
-        slot:addChild(txt)
+        host:addChild(txt)
       end
       if icon ~= nil then
         if not glyph or icon ~= lastGlyphIcon or color ~= lastGlyphColor then
-          if glyph and slot.removeChild then slot:removeChild(glyph) end
+          if glyph and host.removeChild then host:removeChild(glyph) end
           local opts = util.merge(o, color and { color = color })
           glyph = self:icon(icon, opts)
           if glyph.setPositionMode then glyph:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
           if glyph.setPositionFlag then glyph:setPositionFlag(posFlag, true) end
-          slot:addChild(glyph)
+          host:addChild(glyph)
           lastGlyphIcon, lastGlyphColor = icon, color
         end
         if glyph.setOpacity then glyph:setOpacity(1) end

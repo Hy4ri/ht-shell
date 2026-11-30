@@ -92,13 +92,18 @@ local function testBarLayout()
   center = 160
   bar:relayout(); eq(position.x, 26); eq(position.y, 0)
 
-  -- A widget-driven relayout reflows only that widget, not the whole area.
-  local widgetRepositions = 0
+  -- A widget-driven relayout reflows only that widget (or its section), not the whole area.
+  local widgetRepositions, sectionRepositions = 0, 0
+  bar.sections.center.forceReposition = function() sectionRepositions = sectionRepositions + 1 end
   local widget = { el = { forceReposition = function()
     widgetRepositions = widgetRepositions + 1
   end } }
   local before = areaRepositions
   bar:relayout(widget)
+  eq(widgetRepositions, 1)
+  eq(areaRepositions, before)
+  bar:relayout({ section = "center", el = widget.el })
+  eq(sectionRepositions, 1)
   eq(widgetRepositions, 1)
   eq(areaRepositions, before)
 end

@@ -133,6 +133,7 @@ function Bar:addWidget(section, raw)
   local mod = self.app.loadWidget(spec)
   if not mod then return end
   local w = Widget.new(self, spec, mod)
+  w.section = section
   self.sections[section]:addChild(w.el)
   self.widgets[#self.widgets + 1] = w
   w.attached = true
@@ -178,7 +179,10 @@ end
 -- sizes; the result is pixel-identical and takes ~1-4 ms.
 function Bar:relayout(widget)
   if self.dead then return end
-  if widget and widget.el then widget.el:forceReposition() else self.area:forceReposition() end
+  local target = widget and widget.section and self.sections[widget.section]
+    or (widget and widget.el)
+    or self.area
+  target:forceReposition()
   self:positionCenter()
 end
 
