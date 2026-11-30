@@ -426,6 +426,8 @@ local function make(ctx, parent, root, extra)
         active = opts.active,
         border = opts.border,
         fg = opts.enabled == false and colors.muted or (opts.fg or opts.color),
+        icon = opts.icon,
+        icon_size = opts.icon_size,
       })
       if onWheel and btn and btn.setMouseAxis then btn:setMouseAxis(onWheel) end
       add(btn)
@@ -740,19 +742,31 @@ local function make(ctx, parent, root, extra)
     opts = opts or {}
     local toolkit = ht()
     local px = opts.size or 16
-    local icon = type(name) == "table" and name or icons[name]
+    local icon = (type(name) == "string" and icons[name]) or icons.resolve(name)
     local painted = false
-    if toolkit and toolkit.ImageBuilder and icon then
-      local svg = icons.svg(icon, opts.color or colors.fg, px)
+    if toolkit and toolkit.ImageBuilder and type(icon) == "table" then
+      local svg = icon.path and icons.svg(icon, opts.color or colors.fg, px)
+        or (icon.is_svg and icons.svgFile(icon.file, opts.color or colors.fg))
       if svg then
         local ok, el = pcall(function()
           return toolkit.ImageBuilder.begin():data(svg):size(absSize(px, px)):commence()
         end)
         if ok and el then add(el); painted = true end
+      elseif icon.file then
+        local f = io.open(icon.file, "rb")
+        if f then
+          f:close()
+          local ok, el = pcall(function()
+            return toolkit.ImageBuilder.begin():path(icon.file):size(absSize(px, px)):commence()
+          end)
+          if ok and el then add(el); painted = true end
+        end
       end
     end
     if painted then
       addNode(px)
+    elseif type(icon) == "string" and icon ~= "" then
+      self:text(icon, { color = opts.color })
     elseif type(name) == "string" and name ~= "" then
       self:text(name, { color = opts.color })
     end

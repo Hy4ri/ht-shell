@@ -30,13 +30,14 @@ return {
       fixed_width = w.opts.max_width,
       align = w.opts.align,
     })
+    local symbol = (icons.resolve and icons.resolve(w.opts.icon, icons.window)) or (w.opts.icon or icons.window)
     local lastTitle
     w:subscribe(w.shell.hypr, function(_, st)
       if st.title == lastTitle then return end
       lastTitle = st.title
       local t = st.title ~= "" and st.title or w.opts.empty
       t = truncate(t, w.opts.max_chars)
-      lbl:set(t ~= "" and icons.window or nil, t)
+      lbl:set(t ~= "" and symbol or nil, t)
     end)
   end,
 }

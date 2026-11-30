@@ -193,16 +193,35 @@ function Widget:label(str, o)
   }
 end
 
--- Passive pictogram, or literal text for existing icon overrides.
+-- Passive pictogram (stock SVG, custom SVG/image file), or Nerd glyph / text.
 function Widget:icon(icon, o)
   o = o or {}
+  icon = icons.resolve(icon)
   if type(icon) == "string" then return self:text(icon, o) end
+  if type(icon) ~= "table" then return self:text("", o) end
   local ht = self.ctx.ht
   local px = o.icon_size or 16
+  local size = ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
+  if icon.file then
+    if icon.is_svg then
+      local svg = icons.svgFile(icon.file, o.color or self.style.fg) or icons.svgFile(icon.file, colors.fg)
+      if svg then
+        return ht.ImageBuilder.begin():data(svg):size(size):commence()
+      end
+      return self:text("?", o)
+    end
+    local f = io.open(icon.file, "rb")
+    if not f then return self:text("?", o) end
+    f:close()
+    local b = ht.ImageBuilder.begin():path(icon.file):size(size)
+    if ht.IMAGE_FIT_MODE_CONTAIN and b.fitMode then b:fitMode(ht.IMAGE_FIT_MODE_CONTAIN) end
+    return b:commence()
+  end
   local svg = icons.svg(icon, o.color or self.style.fg, px) or icons.svg(icon, colors.fg, px)
+  if not svg then return self:text("", o) end
   return ht.ImageBuilder.begin()
     :data(svg)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px))
+    :size(size)
     :commence()
 end
 

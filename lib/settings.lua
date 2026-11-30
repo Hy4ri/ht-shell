@@ -1,5 +1,6 @@
 -- The settings window edits typed overrides, never the user's executable Lua.
 local util = require("lib.util")
+local barIcons = require("lib.bar_icons")
 local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
@@ -212,7 +213,7 @@ local widgetIconKeys = {
   battery = "laptop charging mouse keyboard gaming_input headphones headset speakers phone tablet pen touchpad ups wearable remote_control camera bluetooth_generic device",
   bluetooth = "on off connected scanning unavailable",
   idle = "idle manual inhibited",
-  media = "prev play pause next playing paused stopped",
+  media = "music prev play pause next playing paused stopped",
   network = "ethernet wifi vpn connecting offline",
   nightlight = "off on auto_day blocked unavailable",
   brightness = "low mid high unavailable",
@@ -220,15 +221,18 @@ local widgetIconKeys = {
   weather = "clear_day clear_night partly_cloudy overcast fog drizzle rain freezing_rain snow showers thunderstorm loading error",
 }
 local widgetRules = {
-  launcher = {label = "text?"},
-  emoji = {label = "text?"},
-  clipboard = {label = "text?"},
-  lock = {label = "text?"},
-  power = {label = "text?"},
-  wallpaper = {label = "text?"},
-  notifications = {label = "text?", dnd_label = "text?"},
-  prayers = {loading_text = "text?", error_text = "text?"},
-  clock = {format = "date?", alt_format = "date?", interval = number(100, 86400000)},
+  launcher = {label = "icon?"},
+  emoji = {label = "icon?"},
+  clipboard = {label = "icon?"},
+  lock = {label = "icon?"},
+  power = {label = "icon?"},
+  wallpaper = {label = "icon?"},
+  control_center = {label = "icon?"},
+  notifications = {label = "icon?", dnd_label = "icon?"},
+  clock = {icon = "icon?", format = "date?", alt_format = "date?", interval = number(100, 86400000)},
+  title = {icon = "icon?"},
+  prayers = {icon = "icon?", loading_text = "text?", error_text = "text?"},
+  events = {icon = "icon?"},
   battery = {
     full_threshold = number(1, 100), low_threshold = number(0, 100), critical_threshold = number(0, 100),
     hide_laptop_when_full = inheritHidden,
@@ -306,6 +310,15 @@ local function parse(rule, raw)
   elseif rule == "name" then
     if raw:match("^[%w_.-]+$") then return true, raw end
     return false, nil, "Use letters, digits, dots, underscores or hyphens."
+  elseif rule == "icon" then
+    local svgName = raw:match("^svg:(.+)$")
+    if svgName then
+      if type(barIcons[svgName]) == "table" and barIcons[svgName].path then
+        return true, raw
+      end
+      return false, nil, "Unknown built-in SVG icon."
+    end
+    return true, raw
   elseif rule == "list" then
     if raw:match("^%s*$") then return true, nil end
     if raw:match("^%s*none%s*$") then return true, {} end
@@ -373,6 +386,10 @@ local function discover(bind, defaults, basePath, rules)
       local kind = rules[k] or (type(value) == "number" and number(0, 4096))
         or (type(value) == "boolean" and "boolean") or "text"
       local heading = (basePath == "icons." and "Icon: " or "") .. label(k)
+      if basePath == "" and kind == "icon?" then
+        if k == "label" then heading = "Icon"
+        elseif k == "dnd_label" then heading = "DND icon" end
+      end
       bind(field(k, kind, heading), basePath)
     end
   end
@@ -566,7 +583,7 @@ function M.model(config, values)
       end)
     end
     for key in (widgetIconKeys[e.name] or ""):gmatch("%S+") do
-      bindOption(field(key, "text?", "Icon: " .. label(key)), "icons.", e.defaults)
+      bindOption(field(key, "icon?", "Icon: " .. label(key)), "icons.", e.defaults)
     end
     for _, d in ipairs(genericWidget) do bindOption(d, "", e.defaults) end
     for _, d in ipairs(style) do bindOption(d, "style.", mod and {style = mod.style} or nil) end

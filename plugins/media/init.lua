@@ -44,7 +44,7 @@ local function render(w, st)
         name = "empty",
         data = { action = "panel" },
         padding = w.opts.item_padding,
-        content = w:badge(icons.music, empty, { color = colors.muted }),
+        content = w:badge(icons.pick(custom, "music", "music"), empty, { color = colors.muted }),
       })
       local box = w:box(0)
       box:addChild(it.el)
@@ -110,7 +110,7 @@ local function render(w, st)
     name = "info",
     data = { action = "panel" },
     padding = w.opts.item_padding,
-    content = w:badge(not showControls and icons.music or nil, trackText, {
+    content = w:badge(not showControls and icons.pick(custom, "music", "music") or nil, trackText, {
       color = playing and colors.fg or colors.muted,
     }),
   }).el)

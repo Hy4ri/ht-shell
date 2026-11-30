@@ -17,6 +17,7 @@
 local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
+local icons = require("lib.bar_icons")
 
 local Modal = {}
 Modal.__index = Modal
@@ -143,7 +144,38 @@ function Modal.button(ht, label, opts)
     :commence()
   pcall(function() box:animateColor(ht.Animation.Fast) end)
 
-  local clampW = (fill and 480 or w) - (alignLeft and 24 or 12)
+  local iconSpec = opts.icon and icons.resolve(opts.icon) or nil
+  local iconPx = opts.icon_size or 16
+  local iconEl = nil
+  if type(iconSpec) == "table" and ht.ImageBuilder then
+    local iconColor = not enabled and colors.muted or (selected and colors.fg or (opts.fg or variant.fg))
+    local svg = iconSpec.path and (icons.svg(iconSpec, iconColor, iconPx) or icons.svg(iconSpec, colors.fg, iconPx))
+      or (iconSpec.is_svg and (icons.svgFile(iconSpec.file, iconColor) or icons.svgFile(iconSpec.file, colors.fg)))
+    if svg then
+      local ok, el = pcall(function()
+        return ht.ImageBuilder.begin()
+          :data(svg)
+          :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, iconPx, iconPx))
+          :commence()
+      end)
+      if ok and el then iconEl = el end
+    elseif iconSpec.file then
+      local f = io.open(iconSpec.file, "rb")
+      if f then
+        f:close()
+        local ok, el = pcall(function()
+          return ht.ImageBuilder.begin()
+            :path(iconSpec.file)
+            :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, iconPx, iconPx))
+            :commence()
+        end)
+        if ok and el then iconEl = el end
+      end
+    end
+  end
+
+  local iconPad = iconEl and (iconPx + 18) or 0
+  local clampW = (fill and 480 or w) - (alignLeft and 24 or 12) - iconPad
   local textBuilder = ht.TextBuilder.begin()
     :text(label)
     :color(function()
@@ -154,10 +186,26 @@ function Modal.button(ht, label, opts)
     :clampSize(ht.vec2(math.max(24, clampW), h))
   local txt = textBuilder:commence()
   txt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  local align = alignLeft and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
-    or ht.HT_POSITION_FLAG_CENTER
-  if alignLeft then txt:setMargin(12) end
-  txt:setPositionFlag(align, true)
+  local hasText = label ~= nil and label ~= ""
+  if iconEl then
+    iconEl:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+    if hasText then
+      iconEl:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+      if iconEl.setAbsolutePosition then iconEl:setAbsolutePosition(ht.vec2(10, 0)) end
+    else
+      iconEl:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
+    end
+    box:addChild(iconEl)
+  end
+  if iconEl and hasText then
+    txt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+    if txt.setAbsolutePosition then txt:setAbsolutePosition(ht.vec2(10 + iconPx + 8, 0)) end
+  else
+    local align = alignLeft and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
+      or ht.HT_POSITION_FLAG_CENTER
+    if alignLeft then txt:setMargin(12) end
+    txt:setPositionFlag(align, true)
+  end
   box:addChild(txt)
 
   if enabled then

@@ -15,9 +15,25 @@ local function presentation(w, dev)
   local level = pct <= 10 and icons.battery or pct <= 33 and icons.battery_low
     or pct <= 66 and icons.battery_mid or icons.battery_high
   local charging = w.opts and w.opts.show_status ~= false and dev.state == "charging"
-  local symbol = dev.is_laptop and (custom.laptop or (charging and not custom.charging and icons.battery_charging or level))
-    or custom[dev.kind] or custom.device or icons[DEVICES[dev.kind]] or level
-  local suffix = charging and (type(symbol) == "string" or not dev.is_laptop or custom.charging) and (custom.charging or "+")
+  local resolve = icons.resolve or function(v, fb) return v or fb end
+  local customCharging = custom.charging and custom.charging ~= "" and resolve(custom.charging) or nil
+  local symbol
+  if dev.is_laptop then
+    if charging and type(customCharging) == "table" then
+      symbol = customCharging
+    elseif custom.laptop and custom.laptop ~= "" then
+      symbol = resolve(custom.laptop, level)
+    elseif charging and not customCharging then
+      symbol = icons.battery_charging
+    else
+      symbol = level
+    end
+  else
+    symbol = resolve(custom[dev.kind] or custom.device, icons[DEVICES[dev.kind]] or level)
+  end
+  local suffix = charging and type(customCharging) ~= "table"
+    and (type(symbol) == "string" or not dev.is_laptop or customCharging)
+    and (customCharging or "+")
   if suffix and type(symbol) == "string" then symbol, suffix = symbol .. suffix, nil end
   local value = (not w.opts or w.opts.show_percentage ~= false) and string.format("%d%%", pct) or ""
   if suffix then value = suffix .. (value ~= "" and (" " .. value) or "") end

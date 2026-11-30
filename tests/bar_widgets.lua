@@ -265,4 +265,49 @@ titleW.update({ title = "Steam" })
 assert(titleCalls == 1)
 titleW.update({ title = "Luna - Vivaldi" })
 assert(titleCalls == 2)
+
+-- Icon catalog, svg:<name>, custom SVG file with currentColor, and Nerd glyphs.
+local svgList = icons.svgList()
+local nerdList = icons.nerdList()
+assert(#svgList >= 70, "expected expanded SVG icon catalog")
+assert(#nerdList >= 60, "expected Nerd Font icon catalog")
+for _, item in ipairs(svgList) do
+  local rendered = icons.svg(item.icon, colors.fg, 16)
+  assert(rendered and rendered:find('viewBox="0 0 24 24"', 1, true), "bad svg icon: " .. item.name)
+end
+for _, item in ipairs(nerdList) do
+  assert(type(item.glyph) == "string" and #item.glyph > 0 and utf8.len(item.glyph), "bad nerd glyph: " .. item.name)
+end
+assert(icons.resolve("svg:sun") == icons.sun)
+assert(icons.pick({ wifi = "svg:globe" }, "wifi", "wifi") == icons.globe)
+assert(icons.resolve(nerdList[1].glyph) == nerdList[1].glyph)
+
+local tmpSvg = os.tmpname() .. ".svg"
+local f = assert(io.open(tmpSvg, "wb"))
+f:write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke="currentColor" d="M0 0"/></svg>')
+f:close()
+local fileIcon = icons.resolve(tmpSvg)
+assert(type(fileIcon) == "table" and fileIcon.file == tmpSvg and fileIcon.is_svg == true)
+local tinted = icons.svgFile(tmpSvg, "#aabbcc")
+assert(tinted and tinted:find('stroke="#aabbcc"', 1, true) and not tinted:find("currentColor", 1, true))
+os.remove(tmpSvg)
+
+-- Clock, prayers, and battery honor svg:<name> overrides cleanly.
+local clockSeen
+local clockMod = assert(loadfile("plugins/clock/init.lua"))()
+clockMod.setup({
+  shell = { icons = icons },
+  opts = { icon = "svg:sun", interval = 1000 },
+  style = { fg = colors.fg },
+  iconLabel = function() return { set = function(_, ic) clockSeen = ic end } end,
+  every = function(_, _, fn) fn() end,
+})
+assert(clockSeen == icons.sun)
+
+local bat = reactive("battery", "battery", nil, { icons = { laptop = "svg:bolt", charging = "svg:flame" } })
+bat.update({ laptop = { { is_laptop = true, percentage = 50, state = "charging" } }, devices = {} })
+assert(bat.presentation[1] == icons.flame and bat.presentation[2] == "50%")
+bat.update({ laptop = { { is_laptop = true, percentage = 50, state = "discharging" } }, devices = {} })
+assert(bat.presentation[1] == icons.bolt and bat.presentation[2] == "50%")
+
 print("bar widget visual regressions passed")

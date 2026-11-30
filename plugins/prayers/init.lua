@@ -4,15 +4,16 @@ local function presentation(w, st)
   local icons = w.shell.icons
   local prayers = w.shell.prayers
   local opts = w.opts or {}
+  local symbol = (icons.resolve and icons.resolve(opts.icon, icons.prayer)) or (opts.icon or icons.prayer)
   if not st.ready or not st.next_prayer then
     if st.error and not st.loading then
-      return icons.prayer, opts.error_text or "!", colors.warning
+      return symbol, opts.error_text or "!", colors.warning
     end
-    return icons.prayer, opts.loading_text or "…", colors.muted
+    return symbol, opts.loading_text or "…", colors.muted
   end
   local next_prayer = st.next_prayer
   local left = prayers.formatRemaining(next_prayer.remaining_sec)
-  return icons.prayer, opts.show_name and (next_prayer.name .. " " .. left) or left
+  return symbol, opts.show_name and (next_prayer.name .. " " .. left) or left
 end
 
 return {
