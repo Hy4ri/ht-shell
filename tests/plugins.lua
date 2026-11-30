@@ -844,6 +844,32 @@ do
   assert(pairBtn, "bluetooth panel renders discovered device")
   pairBtn.props.onClick()
   assertEq(pairedPath, "/dev/2", "bluetooth panel click pairs discovered device")
+
+  -- Volume panel truncates long mic and device names with ellipsis
+  local prevAudio = package.loaded["lib.audio"]
+  package.loaded["lib.audio"] = nil
+  local audioMod = require("lib.audio")
+  package.loaded["lib.audio"] = prevAudio
+  assertEq(audioMod.truncate("أبجد", 3), "أب…", "audio.truncate uses UTF-8 ellipsis")
+  local volPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "volume" } }).byId.volume
+  local vView = Controls.view({}, nil)
+  local longSink = "400 Series Chipset Family HD Audio HDMI / DisplayPort 3 Output (Stereo)"
+  local longMic = "HyperX 7.1 Audio Digital Stereo (IEC958)"
+  volPlugin.panel.open(vView, {
+    audio = stubSvc({
+      available = true,
+      sink = { id = 61, name = longSink, percent = 50, muted = false },
+      sinks = { { id = 61, name = longSink } },
+      source = { id = 60, name = longMic, percent = 100, muted = false },
+    }, {
+      truncate = audioMod.truncate,
+      maxVolume = function() return 150 end,
+    }),
+  })
+  assert(hasText(vView, audioMod.truncate("Mic: " .. longMic, 40)), "volume panel truncates long mic name with ellipsis")
+  assert(not hasText(vView, "Mic: " .. longMic), "volume panel does not render unclipped long mic name")
+  assert(hasText(vView, audioMod.truncate(longSink, 40)), "volume panel truncates long sink name")
+  assert(findBtn(vView, audioMod.truncate(longSink, 40)), "volume panel truncates long sink button label")
 end
 
 os.execute("rm -rf " .. root)

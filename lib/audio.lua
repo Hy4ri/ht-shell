@@ -32,9 +32,7 @@ local listeners = {}
 
 function M.truncate(s, maxLen)
   if not s then return "" end
-  if not maxLen or maxLen <= 0 or #s <= maxLen then return s end
-  if maxLen <= 3 then return s:sub(1, maxLen) end
-  return s:sub(1, maxLen - 2) .. ".."
+  return util.truncate(tostring(s), maxLen)
 end
 
 function M.maxVolume()
