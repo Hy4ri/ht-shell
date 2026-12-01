@@ -363,9 +363,437 @@ static int l_composite(lua_State *L) {
     return 1;
 }
 
+
+/* ── Native Wayland zwlr_screencopy_manager_v1 capture (no grim needed) ──── */
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+struct wl_display;
+struct wl_proxy;
+struct wl_interface;
+
+struct wl_message {
+    const char *name;
+    const char *signature;
+    const struct wl_interface **types;
+};
+
+struct wl_interface {
+    const char *name;
+    int version;
+    int method_count;
+    const struct wl_message *methods;
+    int event_count;
+    const struct wl_message *events;
+};
+
+#define WL_MARSHAL_FLAG_DESTROY (1u << 0)
+
+typedef struct wl_display *(*fn_wl_display_connect)(const char *);
+typedef void (*fn_wl_display_disconnect)(struct wl_display *);
+typedef int (*fn_wl_display_roundtrip)(struct wl_display *);
+typedef int (*fn_wl_display_dispatch)(struct wl_display *);
+typedef void (*fn_wl_proxy_destroy)(struct wl_proxy *);
+typedef int (*fn_wl_proxy_add_listener)(struct wl_proxy *, void (**)(void), void *);
+typedef struct wl_proxy *(*fn_wl_proxy_marshal_flags)(
+    struct wl_proxy *, uint32_t, const struct wl_interface *, uint32_t, uint32_t, ...);
+
+static struct {
+    int loaded;
+    fn_wl_display_connect display_connect;
+    fn_wl_display_disconnect display_disconnect;
+    fn_wl_display_roundtrip display_roundtrip;
+    fn_wl_display_dispatch display_dispatch;
+    fn_wl_proxy_destroy proxy_destroy;
+    fn_wl_proxy_add_listener proxy_add_listener;
+    fn_wl_proxy_marshal_flags proxy_marshal_flags;
+} W;
+
+static int ensure_wayland(const char **err_out) {
+    if (W.loaded) return 1;
+    void *h1 = dlopen(NULL, RTLD_LAZY);
+    void *h2 = dlopen("libwayland-client.so.0", RTLD_LAZY | RTLD_LOCAL);
+#define WLOAD(field, sym) \
+    do { \
+        W.field = (typeof(W.field))resolve_sym(h1, h2, sym); \
+        if (!W.field) { \
+            if (err_out) *err_out = "missing wayland symbol: " sym; \
+            return 0; \
+        } \
+    } while (0)
+    WLOAD(display_connect, "wl_display_connect");
+    WLOAD(display_disconnect, "wl_display_disconnect");
+    WLOAD(display_roundtrip, "wl_display_roundtrip");
+    WLOAD(display_dispatch, "wl_display_dispatch");
+    WLOAD(proxy_destroy, "wl_proxy_destroy");
+    WLOAD(proxy_add_listener, "wl_proxy_add_listener");
+    WLOAD(proxy_marshal_flags, "wl_proxy_marshal_flags");
+#undef WLOAD
+    W.loaded = 1;
+    return 1;
+}
+
+static cairo_surface_t *(*fn_image_surface_create_for_data)(
+    unsigned char *data, int format, int width, int height, int stride) = NULL;
+static unsigned char *(*fn_image_surface_get_data)(cairo_surface_t *surface) = NULL;
+static int (*fn_image_surface_get_stride)(cairo_surface_t *surface) = NULL;
+static void (*fn_surface_mark_dirty)(cairo_surface_t *surface) = NULL;
+
+static int ensure_cairo_extra(const char **err_out) {
+    if (!ensure_cairo(err_out)) return 0;
+    if (fn_image_surface_create_for_data) return 1;
+    void *h1 = dlopen(NULL, RTLD_LAZY);
+    void *h2 = dlopen("libcairo.so.2", RTLD_LAZY | RTLD_LOCAL);
+    fn_image_surface_create_for_data = (typeof(fn_image_surface_create_for_data))resolve_sym(h1, h2, "cairo_image_surface_create_for_data");
+    fn_image_surface_get_data = (typeof(fn_image_surface_get_data))resolve_sym(h1, h2, "cairo_image_surface_get_data");
+    fn_image_surface_get_stride = (typeof(fn_image_surface_get_stride))resolve_sym(h1, h2, "cairo_image_surface_get_stride");
+    fn_surface_mark_dirty = (typeof(fn_surface_mark_dirty))resolve_sym(h1, h2, "cairo_surface_mark_dirty");
+    if (!fn_image_surface_create_for_data || !fn_image_surface_get_data || !fn_image_surface_get_stride || !fn_surface_mark_dirty) {
+        if (err_out) *err_out = "missing cairo_image_surface_create_for_data";
+        return 0;
+    }
+    return 1;
+}
+
+/* Minimal Wayland interfaces */
+static const struct wl_interface *null_types_1[] = { NULL };
+static const struct wl_interface *null_types_2[] = { NULL, NULL };
+static const struct wl_interface *null_types_5[] = { NULL, NULL, NULL, NULL, NULL };
+
+static const struct wl_message wl_registry_reqs[] = {
+    { "bind", "usun", null_types_2 },
+};
+static const struct wl_message wl_registry_evts[] = {
+    { "global", "usu", null_types_2 },
+    { "global_remove", "u", null_types_1 },
+};
+static const struct wl_interface wl_registry_iface = { "wl_registry", 1, 1, wl_registry_reqs, 2, wl_registry_evts };
+
+static const struct wl_message wl_display_reqs[] = {
+    { "sync", "n", null_types_1 },
+    { "get_registry", "n", null_types_1 },
+};
+static const struct wl_interface wl_display_iface = { "wl_display", 1, 2, wl_display_reqs, 0, NULL };
+
+static const struct wl_message wl_output_evts[] = {
+    { "geometry", "iiiiissi", null_types_5 },
+    { "mode", "uiii", null_types_5 },
+    { "done", "", NULL },
+    { "scale", "i", null_types_1 },
+    { "name", "s", null_types_1 },
+    { "description", "s", null_types_1 },
+};
+static const struct wl_interface wl_output_iface = { "wl_output", 4, 0, NULL, 6, wl_output_evts };
+
+static const struct wl_message wl_shm_pool_reqs[] = {
+    { "create_buffer", "niiiiu", null_types_5 },
+    { "destroy", "", NULL },
+    { "resize", "i", null_types_1 },
+};
+static const struct wl_interface wl_shm_pool_iface = { "wl_shm_pool", 1, 3, wl_shm_pool_reqs, 0, NULL };
+
+static const struct wl_message wl_buffer_reqs[] = {
+    { "destroy", "", NULL },
+};
+static const struct wl_interface wl_buffer_iface = { "wl_buffer", 1, 1, wl_buffer_reqs, 0, NULL };
+
+static const struct wl_message wl_shm_reqs[] = {
+    { "create_pool", "nhi", null_types_2 },
+};
+static const struct wl_message wl_shm_evts[] = {
+    { "format", "u", null_types_1 },
+};
+static const struct wl_interface wl_shm_iface = { "wl_shm", 1, 1, wl_shm_reqs, 1, wl_shm_evts };
+
+static const struct wl_message sc_frame_reqs[] = {
+    { "copy", "o", null_types_1 },
+    { "destroy", "", NULL },
+    { "copy_with_damage", "o", null_types_1 },
+};
+static const struct wl_message sc_frame_evts[] = {
+    { "buffer", "uuuu", null_types_5 },
+    { "flags", "u", null_types_1 },
+    { "ready", "uuu", null_types_5 },
+    { "failed", "", NULL },
+    { "damage", "uuuu", null_types_5 },
+    { "linux_dmabuf", "uuu", null_types_5 },
+    { "buffer_done", "", NULL },
+};
+static const struct wl_interface sc_frame_iface = { "zwlr_screencopy_frame_v1", 3, 3, sc_frame_reqs, 7, sc_frame_evts };
+
+static const struct wl_message sc_mgr_reqs[] = {
+    { "capture_output", "nio", null_types_2 },
+    { "capture_output_region", "nioiiii", null_types_5 },
+    { "destroy", "", NULL },
+};
+static const struct wl_interface sc_mgr_iface = { "zwlr_screencopy_manager_v1", 3, 3, sc_mgr_reqs, 0, NULL };
+
+#define MAX_SC_OUTPUTS 16
+typedef struct {
+    struct wl_proxy *proxy;
+    char name[64];
+} sc_output_t;
+
+typedef struct {
+    struct wl_proxy *registry;
+    struct wl_proxy *shm;
+    struct wl_proxy *sc_mgr;
+    sc_output_t outputs[MAX_SC_OUTPUTS];
+    int n_outputs;
+} sc_ctx_t;
+
+static void on_output_geometry(void *d, struct wl_proxy *p, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sub, const char *mk, const char *md, int32_t tr) {
+    (void)d; (void)p; (void)x; (void)y; (void)pw; (void)ph; (void)sub; (void)mk; (void)md; (void)tr;
+}
+static void on_output_mode(void *d, struct wl_proxy *p, uint32_t fl, int32_t w, int32_t h, int32_t rf) {
+    (void)d; (void)p; (void)fl; (void)w; (void)h; (void)rf;
+}
+static void on_output_done(void *d, struct wl_proxy *p) { (void)d; (void)p; }
+static void on_output_scale(void *d, struct wl_proxy *p, int32_t f) { (void)d; (void)p; (void)f; }
+static void on_output_name(void *d, struct wl_proxy *p, const char *name) {
+    (void)p;
+    sc_output_t *o = (sc_output_t *)d;
+    if (name) snprintf(o->name, sizeof(o->name), "%s", name);
+}
+static void on_output_desc(void *d, struct wl_proxy *p, const char *desc) { (void)d; (void)p; (void)desc; }
+
+static void (*output_listener[])(void) = {
+    (void (*)(void))on_output_geometry,
+    (void (*)(void))on_output_mode,
+    (void (*)(void))on_output_done,
+    (void (*)(void))on_output_scale,
+    (void (*)(void))on_output_name,
+    (void (*)(void))on_output_desc,
+};
+
+static void on_reg_global(void *d, struct wl_proxy *reg, uint32_t name, const char *iface, uint32_t ver) {
+    sc_ctx_t *ctx = (sc_ctx_t *)d;
+    if (strcmp(iface, "wl_shm") == 0) {
+        ctx->shm = W.proxy_marshal_flags(reg, 0, &wl_shm_iface, 1, 0, name, iface, 1);
+    } else if (strcmp(iface, "zwlr_screencopy_manager_v1") == 0) {
+        uint32_t v = ver < 3 ? ver : 3;
+        ctx->sc_mgr = W.proxy_marshal_flags(reg, 0, &sc_mgr_iface, v, 0, name, iface, v);
+    } else if (strcmp(iface, "wl_output") == 0 && ctx->n_outputs < MAX_SC_OUTPUTS) {
+        uint32_t v = ver < 4 ? ver : 4;
+        sc_output_t *o = &ctx->outputs[ctx->n_outputs++];
+        memset(o, 0, sizeof(*o));
+        o->proxy = W.proxy_marshal_flags(reg, 0, &wl_output_iface, v, 0, name, iface, v);
+        W.proxy_add_listener(o->proxy, output_listener, o);
+    }
+}
+static void on_reg_remove(void *d, struct wl_proxy *reg, uint32_t name) { (void)d; (void)reg; (void)name; }
+static void (*reg_listener[])(void) = {
+    (void (*)(void))on_reg_global,
+    (void (*)(void))on_reg_remove,
+};
+
+typedef struct {
+    uint32_t format;
+    uint32_t width;
+    uint32_t height;
+    uint32_t stride;
+    uint32_t flags;
+    int got_buffer;
+    int ready;
+    int failed;
+} sc_frame_state_t;
+
+static void on_frame_buffer(void *d, struct wl_proxy *p, uint32_t fmt, uint32_t w, uint32_t h, uint32_t stride) {
+    (void)p;
+    sc_frame_state_t *st = (sc_frame_state_t *)d;
+    st->format = fmt;
+    st->width = w;
+    st->height = h;
+    st->stride = stride;
+    st->got_buffer = 1;
+}
+static void on_frame_flags(void *d, struct wl_proxy *p, uint32_t flags) {
+    (void)p;
+    ((sc_frame_state_t *)d)->flags = flags;
+}
+static void on_frame_ready(void *d, struct wl_proxy *p, uint32_t s_hi, uint32_t s_lo, uint32_t ns) {
+    (void)p; (void)s_hi; (void)s_lo; (void)ns;
+    ((sc_frame_state_t *)d)->ready = 1;
+}
+static void on_frame_failed(void *d, struct wl_proxy *p) {
+    (void)p;
+    ((sc_frame_state_t *)d)->failed = 1;
+}
+static void on_frame_damage(void *d, struct wl_proxy *p, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    (void)d; (void)p; (void)x; (void)y; (void)w; (void)h;
+}
+static void on_frame_dmabuf(void *d, struct wl_proxy *p, uint32_t fmt, uint32_t w, uint32_t h) {
+    (void)d; (void)p; (void)fmt; (void)w; (void)h;
+}
+static void on_frame_buffer_done(void *d, struct wl_proxy *p) { (void)d; (void)p; }
+
+static void (*frame_listener[])(void) = {
+    (void (*)(void))on_frame_buffer,
+    (void (*)(void))on_frame_flags,
+    (void (*)(void))on_frame_ready,
+    (void (*)(void))on_frame_failed,
+    (void (*)(void))on_frame_damage,
+    (void (*)(void))on_frame_dmabuf,
+    (void (*)(void))on_frame_buffer_done,
+};
+
+/* render.capture_output(port_or_nil, dst_png) -> true | nil, err */
+static int l_capture_output(lua_State *L) {
+    const char *port = lua_isstring(L, 1) ? lua_tostring(L, 1) : NULL;
+    const char *dst_path = luaL_checkstring(L, 2);
+    const char *err = NULL;
+
+    if (!ensure_wayland(&err) || !ensure_cairo_extra(&err)) {
+        lua_pushnil(L);
+        lua_pushstring(L, err);
+        return 2;
+    }
+
+    struct wl_display *dpy = W.display_connect(NULL);
+    if (!dpy) {
+        lua_pushnil(L);
+        lua_pushstring(L, "failed to connect to Wayland display");
+        return 2;
+    }
+
+    sc_ctx_t ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.registry = W.proxy_marshal_flags((struct wl_proxy *)dpy, 1, &wl_registry_iface, 1, 0, NULL);
+    W.proxy_add_listener(ctx.registry, reg_listener, &ctx);
+    W.display_roundtrip(dpy);
+    W.display_roundtrip(dpy);
+
+    if (!ctx.sc_mgr || !ctx.shm || ctx.n_outputs == 0) {
+        if (ctx.registry) W.proxy_destroy(ctx.registry);
+        W.display_disconnect(dpy);
+        lua_pushnil(L);
+        lua_pushstring(L, "zwlr_screencopy_manager_v1 or wl_shm unavailable");
+        return 2;
+    }
+
+    struct wl_proxy *target_out = ctx.outputs[0].proxy;
+    if (port && port[0] != '\0') {
+        target_out = NULL;
+        for (int i = 0; i < ctx.n_outputs; i++) {
+            if (strcmp(ctx.outputs[i].name, port) == 0) {
+                target_out = ctx.outputs[i].proxy;
+                break;
+            }
+        }
+        if (!target_out) {
+            W.proxy_destroy(ctx.registry);
+            W.display_disconnect(dpy);
+            lua_pushnil(L);
+            lua_pushfstring(L, "output not found: %s", port);
+            return 2;
+        }
+    }
+
+    sc_frame_state_t st;
+    memset(&st, 0, sizeof(st));
+    struct wl_proxy *frame = W.proxy_marshal_flags(ctx.sc_mgr, 0, &sc_frame_iface, 1, 0, NULL, 0, target_out);
+    W.proxy_add_listener(frame, frame_listener, &st);
+    while (!st.got_buffer && !st.failed) {
+        if (W.display_dispatch(dpy) < 0) break;
+    }
+
+    if (!st.got_buffer || st.failed || st.width == 0 || st.height == 0) {
+        W.proxy_marshal_flags(frame, 1, NULL, 1, WL_MARSHAL_FLAG_DESTROY);
+        W.proxy_destroy(ctx.registry);
+        W.display_disconnect(dpy);
+        lua_pushnil(L);
+        lua_pushstring(L, "screencopy frame failed");
+        return 2;
+    }
+
+    size_t size = (size_t)st.stride * (size_t)st.height;
+    int fd = (int)syscall(SYS_memfd_create, "ht-screencopy", 0);
+    if (fd < 0 || ftruncate(fd, (off_t)size) < 0) {
+        if (fd >= 0) close(fd);
+        W.proxy_marshal_flags(frame, 1, NULL, 1, WL_MARSHAL_FLAG_DESTROY);
+        W.proxy_destroy(ctx.registry);
+        W.display_disconnect(dpy);
+        lua_pushnil(L);
+        lua_pushstring(L, "failed to allocate shm buffer");
+        return 2;
+    }
+
+    unsigned char *shm_data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (shm_data == MAP_FAILED) {
+        close(fd);
+        W.proxy_marshal_flags(frame, 1, NULL, 1, WL_MARSHAL_FLAG_DESTROY);
+        W.proxy_destroy(ctx.registry);
+        W.display_disconnect(dpy);
+        lua_pushnil(L);
+        lua_pushstring(L, "mmap failed");
+        return 2;
+    }
+
+    struct wl_proxy *pool = W.proxy_marshal_flags(ctx.shm, 0, &wl_shm_pool_iface, 1, 0, NULL, fd, (int32_t)size);
+    struct wl_proxy *buf = W.proxy_marshal_flags(pool, 0, &wl_buffer_iface, 1, 0, NULL, 0, (int32_t)st.width, (int32_t)st.height, (int32_t)st.stride, st.format);
+    W.proxy_marshal_flags(frame, 0, NULL, 1, 0, buf);
+
+    while (!st.ready && !st.failed) {
+        if (W.display_dispatch(dpy) < 0) break;
+    }
+
+    int ok = 0;
+    if (st.ready && !st.failed) {
+        int is_bgr = (st.format == 0x34324241u || st.format == 0x34324258u); /* ABGR8888 / XBGR8888 */
+        int opaque = (st.format == 1u || st.format == 0x34324258u);         /* XRGB8888 / XBGR8888 */
+        int y_inv = (st.flags & 1u) != 0;
+
+        cairo_surface_t *surf = C.image_surface_create(CAIRO_FORMAT_ARGB32, (int)st.width, (int)st.height);
+        if (surf && C.surface_status(surf) == CAIRO_STATUS_SUCCESS) {
+            unsigned char *dst = fn_image_surface_get_data(surf);
+            int dst_stride = fn_image_surface_get_stride(surf);
+            for (uint32_t y = 0; y < st.height; y++) {
+                uint32_t sy = y_inv ? (st.height - 1 - y) : y;
+                const uint32_t *srow = (const uint32_t *)(shm_data + (size_t)sy * st.stride);
+                uint32_t *drow = (uint32_t *)(dst + (size_t)y * (size_t)dst_stride);
+                for (uint32_t x = 0; x < st.width; x++) {
+                    uint32_t p = srow[x];
+                    if (is_bgr) {
+                        uint32_t r = p & 0xffu;
+                        uint32_t g = (p >> 8) & 0xffu;
+                        uint32_t b = (p >> 16) & 0xffu;
+                        uint32_t a = opaque ? 0xffu : ((p >> 24) & 0xffu);
+                        p = (a << 24) | (r << 16) | (g << 8) | b;
+                    } else if (opaque) {
+                        p |= 0xff000000u;
+                    }
+                    drow[x] = p;
+                }
+            }
+            fn_surface_mark_dirty(surf);
+            ok = (C.surface_write_to_png(surf, dst_path) == CAIRO_STATUS_SUCCESS);
+            C.surface_destroy(surf);
+        }
+    }
+
+    munmap(shm_data, size);
+    close(fd);
+    W.proxy_marshal_flags(buf, 0, NULL, 1, WL_MARSHAL_FLAG_DESTROY);
+    W.proxy_marshal_flags(pool, 1, NULL, 1, WL_MARSHAL_FLAG_DESTROY);
+    W.proxy_marshal_flags(frame, 1, NULL, 1, WL_MARSHAL_FLAG_DESTROY);
+    W.proxy_destroy(ctx.registry);
+    W.display_disconnect(dpy);
+
+    if (!ok) {
+        lua_pushnil(L);
+        lua_pushstring(L, "failed to capture or write PNG");
+        return 2;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 static const luaL_Reg funcs[] = {
     { "image_size", l_image_size },
     { "composite", l_composite },
+    { "capture_output", l_capture_output },
     { NULL, NULL }
 };
 

@@ -1379,21 +1379,28 @@ function Screenshot:start()
   self.shiftDown = false
   self.ctrlDown = false
 
+  if not render or not render.capture_output then
+    util.log("error", "screenshot: screenshot_render.capture_output unavailable")
+    if self.app and self.app.notify then
+      self.app:notify("Screenshot failed", "Native screencopy helper is not loaded.")
+    end
+    return false
+  end
+
   local monitors = queryMonitors()
   local stamp = string.format("%d-%d", os.time(), math.random(1000, 9999))
   local captures = {}
-  local cmds = {}
 
   for i, output in ipairs(outputs) do
     local port = output:port()
     local tmp = string.format("/tmp/ht-screenshot-%s-%d.png", stamp, i)
     captures[i] = { output = output, port = port, path = tmp }
     self.tmpFiles[#self.tmpFiles + 1] = tmp
-    cmds[#cmds + 1] = string.format("grim -o %s -l 1 %s", util.shellQuote(port), util.shellQuote(tmp))
+    local ok, err = render.capture_output(port, tmp)
+    if not ok then
+      util.log("error", "screenshot: capture_output failed for %s: %s", port, tostring(err))
+    end
   end
-
-  -- Capture all outputs in parallel so multi-monitor setups freeze together fast.
-  os.execute(table.concat(cmds, " & ") .. " & wait")
 
   self.active = true
   for _, cap in ipairs(captures) do
@@ -1414,12 +1421,71 @@ function Screenshot:start()
   if #self.surfaces == 0 then
     self:cancel()
     if self.app and self.app.notify then
-      self.app:notify("Screenshot failed", "Could not capture screen with grim.")
+      self.app:notify("Screenshot failed", "Could not capture screen.")
     end
     return false
   end
 
   return true
+end
+
+-- Headless capture for agents/scripts (no overlay, no grim).
+-- opts: { mode = "focused"|"output"|"window"|"region", output = "eDP-1",
+--         region = {x, y, w, h}, out = "/path.png", copy = false }
+function Screenshot.captureHeadless(opts)
+  opts = opts or {}
+  if not render or not render.capture_output then
+    return nil, "screenshot_render.capture_output unavailable"
+  end
+
+  local mode = opts.mode or (opts.output and "output") or (opts.region and "region") or "focused"
+  local outPath = opts.out
+  if not outPath or outPath == "" then
+    outPath = string.format("/tmp/ht-screenshot-%d.png", os.time())
+  end
+  local parent = outPath:match("^(.*)/[^/]+$")
+  if parent and parent ~= "" then os.execute("mkdir -p " .. util.shellQuote(parent)) end
+
+  local targetPort = opts.output
+  local crop = opts.region
+
+  if mode == "focused" or mode == "window" then
+    local out = util.capture("hyprctl monitors -j 2>/dev/null")
+    for block in out:gmatch("%{[^{}]-%}") do
+      if block:match('"focused"%s*:%s*true') then
+        targetPort = block:match('"name"%s*:%s*"([^"]+)"')
+        break
+      end
+    end
+  end
+
+  if mode == "window" then
+    local wout = util.capture("hyprctl activewindow -j 2>/dev/null")
+    local ax, ay = wout:match('"at"%s*:%s*%[%s*(-?%d+)%s*,%s*(-?%d+)%s*%]')
+    local sw, sh = wout:match('"size"%s*:%s*%[%s*(%d+)%s*,%s*(%d+)%s*%]')
+    if not (ax and ay and sw and sh) then
+      return nil, "no active window found"
+    end
+    crop = { tonumber(ax), tonumber(ay), tonumber(sw), tonumber(sh) }
+  end
+
+  if crop then
+    local tmp = string.format("/tmp/ht-screenshot-raw-%d.png", os.time())
+    local ok, err = render.capture_output(targetPort, tmp)
+    if not ok then os.remove(tmp); return nil, err end
+    local iw, ih = render.image_size(tmp)
+    local cok, cerr = render.composite(tmp, outPath, crop[1], crop[2], crop[3], crop[4], iw, ih, nil)
+    os.remove(tmp)
+    if not cok then return nil, cerr end
+  else
+    local ok, err = render.capture_output(targetPort, outPath)
+    if not ok then return nil, err end
+  end
+
+  if opts.copy then
+    os.execute("wl-copy -t image/png < " .. util.shellQuote(outPath))
+  end
+  return outPath
 end
 
 return Screenshot
