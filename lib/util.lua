@@ -25,11 +25,18 @@ function M.capture(cmd)
   return out
 end
 
+-- Validate RGB/RGBA hex and supply the leading # if missing.
+function M.colorHex(value)
+  if type(value) ~= "string" then return nil end
+  local h = value:gsub("^#", "")
+  if h:match("^%x+$") and (#h == 6 or #h == 8) then return "#" .. h end
+end
+
 -- Parse "#RRGGBB" / "#RRGGBBAA" into an ht color. Returns nil on bad input.
 function M.hex(ht, s)
-  if type(s) ~= "string" then return nil end
-  local h = s:gsub("^#", "")
-  if not h:match("^%x+$") or (#h ~= 6 and #h ~= 8) then return nil end
+  local hex = M.colorHex(s)
+  if not hex then return nil end
+  local h = hex:sub(2)
   local r = tonumber(h:sub(1, 2), 16) / 255
   local g = tonumber(h:sub(3, 4), 16) / 255
   local b = tonumber(h:sub(5, 6), 16) / 255
