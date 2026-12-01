@@ -131,6 +131,12 @@ local function defaults()
       confirm = true,           -- ask confirmation for Log Out, Reboot, Shut Down
       lock_before_sleep = true, -- lock session before Sleep / Hibernate
     },
+    screenshot = {
+      dir = nil,                                  -- nil/blank = XDG Pictures dir (~/Pictures)
+      brush_size = 4,                             -- default annotation stroke width (px)
+      color = "red",                              -- red | yellow | green | blue | white | black
+      filename_format = "screenshot-%Y-%m-%d_%H-%M-%S",
+    },
     lock = {
       format_24h = nil,      -- nil = inherit top-level format_24h
       show_date = true,
@@ -145,7 +151,7 @@ local function defaults()
     plugins = {
       "bar", "battery", "bluetooth", "brightness", "clipboard", "clock", "control_center", "emoji", "events",
       "idle", "launcher", "lock", "media", "network", "nightlight", "notifications",
-      "power", "prayers", "settings", "title", "tray", "volume", "wallpaper", "weather",
+      "power", "prayers", "screenshot", "settings", "title", "tray", "volume", "wallpaper", "weather",
       "workspaces",
     },
     slots = { wallpaper = "wallpaper", lock = "lock", toast = "notifications" },

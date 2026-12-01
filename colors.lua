@@ -30,4 +30,12 @@ return {
   border      = "#ffffff24", -- borders and separators
   scrim       = "#00000088", -- modal / lockscreen backdrop
   transparent = "#00000000",
+
+  -- Screenshot annotation ink palette
+  annotation_red    = "#e23c3c",
+  annotation_yellow = "#f2c94c",
+  annotation_green  = "#4cd964",
+  annotation_blue   = "#4da3ff",
+  annotation_white  = "#f5f5f5",
+  annotation_black  = "#141414",
 }

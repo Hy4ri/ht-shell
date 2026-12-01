@@ -70,6 +70,7 @@ return {
       { "network", show_ssid = false },
       "idle",
       "nightlight",
+      "screenshot",
       { "clipboard", show_count = false },
       "emoji",
       "notifications",

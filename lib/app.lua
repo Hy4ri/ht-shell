@@ -30,6 +30,7 @@ local surfaces = {
   { "trayMenu", require("lib.tray_menu") },
   { "notificationToasts", require("lib.notification_toasts") },
   { "lockScreen", require("lib.lockscreen") },
+  { "screenshot", require("lib.screenshot") },
 }
 
 local function resolveOutput(backend, explicit, preferFocused)

@@ -108,6 +108,15 @@ add("bookmark", "M6 4h12v17l-6-4-6 4z")
 add("layers", "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5")
 add("mic", "M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 12a6 6 0 0 0 12 0M12 18v3")
 add("mic_off", "M12 4a3 3 0 0 1 3 3v5M9 9v3a3 3 0 0 0 5.1 2.1M6 12a6 6 0 0 0 10.5 4M12 18v3M3 3l18 18")
+add("line", "M5 19L19 5")
+add("square", "M4 4h16v16H4z")
+add("circle", "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z")
+add("undo", "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11")
+add("trash", "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5")
+add("save", "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6")
+add("copy", "M9 9h11v11H9zM5 15H4V4h11v1")
+add("crop", "M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2")
+add("close", "M6 6l12 12M18 6L6 18")
 
 -- Curated Nerd Font v3 icon presets (Material Design, Font Awesome, Linux).
 local NERD_SPECS = {

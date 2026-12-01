@@ -38,6 +38,11 @@ function M.bind(shell, app)
     openId = function() return app.panel.openId end,
   }
   shell.lock = function() return app:requestLock() end
+  shell.screenshot = {
+    capture = function() return app.screenshot:start() end,
+    cancel = function() return app.screenshot:cancel() end,
+    active = function() return app.screenshot:isActive() end,
+  }
   shell.bar = {
     toggle = function() return app.toggleBar() end,
     hide = function() return app.setBarsHidden(true) end,
