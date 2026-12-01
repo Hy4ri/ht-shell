@@ -139,31 +139,63 @@ local wsItems, wsTexts = {}, {}
 local wsW = {
   output = "eDP-1",
   shell = { hypr = {} },
-  opts = require("lib.util").merge(wsMod.defaults),
+  opts = require("lib.util").merge(wsMod.defaults, { tooltips = true }),
   items = wsItems,
   clearItems = function(self) for i = #self.items, 1, -1 do self.items[i] = nil end end,
   box = function() return { children = {}, add_child = function(self, c) self.children[#self.children + 1] = c end } end,
   text = function(_, s, o) local t = { text = s, async = o and o.async }; wsTexts[#wsTexts + 1] = t; return t end,
   item = function(self, o)
-    local it = { data = o.data, selected = o.selected, animate = o.animate, content = o.content, el = o }
-    function it:setSelected(on) self.selected = on and true or false end
+    local it = { data = o.data, selected = o.selected, animate = o.animate, content = o.content, el = o,
+      padding = o.padding, tooltip = o.tooltip }
+    function it:setPadding(px)
+      if self.padding == px then return false end
+      self.padding = px
+      return true
+    end
+    function it:setTooltip(text) self.tooltip = text end
+    function it:setSelected(on, color) self.selected, self.statusColor = on, color end
     self.items[#self.items + 1] = it
     return it
   end,
+  relayout = function(self) self.layouts = (self.layouts or 0) + 1 end,
   setContent = function(self, c) self.content = c end,
   subscribe = function(self, _, fn) self.update = function(st) fn(self, st) end end,
 }
 wsMod.setup(wsW)
-wsW.update({
+local wsState = {
   active = { ["eDP-1"] = 2 },
   workspaces = {
     { id = 1, name = "1", monitor = "eDP-1", windows = 1 },
     { id = 2, name = "2", monitor = "eDP-1", windows = 0 },
+    { id = 3, name = "3", monitor = "HDMI-A-3", windows = 1, urgent = true },
   },
-})
+}
+wsW.update(wsState)
 assert(#wsItems == 2)
 assert(wsItems[1].animate == false and wsItems[1].selected == false and wsItems[1].content.async == false)
 assert(wsItems[2].animate == false and wsItems[2].selected == true and wsItems[2].content.async == false)
+
+local first, second = wsItems[1], wsItems[2]
+assert(first.statusColor == colors.surface and second.statusColor == nil)
+assert(first.padding == second.padding and not wsW.layouts)
+wsW.opts.active_extra_padding = 6
+wsState.workspaces[1].urgent = true
+wsState.workspaces[1].has_fullscreen = true
+wsState.workspaces[1].windows = 2
+wsW.update(wsState)
+assert(first.statusColor == colors.urgent_bg and first.tooltip == "2 windows · Urgent")
+assert(second.padding == first.padding + 6 and wsW.layouts == 1)
+
+wsState.workspaces[1].urgent = false
+wsW.update(wsState)
+assert(first.statusColor == colors.fullscreen_bg and wsW.layouts == 1)
+wsState.active["eDP-1"] = 1
+wsW.update(wsState)
+assert(wsItems[1] == first and wsItems[2] == second and #wsTexts == 2)
+assert(first.selected and first.statusColor == nil and first.padding == second.padding + 6)
+assert(not second.selected and second.statusColor == nil and second.tooltip == "0 windows · Empty")
+assert(wsW.layouts == 2) -- both chips resize in a single relayout
+
 
 -- Window title: switching windows must show the new title on the same frame,
 -- not after hyprtoolkit's idle-based async text draw-in. The flag is set once

@@ -33,6 +33,7 @@ local function testTarget()
   end
   ht.RectangleBuilder = { begin = function() return builder(true) end }
   ht.RowLayoutBuilder = { begin = function() return builder(false) end }
+  ht.NullBuilder = ht.RowLayoutBuilder
   local presses = 0
   local target = require("lib.target").new({ ht = ht, events = { double_click_ms = 300, double_click_slop = 6 } }, {
     padding = 0, style = { selected = "#00ff00" },
@@ -53,6 +54,17 @@ local function testTarget()
   eq(presses, 2)
   print("Native rebuilds for pointer/selection sequence: " .. rebuilds)
   eq(rebuilds, 5)
+
+  target:setSelected(true, "#cc8800"); paint("status")
+  eq(target.selected, true)
+  target:setSelected(true, "#cc8800"); eq(rebuilds, 6)
+  target:setSelected(true); paint("selected")
+  local content = {}
+  target:setContent(content)
+  eq(target:setPadding(6), true)
+  eq(target:setPadding(6), false)
+  eq(target.el, el)
+  eq(target.content, content)
 end
 
 local function testBarLayout()
@@ -144,6 +156,15 @@ local function testConfig()
 end
 
 local function testSettings()
+  local widthKey = "widget.workspaces.1.options.active_extra_padding"
+  local raw = {layout = {start = {"workspaces"}}}
+  local workspacePrefs = require("lib.settings").model(raw)
+  assert(workspacePrefs.fieldById[widthKey])
+  assert(workspacePrefs.validate({[widthKey] = "6"}))
+  assert(not workspacePrefs.validate({[widthKey] = "65"}))
+  workspacePrefs.apply({[widthKey] = "6"})
+  eq(raw.layout.start[1].active_extra_padding, 6)
+
   local Config, Settings = require("lib.config"), require("lib.settings")
   -- Widget defaults can be inspected without loading the native D-Bus library.
   local network, widget = package.loaded["lib.network"], package.loaded["widgets.network"]

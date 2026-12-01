@@ -84,6 +84,7 @@ local function parse(raw)
           monitor = f[4],
           windows = tonumber(f[5]) or 0,
           has_fullscreen = f[6] == "true",
+          urgent = f[7] == "true",
         }
       end
     elseif kind == "INHIBIT" then

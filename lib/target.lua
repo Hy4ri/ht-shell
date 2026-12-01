@@ -123,9 +123,19 @@ function Target:setContent(el)
   if self.onContentChanged then self.onContentChanged() end
 end
 
+-- Change padding in place without replacing the mouse target. Returns true
+-- when the owning widget needs to relayout its item row.
+function Target:setPadding(px)
+  if self.padding == px then return false end
+  self.padding = px
+  self:setContent(self.content)
+  return true
+end
+
 function Target:currentColor()
   if next(self.pressed) then return self.colors.active end
   if self.hovered then return self.colors.hover end
+  if self.colors.status then return self.colors.status end
   if self.selected and self.colors.selected then return self.colors.selected end
   return self.colors.bg
 end
@@ -142,10 +152,16 @@ function Target:repaint()
   self.paintedColor = color
 end
 
-function Target:setSelected(on)
+-- An optional status fill overrides the normal selected/idle fill, while
+-- keeping the selected flag (e.g. the current workspace can still be urgent).
+function Target:setSelected(on, statusColor)
   on = on and true or false
-  if self.selected == on then return end
+  if self.selected == on and self.statusColor == statusColor then return end
   self.selected = on
+  if self.statusColor ~= statusColor then
+    self.statusColor = statusColor
+    self.colors.status = util.hex(self.ctx.ht, statusColor)
+  end
   self:repaint()
 end
 
