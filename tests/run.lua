@@ -378,7 +378,8 @@ local function testApp()
     "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "brightness", "media", "power" }
   for _, name in ipairs(names) do
     package.loaded["lib." .. name] = { init = function(...) note(name, ...) end,
-      configure = function(...) note("configure " .. name, ...) end }
+      configure = function(...) note("configure " .. name, ...) end,
+      subscribe = function(fn) fn({}) end }
   end
   local hypr = require("lib.hypr")
   hypr.state = { focused = "second" }
@@ -1472,4 +1473,5 @@ testPower()
 testBrightness()
 dofile("tests/screenshot.lua")
 dofile("tests/settings_colors.lua")
+dofile("tests/system_feedback.lua")
 print("ht-shell tests passed")

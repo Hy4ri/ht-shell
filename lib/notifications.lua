@@ -3,6 +3,7 @@
 --
 -- API:
 --   notifications.init(backend, opts)
+--   notifications.push({ summary, body }) -> id (local plain-text alert)
 --   notifications.subscribe(fn)   -> unsub()
 --   notifications.get()           -> state table
 --   notifications.setPanelOpen(open)
@@ -233,8 +234,10 @@ local function cancelTimer(id)
   end
 end
 
-local function emitClosedSignal(id, reason)
-  if not bus or closedEmitted[id] then return end
+local function emitClosedSignal(item, reason)
+  if not bus or not item or item.internal then return end
+  local id = item.id
+  if closedEmitted[id] then return end
   closedEmitted[id] = true
   bus:emitSignal(NOTIF_PATH, NOTIF_IFACE, "NotificationClosed", "uu", { id, reason or REASON_DISMISSED })
 end
@@ -249,11 +252,10 @@ end
 local function removeToastInternal(id, reason, sendSignal)
   cancelTimer(id)
   local idx = findIndex(activeToasts, id)
-  if idx then
-    table.remove(activeToasts, idx)
-  end
+  local item = idx and table.remove(activeToasts, idx)
   if sendSignal then
-    emitClosedSignal(id, reason)
+    local historyIndex = not item and findIndex(items, id)
+    emitClosedSignal(item or (historyIndex and items[historyIndex]), reason)
   end
   return idx ~= nil
 end
@@ -305,12 +307,13 @@ local function computeTimeoutMs(rawTimeout, urgency)
   return opts.default_timeout_ms or 5000
 end
 
-local function handleNotify(body)
+local function handleNotify(body, internal)
   local appName = tostring(body[1] or "")
   local replacesId = tonumber(body[2]) or 0
   local appIcon = tostring(body[3] or "")
-  local summary = singleLine(stripMarkup(tostring(body[4] or "")))
-  local bodyText = stripMarkup(tostring(body[5] or ""))
+  local title, text = tostring(body[4] or ""), tostring(body[5] or "")
+  local summary = singleLine(internal and title or stripMarkup(title))
+  local bodyText = internal and text or stripMarkup(text)
   local actions = parseActions(body[6])
   local hints = type(body[7]) == "table" and body[7] or {}
   local rawTimeout = tonumber(body[8]) or -1
@@ -359,6 +362,7 @@ local function handleNotify(body)
 
   local item = {
     id = id,
+    internal = internal == true,
     app_name = appName,
     app_icon = appIcon,
     icon_desc = iconDesc,
@@ -466,6 +470,10 @@ end
 -- ---------------------------------------------------------------------------
 -- Public API
 -- ---------------------------------------------------------------------------
+function M.push(note)
+  return handleNotify({ "ht-shell", 0, "", note.summary, note.body }, true)
+end
+
 function M.configure(userOpts)
   opts = util.merge(DEFAULT_OPTS, userOpts)
   while #items > opts.max_items do table.remove(items) end
@@ -587,7 +595,7 @@ function M.dismissAllToasts()
   for i = #activeToasts, 1, -1 do
     local it = activeToasts[i]
     cancelTimer(it.id)
-    emitClosedSignal(it.id, REASON_DISMISSED)
+    emitClosedSignal(it, REASON_DISMISSED)
     activeToasts[i] = nil
   end
   emit()
@@ -613,13 +621,13 @@ function M.clearAll()
   for i = #activeToasts, 1, -1 do
     local it = activeToasts[i]
     cancelTimer(it.id)
-    emitClosedSignal(it.id, REASON_DISMISSED)
+    emitClosedSignal(it, REASON_DISMISSED)
     activeToasts[i] = nil
   end
   for i = #items, 1, -1 do
     local it = items[i]
     cancelTimer(it.id)
-    emitClosedSignal(it.id, REASON_DISMISSED)
+    emitClosedSignal(it, REASON_DISMISSED)
     items[i] = nil
   end
   state.unread = 0

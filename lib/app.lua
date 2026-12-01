@@ -20,6 +20,8 @@ local brightness = require("lib.brightness")
 local media = require("lib.media")
 local power = require("lib.power")
 local Bar = require("lib.bar")
+local LevelOsd = require("lib.level_osd")
+local SystemFeedback = require("lib.system_feedback")
 local Wallpaper = require("lib.wallpaper")
 local Rotation = require("lib.wallpaper_rotation")
 local WidgetSpec = require("lib.widget_spec")
@@ -188,6 +190,15 @@ function M.start(ht, backend, config, trace, preferences)
     app[field] = class.new(app)
   end
 
+  app.levelOsd = LevelOsd.new(app, function(port)
+    if port then
+      for _, output in ipairs(backend:get_outputs()) do
+        if output:port() == port then return output end
+      end
+    end
+    return resolveOutput(backend, nil, true)
+  end)
+
   function app.openTrayItemMenu(output, item)
     output = resolveOutput(backend, output)
     if output and item then app.trayMenu:toggleItemMenu(output, item) end
@@ -271,6 +282,7 @@ function M.start(ht, backend, config, trace, preferences)
     end
 
     app.config, app.preferences = nextConfig, model
+    if nextConfig.osd.enabled == false then app.levelOsd:close() end
     ctx.style, ctx.events = nextConfig.style, nextConfig.events
     ctx.rounding = theme.from(nextConfig)
     applyPalette(ctx.palette, ht, ctx.rounding)
@@ -305,6 +317,8 @@ function M.start(ht, backend, config, trace, preferences)
   end
 
   require("lib.plugin_host").start(app)
+  SystemFeedback.start(app, { audio = audio, brightness = brightness, network = network, bluetooth = bluetooth },
+    function() return hypr.state and hypr.state.focused end)
   mountOutputs(app)
   return app
 end

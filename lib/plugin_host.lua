@@ -30,6 +30,7 @@ function M.start(app, configPath)
 
   local hostWallpaper = app.setWallpaper
   function app:requestLock()
+    if self.levelOsd then self.levelOsd:close() end
     if self.panel then self.panel:close() end
     if self.settingsPanel and self.settingsPanel.close then self.settingsPanel:close() end
     if self.powerPanel and self.powerPanel.close then self.powerPanel:close() end
