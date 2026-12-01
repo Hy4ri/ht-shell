@@ -784,6 +784,56 @@ local function testSettingsReorderAndPersist()
   os.remove(prefsPath)
 end
 
+local function testModalHeaderClose()
+  local Modal = require("lib.modal")
+  local function element(kind)
+    local el = { kind = kind, children = {} }
+    function el:add_child(child) self.children[#self.children + 1] = child end
+    function el:set_mouse_button(fn) self.click = fn end
+    function el:set_receives_mouse(value) self.receivesMouse = value end
+    function el:set_absolute_position(value) self.offset = value end
+    function el:set_margin(value) self.margin = value end
+    return setmetatable(el, { __index = function(_, key)
+      if key == "commence" then return function() return el end end
+      return function() return el end
+    end })
+  end
+  local root = element("root")
+  local ht = {
+    color = function(...) return { ... } end,
+    vec2 = function(x, y) return { x = x, y = y } end,
+    dynamic_size = function(...) return { ... } end,
+    font_size = function() end,
+    HT_POSITION_FLAG_LEFT = 1, HT_POSITION_FLAG_RIGHT = 2, HT_POSITION_FLAG_VCENTER = 4,
+    Animation = {},
+  }
+  for _, name in ipairs({ "Rectangle", "Null", "ColumnLayout", "Text", "Image", "Window" }) do
+    ht[name .. "Builder"] = { begin = function()
+      local el = element(name)
+      if name == "Window" then function el:root() return root end end
+      return el
+    end }
+  end
+
+  local closes = 0
+  local modal = Modal.new({ ht = ht }, { title = "Weather", on_close = function() closes = closes + 1 end })
+  modal:open()
+  local header = modal.card.children[1].children[1]
+  local close = header.children[2]
+  local offset = assert(rawget(close, "offset"), "close control needs a horizontal inset without shrinking its hit area")
+  eq(offset.x, -Modal.THEME.pad)
+  eq(offset.y, 0)
+  eq(rawget(close, "margin"), nil)
+  eq(close.receivesMouse, true)
+  eq(#close.children, 1)
+  eq(close.children[1].kind, "Image")
+  close.click(1, true)
+  eq(modal:isOpen(), true)
+  close.click(1, false)
+  eq(modal:isOpen(), false)
+  eq(closes, 1)
+end
+
 local function testModalInputSizing()
   local f = assert(io.open("lib/modal.lua", "rb"))
   local src = f:read("*a")
@@ -1042,12 +1092,12 @@ local function testFontPicker()
   local function lastInput(placeholder)
     for i = #inputs, 1, -1 do if inputs[i].opts.placeholder == placeholder then return inputs[i] end end
   end
-  local saved
+  local saved, closed = nil, 0
   local shell = {
     preferences = function() return prefs end,
     plugins = function() return { order = {}, byId = {} } end,
     saveSettings = function(values) saved = values; return true end,
-    panel = { close = function() end },
+    panel = { close = function() closed = closed + 1 end },
     fonts = {
       list = function()
         return { "DejaVu Sans Mono", "DejaVu Sans", "DejaVu Serif", "Liberation Sans" }
@@ -1067,7 +1117,18 @@ local function testFontPicker()
   assert(lastButton("DejaVu Sans Mono"))
   assert(not lastButton("Liberation Sans"))
   lastButton("DejaVu Sans").opts.onClick()
+  local function closeButton()
+    local button = assert(lastButton(""))
+    eq(button.opts.icon, "svg:close")
+    return button
+  end
+  closeButton().opts.onClick()
+  eq(closed, 0)
+  assert(lastButton("Discard & close"), "dirty Settings must prompt before closing")
+  lastButton("Keep editing").opts.onClick()
   lastButton("Save").opts.onClick()
+  closeButton().opts.onClick()
+  eq(closed, 1)
   eq(saved["font.family"], "DejaVu Sans")
   os.remove(configPath); os.remove(prefsPath)
 end
@@ -1464,6 +1525,7 @@ testFontPicker()
 testIconPicker()
 testRounding()
 testColorRoles()
+testModalHeaderClose()
 testModalInputSizing()
 testPanelPosition()
 testSettingsWindow()

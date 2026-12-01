@@ -103,7 +103,7 @@ Modal.KEY = {
 }
 
 -- Reusable clickable button matching the modal dark style.
--- Returns (boxElement, textElement).
+-- Returns (boxElement, textElement), with no text element for icon-only buttons.
 function Modal.button(ht, label, opts)
   opts = opts or {}
   local T = Modal.THEME
@@ -174,18 +174,6 @@ function Modal.button(ht, label, opts)
     end
   end
 
-  local iconPad = iconEl and (iconPx + 18) or 0
-  local clampW = (fill and 480 or w) - (alignLeft and 24 or 12) - iconPad
-  local textBuilder = ht.TextBuilder.begin()
-    :text(label)
-    :color(function()
-      if not enabled then return fgRest end
-      return (hovered or pressed) and fgHov or fgRest
-    end)
-    :font_size(ht.font_size(opts.font_size or ht.HT_FONT_TEXT))
-    :clamp_size(ht.vec2(math.max(24, clampW), h))
-  local txt = textBuilder:commence()
-  txt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
   local hasText = label ~= nil and label ~= ""
   if iconEl then
     iconEl:set_position_mode(ht.HT_POSITION_ABSOLUTE)
@@ -197,41 +185,58 @@ function Modal.button(ht, label, opts)
     end
     box:add_child(iconEl)
   end
-  if iconEl and hasText then
-    txt:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-    if txt.set_absolute_position then txt:set_absolute_position(ht.vec2(10 + iconPx + 8, 0)) end
-  else
-    local align = alignLeft and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
-      or ht.HT_POSITION_FLAG_CENTER
-    if alignLeft then txt:set_margin(12) end
-    txt:set_position_flag(align, true)
+
+  local txt
+  if hasText or not iconEl then
+    local iconPad = iconEl and (iconPx + 18) or 0
+    local clampW = (fill and 480 or w) - (alignLeft and 24 or 12) - iconPad
+    txt = ht.TextBuilder.begin()
+      :text(label)
+      :color(function()
+        if not enabled then return fgRest end
+        return (hovered or pressed) and fgHov or fgRest
+      end)
+      :font_size(ht.font_size(opts.font_size or ht.HT_FONT_TEXT))
+      :clamp_size(ht.vec2(math.max(24, clampW), h))
+      :commence()
+    txt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+    if iconEl then
+      txt:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+      if txt.set_absolute_position then txt:set_absolute_position(ht.vec2(10 + iconPx + 8, 0)) end
+    else
+      local align = alignLeft and (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
+        or ht.HT_POSITION_FLAG_CENTER
+      if alignLeft then txt:set_margin(12) end
+      txt:set_position_flag(align, true)
+    end
+    box:add_child(txt)
   end
-  box:add_child(txt)
+
+  local function repaint()
+    box:rebuild():commence()
+    if txt then pcall(function() txt:rebuild():commence() end) end
+  end
 
   if enabled then
     box:set_receives_mouse(true)
     box:set_mouse_enter(function()
       hovered = true
-      box:rebuild():commence()
-      pcall(function() txt:rebuild():commence() end)
+      repaint()
     end)
     box:set_mouse_leave(function()
       hovered = false
       pressed = false
-      box:rebuild():commence()
-      pcall(function() txt:rebuild():commence() end)
+      repaint()
     end)
     box:set_mouse_button(function(btn, down)
       if btn ~= 1 then return end
       if down then
         pressed = true
-        box:rebuild():commence()
-        pcall(function() txt:rebuild():commence() end)
+        repaint()
       else
         local wasPressed = pressed
         pressed = false
-        box:rebuild():commence()
-        pcall(function() txt:rebuild():commence() end)
+        repaint()
         if wasPressed and opts.onClick then opts.onClick() end
       end
     end)
@@ -616,22 +621,24 @@ function Modal.new(ctx, opts)
       :commence()
     shell:add_child(header)
 
+    -- Use horizontal offsets: a uniform margin shrinks the vertical hit area too.
     local title = Modal.text(ht, opts.title, { role = "body", color = colors.fg, vcenter = false, fill = false })
     title:set_position_mode(ht.HT_POSITION_ABSOLUTE)
     title:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-    title:set_margin(T.pad)
+    title:set_absolute_position(ht.vec2(T.pad, 0))
     header:add_child(title)
 
-    local close = Modal.button(ht, "Close", {
+    local close = Modal.button(ht, "", {
       variant = "ghost",
+      icon = "svg:close",
       rounding = radius,
-      width = 72,
-      height = 28,
+      width = 32,
+      height = 32,
       onClick = function() self:close() end,
     })
     close:set_position_mode(ht.HT_POSITION_ABSOLUTE)
     close:set_position_flag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
-    close:set_margin(T.pad)
+    close:set_absolute_position(ht.vec2(-T.pad, 0))
     header:add_child(close)
 
     local rule = ht.RectangleBuilder.begin()
