@@ -18,6 +18,11 @@ values are listed. Closing the panel keeps the running shell up. Preferences sti
 Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`.
 Layout, event handlers, and per-monitor wallpaper defaults belong there.
 
+In **Settings → Shell → Colors**, view each color as a swatch and edit its hex value.
+Use `#RRGGBB` or `#RRGGBBAA`, then Save and restart ht-shell to apply the palette.
+**Reset section** restores the defaults from `colors.lua` on the next Save and restart.
+Explicit bar, widget, and wallpaper color overrides still take precedence.
+
 In **Settings → Shell → Wallpaper**, set **Random rotation (seconds, 0 = off)**
 and save. The equivalent Lua option is `wallpaper.rotation_seconds` (0–86400).
 Each tick picks a different image from **Image folder** when possible, using

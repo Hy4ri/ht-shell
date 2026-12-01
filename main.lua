@@ -11,11 +11,11 @@ local ht = rawget(_G, "hyprtoolkit") or require("hyprtoolkit")
 package.loaded["hyprtoolkit"] = ht
 
 local util = require("lib.util")
-local App = require("lib.app")
 local Config = require("lib.config")
+local config, preferences = Config.startup(os.getenv("HT_BAR_CONFIG") or (here .. "config.lua"))
+local App = require("lib.app")
 local Triggers = require("lib.triggers")
 
-local config, preferences = Config.load(os.getenv("HT_BAR_CONFIG") or (here .. "config.lua"))
 local backend = assert(ht.Backend.create())
 backend:set_log_fn(function(level, msg)
   if level >= (ht.HT_LOG_ERROR or 3) then util.log("toolkit", "%s", msg) end

@@ -2,6 +2,7 @@
 local util = require("lib.util")
 local barIcons = require("lib.bar_icons")
 local Rotation = require("lib.wallpaper_rotation")
+local Palette = require("lib.palette")
 local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
@@ -307,8 +308,8 @@ local function parse(rule, raw)
   elseif rule == "number" then
     return true, tonumber(raw) -- only reached through the fixed numeric choice list
   elseif rule == "color" then
-    local hex = raw:gsub("^#", "")
-    if hex:match("^%x+$") and (#hex == 6 or #hex == 8) then return true, "#" .. hex end
+    local hex = util.colorHex(raw)
+    if hex then return true, hex end
     return false, nil, "Use #RRGGBB or #RRGGBBAA."
   elseif rule == "time" then
     local h, m = raw:match("^(%d%d):(%d%d)$")
@@ -353,10 +354,10 @@ local function encode(value)
   return value == nil and "" or tostring(value)
 end
 
-local function group(model, category, title, hint, action, actionLabel)
+local function group(model, category, title, hint, action, actionLabel, position)
   local g = {category = category, title = title, fields = {}, hint = hint, action = action, actionLabel = actionLabel}
   local list = model.groups[category]
-  list[#list + 1] = g
+  table.insert(list, position or #list + 1, g)
   return g
 end
 
@@ -464,6 +465,13 @@ function M.model(config, values)
     bindings(model, group(model, "Shell", g[1], g[4], g[5], g[6]), config, g[3], "",
       g[2] == "" and "" or g[2] .. ".")
   end
+
+  local palette = group(model, "Shell", "Colors",
+    "Edit the shell palette. Save, then restart ht-shell to apply changes.", nil, nil, 2)
+  for _, role in ipairs(Palette.fields) do
+    add(model, palette, role.id, field(role.key, "color", role.label), role.default)
+  end
+  model.colorsPending = Palette.pending(values or {})
 
   local seen, entries, layoutEdited = {}, {}, false
   local customN = 0
@@ -649,7 +657,7 @@ function M.model(config, values)
   function model.apply(values)
     for _, f in ipairs(model.fields) do
       local raw = values[f.id]
-      if raw ~= nil then
+      if raw ~= nil and f.apply then
         local ok, value, err = parse(f.rule, raw)
         if ok then f.apply(value)
         else util.log("warn", "ignoring saved setting %s: %s", f.id, err) end

@@ -1106,8 +1106,13 @@ local function make(ctx, parent, root, extra)
 
   function view:swatch(value, opts)
     opts = opts or {}
-    local rgb = parseColor(value) or parseColor(colors.accent)
-    local item = plain("swatch", { value = toHex(rgb) })
+    local function swatchHex(raw)
+      local hex = util.colorHex(raw)
+      if hex then return hex:upper() end
+      local rgb = not opts.hex_only and parseColor(raw)
+      return rgb and toHex(rgb) or nil
+    end
+    local item = plain("swatch", { value = swatchHex(value) or colors.accent })
     local toolkit = ht()
     local w, h = opts.width or 36, opts.height or 36
     if toolkit and toolkit.RectangleBuilder then
@@ -1130,17 +1135,17 @@ local function make(ctx, parent, root, extra)
       if ok and el then
         add(el)
         function item:set(nextValue)
-          local parsed = parseColor(nextValue)
-          if not parsed then return end
-          item.props.value = toHex(parsed)
+          local hex = swatchHex(nextValue)
+          if not hex then return end
+          item.props.value = hex
           if el.rebuild then pcall(function() el:rebuild():commence() end) end
         end
       end
     end
     if not item.set then
       function item:set(nextValue)
-        local parsed = parseColor(nextValue)
-        if parsed then item.props.value = toHex(parsed) end
+        local hex = swatchHex(nextValue)
+        if hex then item.props.value = hex end
       end
     end
     addNode(h)

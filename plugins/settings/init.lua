@@ -273,7 +273,13 @@ local function openWindow(view, shell)
     return out
   end
 
-  local activeForm, activeRail
+  local activeForm, activeRail, footerStatus
+
+  local function defaultStatus(prefs)
+    if hasChanges(state.draft, state.saved) then return "Unsaved changes" end
+    if prefs and prefs.colorsPending then return "Restart ht-shell to apply saved colors." end
+    return "Changes apply when saved."
+  end
 
   local function setDraft(field, value)
     if value == (field.base or "") then
@@ -283,6 +289,9 @@ local function openWindow(view, shell)
     end
     state.note = nil
     state.noteWarn = false
+    if footerStatus and footerStatus.set then
+      footerStatus:set(defaultStatus(shell.preferences and shell.preferences()))
+    end
   end
 
   local function fieldValue(prefs, id, fallback)
@@ -355,6 +364,7 @@ local function openWindow(view, shell)
     end
     local ok, err, firstId, found = prefs.validate(state.draft)
     if not ok then
+      local errorOffset = 1
       local text = "Not saved. " .. (err or "Invalid value.")
       if found and #found > 1 then text = text .. ("  (+%d more)"):format(#found - 1) end
       state.problems = found
@@ -365,9 +375,10 @@ local function openWindow(view, shell)
         if where then
           state.category = where.category
           state.selected[where.category] = where.group
+          if firstId:match("^colors%.") then errorOffset = where.row + 1 end
         end
       end
-      paint(1)
+      paint(errorOffset)
       return
     end
     if not shell.saveSettings then
@@ -394,7 +405,9 @@ local function openWindow(view, shell)
     state.saved = copyMap(state.draft)
     state.problems = nil
     state.expanded = nil
-    state.note = "Saved and applied."
+    local current = shell.preferences and shell.preferences()
+    state.note = current and current.colorsPending and "Saved. Restart ht-shell to apply colors."
+      or "Saved and applied."
     state.noteWarn = false
     paint(state.formOffset)
   end
@@ -764,6 +777,21 @@ local function openWindow(view, shell)
       clamp = form.width - CTRL_W - 18,
     })
 
+    if field.id:match("^colors%.") then
+      local swatch = row.right:swatch(state.saved[field.id] or field.base,
+        { width = 34, height = 34, hex_only = true })
+      swatch:set(raw)
+      row.right:input({
+        width = CTRL_W - 42, height = 34, value = raw,
+        placeholder = "#RRGGBB or #RRGGBBAA",
+        onChange = function(txt)
+          setDraft(field, txt)
+          swatch:set(txt)
+        end,
+      })
+      return
+    end
+
     if field.rule == "boolean" then
       local isOn = tostring(raw) == "true"
       local half = math.floor((CTRL_W - 6) / 2)
@@ -1037,7 +1065,7 @@ local function openWindow(view, shell)
       state.railOffset[state.category] = activeRail:getOffset()
     end
     state.formOffset = keepOffset or 1
-    activeForm, activeRail = nil, nil
+    activeForm, activeRail, footerStatus = nil, nil, nil
     view:clear()
 
     local prefs = shell.preferences and shell.preferences()
@@ -1306,11 +1334,8 @@ local function openWindow(view, shell)
 
     -- 6. Footer
     local footer = view:split(40, 10)
-    local statusText = state.note
-    if not statusText then
-      statusText = dirty and "Unsaved changes" or "Changes apply when saved."
-    end
-    footer.left:text(statusText, {
+    local statusText = state.note or defaultStatus(prefs)
+    footerStatus = footer.left:text(statusText, {
       role = "caption",
       color = state.noteWarn and warnColor() or mutedColor(),
       clamp = INNER_W - 280,

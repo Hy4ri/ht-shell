@@ -161,7 +161,15 @@ end
 local VALID_POS = { top = true, bottom = true, left = true, right = true }
 local VALID_PANEL_POS = { center = true, click = true }
 
-function M.load(configPath, settingsPath)
+local function load(configPath, settingsPath, activatePalette)
+  local path = settingsPath or Settings.path(configPath)
+  local values, err = Settings.read(path)
+  if not values then
+    util.log("warn", "settings %s not loaded: %s", path, tostring(err))
+    values = {}
+  end
+  if activatePalette then require("lib.palette").activate(values) end
+
   local base = defaults()
   local userConfig
   local chunk, err = loadfile(configPath)
@@ -232,7 +240,6 @@ function M.load(configPath, settingsPath)
     config.wallpaper.rotation_seconds = 0
   end
 
-  local path = settingsPath or Settings.path(configPath)
   -- Each apply starts from the Lua baseline, including widget instance IDs.
   -- Use copy-on-write bindings so the original tables and callbacks stay intact.
   local function build(values)
@@ -248,9 +255,15 @@ function M.load(configPath, settingsPath)
     end
     return effective, preferences
   end
-  local values, err = Settings.read(path)
-  if not values then util.log("warn", "settings %s not loaded: %s", path, tostring(err)) end
-  return build(values or {})
+  return build(values)
+end
+
+function M.load(configPath, settingsPath)
+  return load(configPath, settingsPath, false)
+end
+
+function M.startup(configPath, settingsPath)
+  return load(configPath, settingsPath, true)
 end
 
 return M
