@@ -11,6 +11,7 @@ local aliases = {
   { ".brightness", "brightness", "toggle", "toggleBrightness" },
   { ".settings", "settings", "toggle", "toggleSettings" },
   { ".power", "power", "toggle", "togglePower" },
+  { ".screenshot", "screenshot", "capture", nil },
 }
 
 local function invoke(app, id, action, legacy)

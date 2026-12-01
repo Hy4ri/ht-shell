@@ -63,6 +63,7 @@ build_c_helper idle_inhibit "$WL_FLAGS" "${1:-}"
 build_c_helper ctm "$WL_FLAGS" "${1:-}"
 build_c_helper auth "" "${1:-}"
 build_c_helper filewatch "" "${1:-}"
+build_c_helper screenshot_render "-ldl -lm" "${1:-}"
 
 export LUA_CPATH="$CACHE/?.so;${LUA_CPATH:-}"
 exec "$CACHE/result/bin/hyprtoolkit-lua" "$HERE/main.lua"
