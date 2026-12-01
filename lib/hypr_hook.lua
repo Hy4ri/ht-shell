@@ -56,7 +56,11 @@ local function buildSnapshot()
   local mons = hl.get_monitors() or {}
   for _, m in ipairs(mons) do
     local wsId = m.active_workspace and m.active_workspace.id or 0
-    lines[#lines + 1] = string.format("MON\t%s\t%d\t%s", clean(m.name), tonumber(wsId) or 0, m.focused and "true" or "false")
+    local w, h, scale = m.width or 0, m.height or 0, m.scale or 1
+    if scale <= 0 then scale = 1 end
+    if (m.transform or 0) % 2 == 1 then w, h = h, w end
+    lines[#lines + 1] = string.format("MON\t%s\t%d\t%s\t%d\t%d", clean(m.name), tonumber(wsId) or 0,
+      m.focused and "true" or "false", math.floor(w / scale), math.floor(h / scale))
   end
 
   local wss = {}

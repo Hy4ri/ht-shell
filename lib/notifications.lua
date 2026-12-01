@@ -325,11 +325,9 @@ local function handleNotify(body, internal)
   local category = type(hints.category) == "string" and hints.category or ""
 
   if appName == "" then appName = "Notification" end
-  if summary == "" and bodyText ~= "" then
-    summary = M.truncate(singleLine(bodyText), 80)
-    bodyText = ""
-  elseif summary == "" then
-    summary = appName
+  local bodyOnly = summary == "" and bodyText ~= ""
+  if summary == "" then
+    summary = bodyOnly and util.truncate(singleLine(bodyText), 80) or appName
   end
 
   local id
@@ -369,6 +367,7 @@ local function handleNotify(body, internal)
     icon_path = iconPath,
     summary = summary,
     body = bodyText,
+    body_only = bodyOnly,
     body_preview = bodyOneLine,
     actions = actions,
     default_action = defaultAction,

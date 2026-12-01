@@ -4,6 +4,8 @@ local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local notifications = require("lib.notifications")
+local hypr = require("lib.hypr")
+local hasTextLayout, fitText = pcall(require, "text_layout")
 
 local NotificationToasts = {}
 NotificationToasts.__index = NotificationToasts
@@ -12,6 +14,12 @@ local LAYER_OVERLAY = 3
 local A_TOP, A_RIGHT = 1, 8
 local TOAST_GAP = 8
 local TOAST_PAD = 12
+local ROW_GAP = 4
+local HEADER_H, ACTIONS_H = 24, 32
+local FONT_PT = 12
+local SUMMARY_LINES, BODY_LINES = 2, 8
+local MAX_PREVIEW_BYTES = 8192
+local STACK_H_LIMIT = 560
 local MARGIN_RIGHT = 12
 local MARGIN_TOP_FALLBACK = 12
 
@@ -22,7 +30,7 @@ function NotificationToasts.new(app)
     win = nil,
     conns = {},
     unsub = nil,
-    lastSig = "",
+    displayed = {},
   }, NotificationToasts)
 
   self:configure()
@@ -32,7 +40,7 @@ end
 function NotificationToasts:configure()
   if self.unsub then self.unsub(); self.unsub = nil end
   self:closeWindow()
-  self.lastSig = ""
+  self.displayed = {}
   local cfg = self.app.config.notifications
   self.enabled, self.width = cfg.show_toasts ~= false, cfg.toast_width or 360
   if self.enabled then
@@ -50,25 +58,41 @@ function NotificationToasts:closeWindow()
   if win then pcall(function() win:close() end) end
 end
 
-local function toastHeight(item)
-  local h = 64 -- header + summary + padding
-  if item.body_preview and item.body_preview ~= "" then
-    h = h + 18
-  end
-  if item.named_actions and #item.named_actions > 0 then
-    h = h + 36
-  end
-  return h
+local function escapeText(text)
+  return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
 
-local function computeSig(toasts)
-  if #toasts == 0 then return "" end
-  local parts = {}
-  for i = 1, #toasts do
-    local t = toasts[i]
-    parts[i] = string.format("%d:%d:%s:%s", t.id, t.urgency or 1, t.summary or "", t.body_preview or "")
+local function fit(text, family, width, maxLines)
+  if not text or text == "" or maxLines == 0 then return nil end
+  if #text > MAX_PREVIEW_BYTES then
+    local cut = utf8.offset(text, 0, MAX_PREVIEW_BYTES + 1)
+    text = text:sub(1, cut - 1) .. "…"
   end
-  return table.concat(parts, "|")
+  if not hasTextLayout then return { rows = { { text:gsub("%c", " "), 20 } }, h = 20 } end
+  -- Leave a little horizontal room for fractional scale/font rounding.
+  local rows, height = fitText(text, family, FONT_PT, width - 6, maxLines)
+  return { rows = rows, h = height }
+end
+
+local function layoutCard(item, width, family, budget)
+  local actions = item.named_actions and #item.named_actions > 0
+  local chrome = TOAST_PAD * 2 + HEADER_H + (actions and ACTIONS_H + ROW_GAP or 0)
+  local textW = width - TOAST_PAD * 2
+  local summary = not item.body_only and fit(item.summary, family, textW, SUMMARY_LINES)
+  local baseH = chrome + (summary and summary.h + ROW_GAP or 0)
+  for lines = BODY_LINES, 0, -1 do
+    local body = fit(item.body, family, textW, lines)
+    local h = baseH + (body and body.h + ROW_GAP or 0)
+    if h <= budget then return { summary = summary, body = body, h = h } end
+  end
+end
+
+local function sameItems(shown, toasts)
+  if #shown ~= #toasts then return false end
+  for i, item in ipairs(toasts) do
+    if shown[i] ~= item then return false end
+  end
+  return true
 end
 
 function NotificationToasts:pickOutput()
@@ -76,16 +100,13 @@ function NotificationToasts:pickOutput()
   return outputs and outputs[1] or nil
 end
 
-function NotificationToasts:buildCard(item, cardH)
+function NotificationToasts:buildCard(item, layout, w, font)
   local ht = self.ctx.ht
-  local w = self.width
   local isCrit = item.urgency == 2
-  local isLow = item.urgency == 0
 
   local colBg = util.hex(ht, colors.sec_bg)
   local colBgHov = util.hex(ht, colors.hover)
-  local colBorder = util.hex(ht, isCrit and colors.accent or (isLow and colors.border or colors.border))
-  local colBorderHov = util.hex(ht, isCrit and colors.accent or colors.border)
+  local colBorder = util.hex(ht, isCrit and colors.accent or colors.border)
   local colStrong = util.hex(ht, colors.fg)
   local colSoft = util.hex(ht, colors.sec_fg)
   local colMuted = util.hex(ht, colors.muted)
@@ -99,14 +120,14 @@ function NotificationToasts:buildCard(item, cardH)
   local hovered = false
   local card = ht.RectangleBuilder.begin()
     :color(function() return hovered and colBgHov or colBg end)
-    :border_color(function() return hovered and colBorderHov or colBorder end)
+    :border_color(function() return colBorder end)
     :border_thickness(isCrit and 2 or 1)
     :rounding(theme.from(self.ctx))
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, cardH))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, layout.h))
     :commence()
 
   local col = ht.ColumnLayoutBuilder.begin()
-    :gap(4)
+    :gap(ROW_GAP)
     :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
   col:set_margin(TOAST_PAD)
@@ -116,13 +137,13 @@ function NotificationToasts:buildCard(item, cardH)
 
   -- Top row: app name (+ CRIT tag) on left, close X on right
   local topRow = ht.NullBuilder.begin()
-    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 24))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, HEADER_H))
     :commence()
   col:add_child(topRow)
 
   local appLabel = isCrit and ("! " .. item.app_name) or item.app_name
   local appTxt = ht.TextBuilder.begin()
-    :text(notifications.truncate(appLabel, 34))
+    :text(escapeText(appLabel))
     :color(function() return isCrit and colAccent or colMuted end)
     :font_size(ht.font_size(ht.HT_FONT_SMALL))
     :clamp_size(ht.vec2(textW, 18))
@@ -167,40 +188,48 @@ function NotificationToasts:buildCard(item, cardH)
   end)
   topRow:add_child(closeBox)
 
-  -- Summary
-  local sumTxt = ht.TextBuilder.begin()
-    :text(notifications.truncate(item.summary, 44))
-    :color(function() return colStrong end)
-    :font_size(ht.font_size(ht.HT_FONT_SMALL))
-    :clamp_size(ht.vec2(w - TOAST_PAD * 2, 18))
-    :commence()
-  col:add_child(sumTxt)
-
-  -- Optional body preview
-  if item.body_preview and item.body_preview ~= "" then
-    local bodyTxt = ht.TextBuilder.begin()
-      :text(notifications.truncate(item.body_preview, 54))
-      :color(function() return colSoft end)
-      :font_size(ht.font_size(ht.HT_FONT_SMALL))
-      :clamp_size(ht.vec2(w - TOAST_PAD * 2, 18))
+  local function addText(block, color)
+    if not block then return end
+    local lines = ht.ColumnLayoutBuilder.begin()
+      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w - TOAST_PAD * 2, block.h))
       :commence()
-    col:add_child(bodyTxt)
+    -- Keep measured rows separate: native wrapped Text can drop later paragraphs.
+    -- https://github.com/hyprwm/hyprtoolkit/issues/193
+    for _, row in ipairs(block.rows) do
+      local text, height = row[1], row[2]
+      local size = ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, height)
+      if text == "" then
+        lines:add_child(ht.NullBuilder.begin():size(size):commence())
+      else
+        lines:add_child(ht.TextBuilder.begin()
+          :text(escapeText(text))
+          :color(function() return color end)
+          :font_family(font)
+          :font_size(ht.font_size(ht.HT_FONT_ABSOLUTE, FONT_PT))
+          :size(size)
+          :commence())
+      end
+    end
+    col:add_child(lines)
   end
+  addText(layout.summary, colStrong)
+  addText(layout.body, colSoft)
 
   -- Optional action buttons (up to 3)
   if item.named_actions and #item.named_actions > 0 then
     local actRow = ht.RowLayoutBuilder.begin()
       :gap(6)
-      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 32))
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, ACTIONS_H))
       :commence()
     col:add_child(actRow)
 
     local count = math.min(#item.named_actions, 3)
+    local maxBtnW = math.floor((w - TOAST_PAD * 2 - (count - 1) * 6) / count)
     for j = 1, count do
       local act = item.named_actions[j]
       local ahov = false
-      local lbl = notifications.truncate(act.label, 14)
-      local bw = math.max(54, math.min(104, #lbl * 7 + 16))
+      local lbl = act.label
+      local bw = math.min(maxBtnW, math.max(54, math.min(104, #lbl * 7 + 16)))
       local abox = ht.RectangleBuilder.begin()
         :color(function() return ahov and colSurfHov or colSurf end)
         :border_color(function() return colBtnBorder end)
@@ -209,7 +238,8 @@ function NotificationToasts:buildCard(item, cardH)
         :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, bw, 28))
         :commence()
       local atxt = ht.TextBuilder.begin()
-        :text(lbl)
+        :text(escapeText(lbl))
+        :clamp_size(ht.vec2(bw - 8, 24))
         :color(function() return colBtnFg end)
         :font_size(ht.font_size(ht.HT_FONT_SMALL))
         :commence()
@@ -263,26 +293,34 @@ end
 function NotificationToasts:sync(st)
   if not self.enabled then return end
   local toasts = st.active_toasts or {}
-  local sig = computeSig(toasts)
-  if sig == self.lastSig then return end
-  self.lastSig = sig
+  if sameItems(self.displayed, toasts) then return end
 
   self:closeWindow()
+  self.displayed = {}
   if #toasts == 0 then return end
 
   local output = self:pickOutput()
   if not output then return end
+  local monitor = hypr.state and hypr.state.output_sizes[output:port()]
+  local bar = self.app.config.bar or {}
+  local barMargin = bar.margin or {}
+  local verticalReserve = (bar.size or 32) + (barMargin.top or 0) + (barMargin.bottom or 0)
+  local stackLimit = monitor and math.min(STACK_H_LIMIT, monitor.h - verticalReserve - 24) or 420
+  local width = monitor and math.min(self.width, monitor.w - 2 * MARGIN_RIGHT) or self.width
+  if width < 100 then return end
+  local font = self.ctx.palette:var("font_family") or self.ctx.defaultFont or "Sans Serif"
 
-  local totalH = 0
-  local heights = {}
-  for i = 1, #toasts do
-    local h = toastHeight(toasts[i])
-    heights[i] = h
-    totalH = totalH + h
-    if i > 1 then totalH = totalH + TOAST_GAP end
+  local totalH, layouts = 0, {}
+  for i, item in ipairs(toasts) do
+    local gap = i > 1 and TOAST_GAP or 0
+    local budget = stackLimit - totalH - gap
+    -- Do not squeeze older cards just to fill the last sliver of the stack.
+    local layout = layoutCard(item, width, font, i == 1 and budget or math.huge)
+    if not layout or layout.h > budget then break end
+    layouts[i] = layout
+    totalH = totalH + layout.h + gap
   end
-
-  local topMargin = MARGIN_TOP_FALLBACK
+  if #layouts == 0 then return end
 
   local ht = self.ctx.ht
   local win = assert(ht.WindowBuilder.begin()
@@ -290,11 +328,11 @@ function NotificationToasts:sync(st)
     :app_title("ht-notifications-toast")
     :app_class("ht-notifications-toast")
     :preferred_output(output)
-    :preferred_size(ht.vec2(self.width, totalH))
+    :preferred_size(ht.vec2(width, totalH))
     :layer(LAYER_OVERLAY)
     :anchor(A_TOP | A_RIGHT)
     :exclusive_zone(0)
-    :margin_top_left(ht.vec2(0, topMargin))
+    :margin_top_left(ht.vec2(0, MARGIN_TOP_FALLBACK))
     :margin_bottom_right(ht.vec2(MARGIN_RIGHT, 0))
     :kb_interactive(0)
     :commence())
@@ -305,13 +343,14 @@ function NotificationToasts:sync(st)
     :commence()
   win:root():add_child(stack)
 
-  for i = 1, #toasts do
-    stack:add_child(self:buildCard(toasts[i], heights[i]))
+  for i, layout in ipairs(layouts) do
+    stack:add_child(self:buildCard(toasts[i], layout, width, font))
   end
+  for i, item in ipairs(toasts) do self.displayed[i] = item end
 
   self.win = win
   local c1 = win:on_layer_closed(function()
-    self.lastSig = ""
+    self.displayed = {}
     self:closeWindow()
   end)
   if c1 then self.conns[#self.conns + 1] = c1 end
