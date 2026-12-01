@@ -133,8 +133,13 @@ all chips. Or replace the `"workspaces"` layout entry in `config.lua`:
 A feature is a folder. The id is the folder name. Search order is
 `~/.config/ht-shell/plugins/<id>/init.lua`, then `plugins/` beside the config file, then
 in-tree `plugins/<id>/init.lua`. The first match wins. A folder does nothing until
-`config.plugins` lists it. The default list is the stock ids. Removing a bar button does
+`config.plugins` lists it, and any plugin returning `ignored = true` is skipped by the
+host even if listed. The default list is the stock ids. Removing a bar button does
 not unload the plugin.
+
+See [`plugins/example/`](plugins/example/init.lua) for a full, commented reference plugin
+covering settings, local `require("./...")` modules, startup hooks, actions, bar widgets,
+panels, and trigger scripts. It sets `ignored = true` so the shell ignores it out of the box.
 
 `config.slots` names one wallpaper plugin, one lock plugin, and one toast plugin. Anyone
 else calls `shell.wallpaper.set`, `shell.lock`, and `shell.notify`. A second claim is

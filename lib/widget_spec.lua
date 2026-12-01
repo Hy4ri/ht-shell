@@ -45,20 +45,26 @@ function M.load(spec)
     return plugin.widget
   end
   if M.plugins then
+    if M.plugins.ignored and M.plugins.ignored[name] then return nil end
     util.log("error", "plugin %q is not enabled", name)
     return nil
   end
-  local chunk = loadfile("plugins/" .. name .. "/init.lua")
-  if not chunk then
+  local Plugin = require("lib.plugin")
+  local dir = "plugins/" .. name
+  local path = dir .. "/init.lua"
+  local f = io.open(path, "r")
+  if not f then
     util.log("error", "plugin %q is not enabled", name)
     return nil
   end
-  local ok, mod = pcall(chunk)
-  if not ok or type(mod) ~= "table" then
-    util.log("error", "plugin %q failed to load: %s", name, tostring(mod))
+  f:close()
+  local mod, err = Plugin.loadFile(path, dir)
+  if not mod then
+    util.log("error", "plugin %q failed to load: %s", name, tostring(err))
     return nil
   end
-  return require("lib.plugin").widgetOf(mod)
+  if mod.ignored == true then return nil end
+  return Plugin.widgetOf(mod)
 end
 
 return M

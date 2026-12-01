@@ -1097,5 +1097,136 @@ assert(type(barPlugin.actions.hide) == "function", "bar hide action missing")
 assert(type(barPlugin.actions.show) == "function", "bar show action missing")
 assert(barPlugin.widget == nil, "bar plugin must not add a widget")
 
+-- 9. Ignored plugins (including plugins/example) never load or show up, and
+--    copying plugins/example without ignored = true yields a valid working plugin.
+do
+  local Config = require("lib.config")
+  local WidgetSpec = require("lib.widget_spec")
+  local Controls = require("lib.controls")
+
+  -- Default config does not include "example".
+  local cfgPath = root .. "/empty-config.lua"
+  local prefsPath = root .. "/empty-settings.tsv"
+  writeFile(cfgPath, "return {}")
+  local defaultCfg = Config.load(cfgPath, prefsPath)
+  for _, pid in ipairs(defaultCfg.plugins or {}) do
+    assert(pid ~= "example", "default config.plugins must not list example")
+  end
+
+  -- Even if explicitly listed in ids/config.plugins, ignored = true skips loading.
+  local ignoredLoad = Plugin.load({ plugins = { "example" } }, { roots = { "plugins" } })
+  assert(ignoredLoad.byId.example == nil, "example plugin must be ignored by Plugin.load")
+  assertEq(#ignoredLoad.order, 0, "ignored plugin must not appear in order")
+  assertEq(ignoredLoad.ignored and ignoredLoad.ignored.example, true, "ignored table tracks example")
+
+  -- WidgetSpec.load returns nil for ignored plugins both bound and unbound.
+  WidgetSpec.bind(ignoredLoad)
+  assert(WidgetSpec.load({ widget = "example", name = "example" }) == nil,
+    "WidgetSpec.load must return nil for bound ignored plugin")
+  WidgetSpec.bind(nil)
+  assert(WidgetSpec.load({ widget = "example", name = "example" }) == nil,
+    "WidgetSpec.load must return nil for unbound ignored plugin")
+
+  -- Copying plugins/example/ to a new id with ignored removed works end-to-end.
+  local function readAll(path)
+    local f = assert(io.open(path, "rb"))
+    local s = f:read("*a")
+    f:close()
+    return s
+  end
+  local copySrc = readAll("plugins/example/init.lua")
+    :gsub('local PLUGIN_ID = "example"', 'local PLUGIN_ID = "my_demo"')
+    :gsub("ignored = true,", "ignored = false,")
+  writeFile(tree .. "/my_demo/state.lua", readAll("plugins/example/state.lua"))
+  writeFile(tree .. "/my_demo/init.lua", copySrc)
+
+  local demoLoaded = Plugin.load({}, { roots = { tree }, ids = { "my_demo" } })
+  local demo = demoLoaded.byId.my_demo
+  assert(demo, "copied example plugin with ignored = false must load")
+  assertEq(demo.id, "my_demo", "copied plugin id")
+  assert(type(demo.start) == "function", "copied plugin start")
+  assert(type(demo.widget) == "table" and type(demo.widget.setup) == "function", "copied plugin widget")
+  assert(type(demo.panel) == "table" and type(demo.panel.open) == "function", "copied plugin panel")
+
+  -- Exercise start, actions, widget setup/handlers, and panel rendering.
+  local toggled, notified, logged = nil, nil, nil
+  local demoShell = {
+    config = function(id, key)
+      return Plugin.pluginValue(demo, key, { my_demo = { step = 3 } })
+    end,
+    log = function(fmt, ...) logged = string.format(fmt, ...) end,
+    notify = function(summary, body) notified = { summary = summary, body = body } end,
+    panel = {
+      toggle = function(id, out) toggled = { id = id, output = out } end,
+      close = function() toggled = "closed" end,
+    },
+    icons = require("lib.bar_icons"),
+    hypr = {
+      subscribe = function(fn)
+        fn({ title = "Terminal" })
+        return function() end
+      end,
+    },
+  }
+  demo.start(demoShell)
+  assert(logged and logged:find("step=3", 1, true), "start hook ran with configured step")
+
+  local lastLabel, lastTip, lastSelected
+  local fakeWidget = {
+    shell = demoShell,
+    opts = { prefix = "Demo", show_ticks = false },
+    style = { fg = require("colors").fg },
+    iconLabel = function()
+      return {
+        set = function(_, icon, text, color)
+          lastLabel = { icon = icon, text = text, color = color }
+        end,
+      }
+    end,
+    subscribe = function(_, svc, fn)
+      svc.subscribe(function(st) fn(fakeWidget, st) end)
+    end,
+    every = function() end,
+    setSelected = function(_, on) lastSelected = on end,
+    tip = function(_, txt) lastTip = txt end,
+    action = function(_, name)
+      demo.actions[name](demoShell, "eDP-1")
+    end,
+  }
+  demo.widget.setup(fakeWidget)
+  assertEq(lastLabel.text, "Demo 0", "initial widget text")
+  assertEq(lastSelected, false, "initial widget not selected")
+  assert(lastTip and lastTip:find("Focused: Terminal", 1, true), "tooltip includes hypr title")
+
+  demo.widget.on.right_click(fakeWidget)
+  assertEq(lastLabel.text, "Demo 3", "right_click increments by step")
+  demo.widget.on.scroll_up(fakeWidget, { steps = 2 })
+  assertEq(lastLabel.text, "Demo 9", "scroll_up increments by step * steps")
+  demo.widget.on.left_click(fakeWidget)
+  assertEq(toggled and toggled.id, "my_demo", "left_click toggles panel")
+
+  local demoView = Controls.view({}, nil)
+  demo.panel.open(demoView, demoShell)
+  local foundHeading, foundPlusBtn, foundToggle, foundInput
+  for _, it in ipairs(demoView._items or {}) do
+    if it.kind == "text" and it.props.text == "Count: 9" then foundHeading = true end
+    if it.kind == "button" and it.props.label == "+3" then foundPlusBtn = it end
+    if it.kind == "toggle" then foundToggle = it end
+    if it.kind == "input" then foundInput = it end
+  end
+  assert(foundHeading, "panel displays live count heading")
+  assert(foundPlusBtn and foundToggle and foundInput, "panel renders buttons, toggle, and input")
+
+  foundPlusBtn.props.onClick()
+  assertEq(lastLabel.text, "Demo 12", "panel button updates shared state and widget")
+  foundInput.props.onSubmit("Custom note")
+  assert(lastTip and lastTip:find("Note: Custom note", 1, true), "panel input updates tooltip note")
+
+  demo.widget.on.middle_click(fakeWidget)
+  assertEq(lastLabel.text, "Demo 0", "middle_click resets count")
+  assert(notified and notified.summary == "Example plugin", "reset sends toast notification")
+  demo.widget.destroy(fakeWidget)
+end
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

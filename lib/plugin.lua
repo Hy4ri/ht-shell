@@ -71,6 +71,8 @@ local function loadChunk(path, pluginDir)
   return mod
 end
 
+M.loadFile = loadChunk
+
 local function provides(mod, seat)
   for _, name in ipairs(mod.provides or {}) do
     if name == seat then return true end
@@ -122,7 +124,7 @@ end
 function M.load(config, opts)
   opts = opts or {}
   local roots = opts.roots or M.roots(opts.configPath, opts.projectRoot)
-  local byId, order = {}, {}
+  local byId, order, ignored = {}, {}, {}
   local enabled = opts.ids or config.plugins or {}
   for _, id in ipairs(enabled) do
     if type(id) == "string" and id ~= "" then
@@ -133,6 +135,8 @@ function M.load(config, opts)
         local mod, err = loadChunk(path, dir)
         if not mod then
           util.log("error", "plugin %s failed to load: %s", id, tostring(err))
+        elseif mod.ignored == true then
+          ignored[id] = true
         else
           local valid, why = M.validate(id, mod)
           if not valid then
@@ -145,7 +149,7 @@ function M.load(config, opts)
       end
     end
   end
-  return { byId = byId, order = order, roots = roots }
+  return { byId = byId, order = order, ignored = ignored, roots = roots }
 end
 
 function M.seats(plugins, slots)
