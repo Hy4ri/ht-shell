@@ -79,12 +79,13 @@ local applied = {}
 local unsubscribe = f.hypr.subscribe(function(st) applied[#applied + 1] = st end)
 assert(#f.timers == 0 and f.installs() == 1 and applied[1].title == "Recovered")
 local reads = f.reads()
-f.setRaw("TITLE\tSecond\nMON\tTEST\t2\ttrue\nWS\t2\t2\tTEST\t1\tfalse\ttrue\nWS\t3\t3\tTEST\t0\tfalse\n")
+f.setRaw("TITLE\tSecond\nMON\tTEST\t2\ttrue\t720\t450\nWS\t2\t2\tTEST\t1\tfalse\ttrue\nWS\t3\t3\tTEST\t0\tfalse\n")
 f.fireFd(false) -- unrelated rename
 assert(f.reads() == reads and #applied == 1)
 f.fireFd(true)
 assert(#applied == 2 and applied[2].title == "Second" and applied[2].active.TEST == 2)
 assert(applied[2].workspaces[1].urgent and applied[2].workspaces[2].urgent == false)
+assert(applied[2].output_sizes.TEST.w == 720 and applied[2].output_sizes.TEST.h == 450)
 f.fireFd(true) -- duplicate notification should not fan out
 f.hypr.poke()
 assert(#applied == 2 and #f.timers == 0)

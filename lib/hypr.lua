@@ -55,6 +55,7 @@ local function parse(raw)
     fullscreen = 0,
     submap = "",
     active = {},
+    output_sizes = {},
     focused = nil,
     workspaces = {},
     inhibitors = {},
@@ -74,6 +75,8 @@ local function parse(raw)
       st.submap = f[2] or ""
     elseif kind == "MON" then
       st.active[f[2]] = tonumber(f[3])
+      local w, h = tonumber(f[5]), tonumber(f[6])
+      if w and h and w > 0 and h > 0 then st.output_sizes[f[2]] = { w = w, h = h } end
       if f[4] == "true" then st.focused = f[2] end
     elseif kind == "WS" then
       local id = tonumber(f[2])
