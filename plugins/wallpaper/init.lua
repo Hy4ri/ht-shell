@@ -1,3 +1,6 @@
+local COLS, TILE_W, TILE_H, GAP = 5, 212, 150, 8
+local GRID_W = COLS * TILE_W + (COLS - 1) * GAP + 12
+
 return {
   api = 1,
   id = "wallpaper",
@@ -49,18 +52,34 @@ return {
   },
   panel = {
     title = "Wallpaper",
-    width = 420,
-    height = 360,
+    width = GRID_W + 28,
+    height = 550,
     placement = "center",
     open = function(view, shell)
       local files = shell.wallpaper and shell.wallpaper.list and shell.wallpaper.list() or {}
-      if #files == 0 then view:text("No images in the wallpaper folder", { role = "caption" }) end
-      for i, item in ipairs(files) do
-        if i > 40 then break end
-        view:button(item.label or item.name or item.path, { onClick = function()
-          if shell.wallpaper.set then shell.wallpaper.set(item.path) end
-          if shell.panel and shell.panel.close then shell.panel.close() end
-        end })
+      if #files == 0 then
+        view:text("No images in the wallpaper folder", { role = "caption" })
+      else
+        view:scrollRows(math.ceil(#files / COLS), {
+          width = GRID_W,
+          height = 3 * TILE_H + 2 * GAP + 4,
+          rowHeight = TILE_H,
+          gap = GAP,
+        }, function(row, index)
+          for i = (index - 1) * COLS + 1, math.min(index * COLS, #files) do
+            local item = files[i]
+            row:button(item.label or item.name or item.path, {
+              width = TILE_W,
+              height = TILE_H,
+              preview = item.path,
+              onClick = function()
+                if shell.wallpaper.set(item.path) and shell.panel and shell.panel.close then
+                  shell.panel.close()
+                end
+              end,
+            })
+          end
+        end)
       end
       view:input({
         placeholder = "Image path",
