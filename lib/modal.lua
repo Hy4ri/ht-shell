@@ -103,7 +103,7 @@ Modal.KEY = {
 }
 
 -- Reusable clickable button matching the modal dark style.
--- Returns (boxElement, textElement), with no text element for icon-only buttons.
+-- Returns (boxElement, textElement, setPreview). Icon-only buttons omit text.
 function Modal.button(ht, label, opts)
   opts = opts or {}
   local T = Modal.THEME
@@ -144,7 +144,8 @@ function Modal.button(ht, label, opts)
     :commence()
   pcall(function() box:animate_color(ht.Animation.fast) end)
 
-  local iconSpec = opts.icon and icons.resolve(opts.icon) or nil
+  local previewPath = opts.preview
+  local iconSpec = not previewPath and opts.icon and icons.resolve(opts.icon) or nil
   local iconPx = opts.icon_size or 16
   local iconEl = nil
   if type(iconSpec) == "table" and ht.ImageBuilder then
@@ -186,6 +187,23 @@ function Modal.button(ht, label, opts)
     box:add_child(iconEl)
   end
 
+  local setPreview
+  if previewPath and ht.ImageBuilder then
+    local inset, caption = 4, 28
+    setPreview = function(path)
+      local preview = ht.ImageBuilder.begin():path(path)
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w - 2 * inset, h - caption - inset))
+        :fit_mode(ht.IMAGE_FIT_MODE_COVER)
+        :rounding(math.max(0, theme.resolve(opts.rounding) - inset))
+        :commence()
+      preview:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+      preview:set_position_flag(ht.HT_POSITION_FLAG_TOP | ht.HT_POSITION_FLAG_LEFT, true)
+      preview:set_absolute_position(ht.vec2(inset, inset))
+      box:add_child(preview)
+      box:force_reposition()
+    end
+  end
+
   local txt
   if hasText or not iconEl then
     local iconPad = iconEl and (iconPx + 18) or 0
@@ -196,11 +214,14 @@ function Modal.button(ht, label, opts)
         if not enabled then return fgRest end
         return (hovered or pressed) and fgHov or fgRest
       end)
-      :font_size(ht.font_size(opts.font_size or ht.HT_FONT_TEXT))
+      :font_size(ht.font_size(opts.font_size or (setPreview and ht.HT_FONT_SMALL) or ht.HT_FONT_TEXT))
       :clamp_size(ht.vec2(math.max(24, clampW), h))
       :commence()
     txt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-    if iconEl then
+    if setPreview then
+      txt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER | ht.HT_POSITION_FLAG_BOTTOM, true)
+      txt:set_absolute_position(ht.vec2(0, -5))
+    elseif iconEl then
       txt:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
       if txt.set_absolute_position then txt:set_absolute_position(ht.vec2(10 + iconPx + 8, 0)) end
     else
@@ -242,7 +263,7 @@ function Modal.button(ht, label, opts)
     end)
   end
 
-  return box, txt
+  return box, txt, setPreview
 end
 
 -- Vertically centered text helper for modal rows.

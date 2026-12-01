@@ -4,6 +4,7 @@ local colors = require("colors")
 local icons = require("lib.bar_icons")
 local util = require("lib.util")
 local theme = require("lib.theme")
+local Thumbnails = require("lib.thumbnails")
 
 local M = {}
 
@@ -267,12 +268,18 @@ local function make(ctx, parent, root, extra)
     owner._dragTimer = backend:add_timer(35, poll)
   end
 
+  local function stopScrollRows()
+    for _, stop in ipairs(view._scrollStops or {}) do stop() end
+    view._scrollStops = nil
+  end
+
   function view:clear(retryFn)
     if isDragging() then
       if type(retryFn) == "function" then owner._afterDrag = retryFn end
       return false
     end
     owner._afterDrag = nil
+    stopScrollRows()
     view._items = {}
     view._nodes = {}
     if root and root ~= view then root._items = {} end
@@ -281,6 +288,7 @@ local function make(ctx, parent, root, extra)
   end
 
   function view:destroy()
+    stopScrollRows()
     stopDragWatch()
     owner._activeSlider = nil
     owner._dragging = false
@@ -411,7 +419,7 @@ local function make(ctx, parent, root, extra)
     local click = nil
     if opts.enabled ~= false then click = opts.onClick end
     if ht() then
-      local btn = Modal.button(ht(), tostring(label or ""), {
+      local btn, _, setPreview = Modal.button(ht(), tostring(label or ""), {
         onClick = click,
         variant = opts.variant or "row",
         selected = opts.selected,
@@ -428,15 +436,20 @@ local function make(ctx, parent, root, extra)
         fg = opts.enabled == false and colors.muted or (opts.fg or opts.color),
         icon = opts.icon,
         icon_size = opts.icon_size,
+        preview = opts.preview,
       })
       if onWheel and btn and btn.set_mouse_axis then btn:set_mouse_axis(onWheel) end
       add(btn)
+      if setPreview then
+        if extra.preview then extra.preview(opts.preview, setPreview) else setPreview(opts.preview) end
+      end
     end
     addNode(opts.height or 36)
     return remember(plain("button", {
       label = label,
       onClick = click,
       variant = opts.variant,
+      preview = opts.preview,
       enabled = opts.enabled ~= false,
     }))
   end
@@ -530,6 +543,60 @@ local function make(ctx, parent, root, extra)
     child._scrollEl = list and list.scroll or nil
     addNode(child)
     return child
+  end
+
+  -- Keep the native scrollbar and fixed row geometry, but only decode images
+  -- for rows in the viewport (plus one row on either side).
+  function view:scrollRows(count, opts, render)
+    if count < 1 then return end
+    local toolkit = ht()
+    local width, gap = opts.width, opts.gap or 0
+    local rowH = opts.rowHeight
+    local stride = rowH + gap
+    local height = math.min(opts.height, count * stride - gap + 4)
+    addNode(height)
+    if not toolkit or not body then return end
+    local contentW = width - 12
+    local list = Modal.scrollList(toolkit, body, {
+      width = width, content_width = contentW, height = height, gap = gap,
+    })
+    local rows = {}
+    for i = 1, count do
+      local row = toolkit.RowLayoutBuilder.begin():gap(gap):size(absSize(contentW, rowH)):commence()
+      list.column:add_child(row)
+      rows[i] = row
+    end
+    local first, last = 1, 0
+    local mounted = {}
+    local thumbs = Thumbnails.new(ctx.backend)
+    local function paint(y)
+      local start = math.max(1, math.floor(y / stride))
+      local finish = math.min(count, math.ceil((y + height) / stride) + 1)
+      for i = first, last do
+        if i < start or i > finish then
+          mounted[i] = nil
+          rows[i]:clear_children()
+        end
+      end
+      for i = start, finish do
+        if i < first or i > last then
+          local generation = {}
+          mounted[i] = generation
+          local function preview(path, attach)
+            thumbs:request(path, function() return mounted[i] == generation end, attach)
+          end
+          render(make(ctx, rows[i], nil, { kind = "row", gap = gap, preview = preview }), i)
+        end
+      end
+      first, last = start, finish
+    end
+    paint(0)
+    local stop = count * stride - gap > height and Modal.watchScroll(ctx.backend, list, paint)
+    owner._scrollStops = owner._scrollStops or {}
+    table.insert(owner._scrollStops, function()
+      if stop then stop() end
+      thumbs:close()
+    end)
   end
 
   function view:spacer(px)

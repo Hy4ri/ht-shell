@@ -136,3 +136,80 @@ assert(wp:set("b"))
 assert(wp:set("b", "contain"))
 assert(added == 1 and rebuilt == 2 and wp.img == img and wp.spec.fit == "contain")
 print("wallpaper rotation: settings, timer, path cache, and image reuse passed")
+
+-- The picker presents all entries in five-column rows, and a tile applies its
+-- original file (not a truncated label or the row index).
+local picker = assert(loadfile("plugins/wallpaper/init.lua"))().panel
+local entries = {}
+for i = 1, 43 do entries[i] = { path = "/walls/" .. i .. ".png", label = "Wall " .. i } end
+local tiles, selected, closed, input, empty = {}, nil, false, nil, false
+local view = {
+  scrollRows = function(_, count, opts, paint)
+    assert(count == 9 and opts.height > opts.rowHeight)
+    local row = { button = function(_, label, props) tiles[#tiles + 1] = { label, props } end }
+    paint(row, 1)
+    assert(#tiles == 5)
+    paint(row, count)
+    assert(#tiles == 8)
+  end,
+  text = function(_, message) empty = message:find("No images", 1, true) ~= nil end,
+  input = function(_, props) input = props end,
+}
+local accepts = false
+local shell = {
+  wallpaper = {
+    list = function() return entries end,
+    set = function(path) selected = path; return accepts end,
+  },
+  panel = { close = function() closed = true end },
+}
+picker.open(view, shell)
+assert(tiles[8][1] == "Wall 43" and tiles[8][2].preview == entries[43].path)
+tiles[8][2].onClick()
+assert(selected == entries[43].path and not closed)
+accepts = true
+tiles[8][2].onClick()
+assert(closed)
+entries = {}
+picker.open(view, shell)
+assert(empty)
+input.onSubmit("/other/wall.png")
+assert(selected == "/other/wall.png")
+print("wallpaper picker: five columns, tail entries, selection and empty state passed")
+
+-- Scrolling past a row drops its queued request, and a late worker result is
+-- cached without trying to attach to a button that has been unmounted.
+local thumbs = require("lib.thumbnails").new({
+  add_timer = function(_, _, fn)
+    active = { fn = fn, cancel = function() active = nil end }
+    return active
+  end,
+})
+local function thumbTick()
+  local timer = assert(active)
+  active = nil
+  timer.fn()
+end
+local spawned, realSpawn = nil, util.spawn
+util.spawn = function(cmd) spawned = cmd end
+local visible, attached = true, nil
+local function attach(path) attached = path end
+thumbs:request("/past.png", function() return false end, attach)
+thumbs:request("/visible.png", function() return visible end, attach)
+thumbTick()
+assert(spawned:find("/visible.png", 1, true) and not spawned:find("/past.png", 1, true))
+visible = false
+local marker = assert(io.open(thumbs.marker, "w"))
+marker:write("1\ndone\n")
+marker:close()
+thumbTick()
+assert(not attached and not active)
+thumbs:request("/visible.png", function() return true end, attach)
+assert(attached and attached:match("/previews/%x+%.png$"))
+thumbs:request("/later.png", function() return true end, attach)
+thumbTick()
+marker = thumbs.marker
+thumbs:close()
+assert(not active and not io.open(marker, "r"))
+util.spawn = realSpawn
+print("wallpaper thumbnails: stale requests, cache reuse and close cleanup passed")
