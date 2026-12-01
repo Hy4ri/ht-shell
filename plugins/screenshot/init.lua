@@ -14,6 +14,14 @@ return {
     capture = function(shell)
       shell.screenshot.capture()
     end,
+    capture_focused = function(shell)
+      local path, err = shell.screenshot.capture_focused()
+      if path then shell.notify("Screenshot saved", path) else shell.notify("Screenshot failed", tostring(err)) end
+    end,
+    capture_window = function(shell)
+      local path, err = shell.screenshot.capture_window()
+      if path then shell.notify("Screenshot saved", path) else shell.notify("Screenshot failed", tostring(err)) end
+    end,
     cancel = function(shell)
       shell.screenshot.cancel()
     end,

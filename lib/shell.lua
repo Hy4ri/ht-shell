@@ -40,6 +40,8 @@ function M.bind(shell, app)
   shell.lock = function() return app:requestLock() end
   shell.screenshot = {
     capture = function() return app.screenshot:start() end,
+    capture_focused = function(opts) return require("lib.screenshot").captureHeadless(opts or { mode = "focused" }) end,
+    capture_window = function(opts) return require("lib.screenshot").captureHeadless(opts or { mode = "window" }) end,
     cancel = function() return app.screenshot:cancel() end,
     active = function() return app.screenshot:isActive() end,
   }
