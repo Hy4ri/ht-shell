@@ -767,9 +767,10 @@ local function openPanel(view, shell)
     local pane = mainRow:column({ gap = 8, width = PANE_W, height = INNER_H })
     local head = pane:split(HEADER_H, 8)
     head.left:text(sectionTitle(activeTab), { role = "heading" })
-    head.right:button("Close", {
-      width = 74, height = 30,
-      variant = "secondary",
+    head.right:button("", {
+      icon = "svg:close",
+      width = 32, height = 32,
+      variant = "ghost",
       onClick = function()
         cleanup()
         if shell.panel and shell.panel.close then shell.panel.close() end

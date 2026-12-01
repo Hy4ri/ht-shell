@@ -1057,9 +1057,10 @@ local function openWindow(view, shell)
     -- 1. Header
     local header = view:split(38, 10)
     header.left:text("Settings", { role = "title" })
-    header.right:button("Close", {
-      width = 76, height = 32,
-      variant = "secondary",
+    header.right:button("", {
+      icon = "svg:close",
+      width = 32, height = 32,
+      variant = "ghost",
       onClick = function()
         if hasChanges(state.draft, state.saved) and not state.confirmClose then
           state.confirmClose = true
