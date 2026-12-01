@@ -17,6 +17,11 @@ function M.start(app, configPath)
   app.shell = Shell.open()
   Shell.bind(app.shell, app)
   app.panel = Panel.new(app)
+  local clipboard = app.shell.clipboard
+  if clipboard and clipboard.setPanelOpen then
+    app.panel.onOpen = function(id) if id == "clipboard" then clipboard.setPanelOpen(true) end end
+    app.panel.onClose = function(id) if id == "clipboard" then clipboard.setPanelOpen(false) end end
+  end
   app.plugins = Plugin.load(app.config or {}, { configPath = configPath })
   WidgetSpec.bind(app.plugins)
   app.seats = Plugin.seats(app.plugins, app.config and app.config.slots)

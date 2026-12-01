@@ -242,10 +242,12 @@ function Modal.button(ht, label, opts)
     box:set_receives_mouse(true)
     box:set_mouse_enter(function()
       hovered = true
+      if opts.onHover then opts.onHover(true) end
       repaint()
     end)
     box:set_mouse_leave(function()
       hovered = false
+      if opts.onHover then opts.onHover(false) end
       pressed = false
       repaint()
     end)

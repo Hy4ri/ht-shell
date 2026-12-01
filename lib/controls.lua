@@ -287,7 +287,7 @@ local function make(ctx, parent, root, extra)
     return true
   end
 
-  function view:destroy()
+  local function stopInteraction()
     stopScrollRows()
     stopDragWatch()
     owner._activeSlider = nil
@@ -295,8 +295,16 @@ local function make(ctx, parent, root, extra)
     owner._afterDrag = nil
   end
 
+  function view:destroy()
+    if self._unsubscribers then
+      for _, unsubscribe in ipairs(self._unsubscribers) do pcall(unsubscribe) end
+      self._unsubscribers = nil
+    end
+    stopInteraction()
+  end
+
   function view:redraw()
-    view:destroy()
+    stopInteraction()
     view._items = {}
     view._nodes = {}
     if body and body.clear_children then pcall(function() body:clear_children() end) end
@@ -437,6 +445,7 @@ local function make(ctx, parent, root, extra)
         icon = opts.icon,
         icon_size = opts.icon_size,
         preview = opts.preview,
+        onHover = opts.onHover,
       })
       if onWheel and btn and btn.set_mouse_axis then btn:set_mouse_axis(onWheel) end
       add(btn)
@@ -450,6 +459,8 @@ local function make(ctx, parent, root, extra)
       onClick = click,
       variant = opts.variant,
       preview = opts.preview,
+      icon = opts.icon,
+      selected = opts.selected == true,
       enabled = opts.enabled ~= false,
     }))
   end
@@ -1411,7 +1422,11 @@ local function make(ctx, parent, root, extra)
       if owner and owner.fit then pcall(function() owner:fit() end) end
     end
     if service and service.subscribe then
-      service.subscribe(paint)
+      local unsubscribe = service.subscribe(paint)
+      if type(unsubscribe) == "function" then
+        owner._unsubscribers = owner._unsubscribers or {}
+        table.insert(owner._unsubscribers, unsubscribe)
+      end
     else
       paint(service and service.get and service.get() or {})
     end

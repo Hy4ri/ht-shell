@@ -46,13 +46,25 @@ return {
     open = function(view, shell)
       local clip = shell.clipboard or {}
       view:bind(clip, function(v, st)
-        v:button("Clear", { variant = "danger", onClick = function() if clip.clear then clip.clear() end end })
-        for _, item in ipairs(st.items or {}) do
-          local label = item.preview or item.text or item.id or "Item"
-          if #label > 48 then label = label:sub(1, 48) end
-          v:button(label, { onClick = function()
-            if clip.copy and item.id then clip.copy(item.id) end
-          end })
+        local items = st.items or {}
+        v:button("Clear", {
+          variant = "danger", enabled = st.available and #items > 0 or false,
+          onClick = function() if clip.clear then clip.clear() end end,
+        })
+        if st.last_error then v:text(st.last_error, { role = "caption" }) end
+        if #items == 0 then
+          v:text(st.available and "No clips yet" or "Clipboard history unavailable", { role = "caption" })
+          return
+        end
+        local list = v:scroll({ width = 388, height = 340, gap = 6 })
+        for _, item in ipairs(items) do
+          local label = item.preview or item.text or ""
+          if label == "" then label = item.kind == "image" and "Image" or "Clipboard item" end
+          if clip.truncate then label = clip.truncate(label, 52) end
+          list:button(label, {
+            alignLeft = true, enabled = st.available == true,
+            onClick = function() if clip.copy and item.id then clip.copy(item.id) end end,
+          })
         end
       end)
     end,

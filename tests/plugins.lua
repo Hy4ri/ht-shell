@@ -832,9 +832,29 @@ do
   assert(not findBtn(mEmptyView, "Pause"), "media panel hides Pause when nothing is playing")
   assert(not findBtn(mEmptyView, "Next"), "media panel hides Next when nothing is playing")
 
+  local clipPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "clipboard" } }).byId.clipboard
+  local clipView = Controls.view({}, nil)
+  local clips, copied = {}, nil
+  for i = 1, 100 do clips[i] = { id = i, preview = "Clipboard entry " .. i } end
+  clipPlugin.panel.open(clipView, { clipboard = stubSvc({ available = true, items = clips }, {
+    copy = function(id) copied = id end,
+  }) })
+  local viewport = clipView._nodes[2]
+  assertEq(viewport.kind, "scroll", "history is in a bounded viewport")
+  assertEq(viewport:measureHeight(), 340, "history stays within the panel")
+  assertEq(#viewport._items, 100, "all retained entries are rendered")
+  findBtn(viewport, "Clipboard entry 100").props.onClick()
+  assertEq(copied, 100, "oldest visible entry can be copied")
+
+  local function findIcon(view, name)
+    for _, item in ipairs(view._items) do
+      if item.kind == "button" and item.props.label == "" and item.props.icon == "svg:" .. name then return item end
+    end
+  end
+
   -- Notifications panel disables Mark read and Clear when there is nothing to act on
   local notifPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "notifications" } }).byId.notifications
-  local markedRead, clearedAll = 0, 0
+  local markedRead, clearedAll, toggled = 0, 0, 0
   local nEmptyView = Controls.view({}, nil)
   notifPlugin.panel.open(nEmptyView, {
     notifications = stubSvc({
@@ -844,14 +864,21 @@ do
       items = {},
       active_toasts = {},
     }, {
+      toggleDnd = function() toggled = toggled + 1 end,
       markAllRead = function() markedRead = markedRead + 1 end,
       clearAll = function() clearedAll = clearedAll + 1 end,
     }),
   })
-  local dndBtn = findBtn(nEmptyView, "Do not disturb")
-  local markBtn = findBtn(nEmptyView, "Mark read")
+  local dndBtn = findIcon(nEmptyView, "bell")
+  local markBtn = findIcon(nEmptyView, "mark_read")
   local clearBtn = findBtn(nEmptyView, "Clear")
   assert(dndBtn and dndBtn.props.enabled == true, "notifications panel keeps DND enabled when empty")
+  assertEq(dndBtn.props.selected, false, "DND off is not selected")
+  dndBtn.props.onClick()
+  assertEq(toggled, 1, "bell invokes toggleDnd")
+  local nDndView = Controls.view({}, nil)
+  notifPlugin.panel.open(nDndView, { notifications = stubSvc({ dnd = true }) })
+  assert(findIcon(nDndView, "bell_off").props.selected, "DND on is selected")
   assert(markBtn and markBtn.props.enabled == false and markBtn.props.onClick == nil,
     "notifications panel disables Mark read when empty and unread == 0")
   assert(clearBtn and clearBtn.props.enabled == false and clearBtn.props.onClick == nil and clearBtn.props.variant ~= "danger",
@@ -871,7 +898,7 @@ do
       clearAll = function() clearedAll = clearedAll + 1 end,
     }),
   })
-  local markReadBtn2 = findBtn(nReadView, "Mark read")
+  local markReadBtn2 = findIcon(nReadView, "mark_read")
   local clearBtn2 = findBtn(nReadView, "Clear")
   assert(markReadBtn2 and markReadBtn2.props.enabled == false and markReadBtn2.props.onClick == nil,
     "notifications panel keeps Mark read disabled when all items are read")
@@ -893,7 +920,7 @@ do
       clearAll = function() clearedAll = clearedAll + 1 end,
     }),
   })
-  local markReadBtn3 = findBtn(nUnreadView, "Mark read")
+  local markReadBtn3 = findIcon(nUnreadView, "mark_read")
   local clearBtn3 = findBtn(nUnreadView, "Clear")
   assert(markReadBtn3 and markReadBtn3.props.enabled == true, "notifications panel enables Mark read when unread > 0")
   assert(clearBtn3 and clearBtn3.props.enabled == true, "notifications panel enables Clear when unread items exist")
