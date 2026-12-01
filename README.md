@@ -85,6 +85,21 @@ Content rule: content inside a widget must not receive mouse input (no Buttons, 
 native `setTooltip`), or it swallows the widget's events. Use items for clickable parts.
 Plugins call `w:tip(text)` so the host draws the tooltip.
 
+### Workspace chips
+
+Workspace chips update as windows open, close, go fullscreen, or request attention.
+Urgent chips are amber, the active workspace uses the accent, and inactive chips
+are blue for fullscreen, gray for occupied, or clear for empty. Urgency takes
+priority over selection and fullscreen.
+
+In **Settings → Widgets → Workspaces**, set **Active extra padding per side** to `6` for a chip
+that's 12 px longer along the bar. The default, `0`, keeps the same padding for
+all chips. Or replace the `"workspaces"` layout entry in `config.lua`:
+
+```lua
+{ "workspaces", active_extra_padding = 6 },
+```
+
 ## Plugins
 
 A feature is a folder. The id is the folder name. Search order is

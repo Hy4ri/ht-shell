@@ -21,6 +21,8 @@ return {
   -- Accent & status
   accent      = "#e23c3c",   -- primary accent (borders, active chrome, focus)
   accent_bg   = "#4a2226",   -- tinted accent fill (selected items, active chips)
+  urgent_bg   = "#69401d",   -- urgent workspace fill
+  fullscreen_bg = "#25475d", -- inactive fullscreen workspace fill
   danger      = "#b52626",   -- destructive action fill
   warning     = "#f2b56a",   -- warning text / state
   error       = "#ff9d96",   -- error / critical text

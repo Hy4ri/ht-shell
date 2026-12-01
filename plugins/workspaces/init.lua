@@ -3,42 +3,68 @@
 --   scroll_up/down    previous/next workspace on this monitor
 local colors = require("colors")
 
-local function render(w, st)
-  local hypr = w.shell.hypr
-  local active = st.active[w.output]
-  local sig = {}
-  for _, ws in ipairs(st.workspaces) do
-    if ws.monitor == w.output then sig[#sig + 1] = ws.id .. ":" .. ws.name end
-  end
-  local key = table.concat(sig, ",")
+local function statusColor(ws, selected)
+  if ws.urgent then return colors.urgent_bg end
+  if selected then return nil end
+  if ws.has_fullscreen then return colors.fullscreen_bg end
+  if ws.windows > 0 then return colors.surface end
+end
 
-  if key ~= w.data.key then
-    w.data.key = key
-    w:clearItems()
-    local box = w:box(w.opts.gap)
-    for _, ws in ipairs(st.workspaces) do
-      if ws.monitor == w.output then
-        local it = w:item({
-          name = tostring(ws.id),
-          data = ws,
-          padding = w.opts.item_padding,
-          content = w:text(ws.name, { async = false }),
-          selected = ws.id == active,
-          animate = w.opts.animate,
-          tooltip = w.opts.tooltips and (ws.windows .. " window(s)") or nil,
-        })
-        box:add_child(it.el)
-      end
+local function tooltip(ws, selected)
+  local status = ws.urgent and "Urgent" or ws.has_fullscreen and "Fullscreen"
+    or selected and "Active" or ws.windows > 0 and "Occupied" or "Empty"
+  return string.format("%d %s · %s", ws.windows, ws.windows == 1 and "window" or "windows", status)
+end
+
+local function render(w, st)
+  local active = st.active[w.output]
+  local workspaces = {}
+  local changed = false
+  for _, ws in ipairs(st.workspaces) do
+    if ws.monitor == w.output then
+      workspaces[#workspaces + 1] = ws
+      local item = w.items[#workspaces]
+      if not item or item.data.id ~= ws.id or item.data.name ~= ws.name then changed = true end
     end
-    w:setContent(box)
   end
-  for _, it in ipairs(w.items) do it:setSelected(it.data.id == active) end
-  return hypr
+  changed = changed or #workspaces ~= #w.items
+
+  local extra = tonumber(w.opts.active_extra_padding) or 0
+  extra = math.min(64, math.max(0, math.floor(extra)))
+  local box
+  if changed then
+    w:clearItems()
+    box = w:box(w.opts.gap)
+  end
+
+  local resized = false
+  for i, ws in ipairs(workspaces) do
+    local selected = ws.id == active
+    local padding = w.opts.item_padding + (selected and extra or 0)
+    local tip = w.opts.tooltips and tooltip(ws, selected) or nil
+    local it = w.items[i]
+    if box then
+      it = w:item({
+        name = tostring(ws.id),
+        padding = padding,
+        content = w:text(ws.name, { async = false }),
+        animate = w.opts.animate,
+      })
+      box:add_child(it.el)
+    elseif it:setPadding(padding) then
+      resized = true
+    end
+    it.data = ws
+    it:setSelected(selected, statusColor(ws, selected))
+    if it.tooltip ~= tip then it:setTooltip(tip) end
+  end
+  if box then w:setContent(box)
+  elseif resized then w:relayout() end
 end
 
 return {
   api = 1,
-  defaults = { gap = 2, item_padding = 9, padding = 0, tooltips = false, animate = false },
+  defaults = { gap = 2, item_padding = 9, active_extra_padding = 0, padding = 0, tooltips = false, animate = false },
   style = { selected = colors.accent_bg },
   setup = function(w)
     w.data = {}

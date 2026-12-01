@@ -68,12 +68,13 @@ local function buildSnapshot()
   for _, ws in ipairs(wss) do
     local monName = ws.monitor and ws.monitor.name or ""
     lines[#lines + 1] = string.format(
-      "WS\t%d\t%s\t%s\t%d\t%s",
+      "WS\t%d\t%s\t%s\t%d\t%s\t%s",
       ws.id,
       clean(ws.name),
       clean(monName),
       tonumber(ws.windows) or 0,
-      ws.has_fullscreen and "true" or "false"
+      ws.has_fullscreen and "true" or "false",
+      ws.has_urgent and "true" or "false"
     )
   end
 
@@ -101,13 +102,21 @@ return function(statePath)
     if path then pcall(atomicWrite, path, "RELOAD\n") end
   end
 
+  local function onStateChange(ev)
+    pcall(hl.on, ev, function()
+      if _G.__ht_bar_dump then _G.__ht_bar_dump() end
+    end)
+  end
+
+  -- Install separately so a bar restart also updates a hook already resident
+  -- in Hyprland's VM, without duplicating all the existing listeners.
+  if not _G.__ht_bar_urgent_hooked then
+    _G.__ht_bar_urgent_hooked = true
+    onStateChange("window.urgent")
+  end
   if not _G.__ht_bar_hooked then
     _G.__ht_bar_hooked = true
-    for _, ev in ipairs(EVENTS) do
-      pcall(hl.on, ev, function()
-        if _G.__ht_bar_dump then _G.__ht_bar_dump() end
-      end)
-    end
+    for _, ev in ipairs(EVENTS) do onStateChange(ev) end
     pcall(hl.on, "config.unload", function()
       if _G.__ht_bar_unload then _G.__ht_bar_unload() end
     end)

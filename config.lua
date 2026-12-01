@@ -54,7 +54,7 @@ return {
   layout = {
     start = {
       "launcher",
-      "workspaces",
+      "workspaces", -- or { "workspaces", active_extra_padding = 6 }
       "media",
     },
     center = {

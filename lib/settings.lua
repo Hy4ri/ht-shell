@@ -242,6 +242,7 @@ local widgetRules = {
   notifications = {label = "icon?", dnd_label = "icon?"},
   clock = {icon = "icon?", format = "date?", alt_format = "date?", interval = number(100, 86400000)},
   title = {icon = "icon?"},
+  workspaces = {active_extra_padding = number(0, 64)},
   prayers = {icon = "icon?", loading_text = "text?", error_text = "text?"},
   events = {icon = "icon?"},
   battery = {
@@ -397,6 +398,9 @@ local function discover(bind, defaults, basePath, rules)
       local kind = rules[k] or (type(value) == "number" and number(0, 4096))
         or (type(value) == "boolean" and "boolean") or "text"
       local heading = (basePath == "icons." and "Icon: " or "") .. label(k)
+      if k == "active_extra_padding" and basePath == "" then
+        heading = "Active extra padding per side (px; 0 = off)"
+      end
       if basePath == "" and kind == "icon?" then
         if k == "label" then heading = "Icon"
         elseif k == "dnd_label" then heading = "DND icon" end
