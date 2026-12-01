@@ -20,7 +20,7 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 
 ## Settings
 
-Run `./settings.sh`, or bind it in Hyprland. The settings plugin opens one panel. Edit a
+Run `./plugins/settings/settings.lua`, or bind it in Hyprland. The settings plugin opens one panel. Edit a
 field, then Save. A wrong value is not written, and the window names that field. Plugin schema
 values are listed. Closing the panel keeps the running shell up. Preferences still live in
 `${XDG_STATE_HOME:-$HOME/.local/state}/ht-shell/settings-*.tsv`, separately for each config path.

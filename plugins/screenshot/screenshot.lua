@@ -4,7 +4,8 @@
 -- Headless (HT_SCREENSHOT_MODE=focused|output|window|region): captures via
 -- zwlr_screencopy_manager_v1 and prints the saved PNG path to stdout.
 local here = debug.getinfo(1, "S").source:match("^@(.*/)") or "./"
-package.path = here .. "?.lua;" .. here .. "?/init.lua;" .. package.path
+local root = here .. "../../"
+package.path = root .. "?.lua;" .. root .. "?/init.lua;" .. package.path
 local cache = (os.getenv("XDG_CACHE_HOME") or ((os.getenv("HOME") or "/tmp") .. "/.cache")) .. "/ht-bar"
 package.cpath = cache .. "/?.so;" .. package.cpath
 
