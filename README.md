@@ -9,6 +9,15 @@ HT_BAR_TRACE=1 ./run.sh        # log every event
 HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 ```
 
+## System feedback
+
+- Speaker volume/mute and display brightness changes show a short-lived level indicator,
+  not a notification. Set `osd = { enabled = false }` to turn it off, or set
+  `osd.timeout_ms` to change how long it stays visible.
+- Network connection, Wi-Fi radio, and Bluetooth power changes use regular
+  notifications, including history and Do Not Disturb. Set
+  `notifications = { system_alerts = false }` to turn these alerts off.
+
 ## Settings
 
 Run `./settings.sh`, or bind it in Hyprland. The settings plugin opens one panel. Edit a

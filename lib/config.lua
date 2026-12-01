@@ -65,6 +65,7 @@ local function defaults()
       step = 5,
       max_volume = 1.5,
     },
+    osd = { enabled = true, timeout_ms = 1400 },
     brightness = {
       poll_ms = 2000,
       panel_poll_ms = 500,
@@ -126,6 +127,7 @@ local function defaults()
       toast_width = 360,
       dnd_allow_critical = false,
       show_toasts = true,
+      system_alerts = true,
     },
     power = {
       confirm = true,           -- ask confirmation for Log Out, Reboot, Shut Down
