@@ -60,19 +60,19 @@ function Target.new(ctx, opts)
     self.el = ht.RectangleBuilder.begin()
       :color(function() return self:currentColor() end)
       :rounding(theme.from(ctx))
-      :size(ht.dynamicSize(sizeW, sizeH, 1, opts.length or 0))
+      :size(ht.dynamic_size(sizeW, sizeH, 1, opts.length or 0))
       :commence()
   else
     sizeW, sizeH = (opts.length and ht.HT_SIZE_ABSOLUTE or ht.HT_SIZE_AUTO), ht.HT_SIZE_PERCENT
     self.el = ht.RectangleBuilder.begin()
       :color(function() return self:currentColor() end)
       :rounding(theme.from(ctx))
-      :size(ht.dynamicSize(sizeW, sizeH, opts.length or 0, 1))
+      :size(ht.dynamic_size(sizeW, sizeH, opts.length or 0, 1))
       :commence()
   end
   self.paintedColor = self:currentColor()
   if opts.animate ~= false then
-    pcall(function() self.el:animateColor(ht.Animation.Fast) end)
+    pcall(function() self.el:animate_color(ht.Animation.fast) end)
   end
 
   -- Inner flow: [pad] content [pad]. Spacers pad inside the hover box;
@@ -80,10 +80,10 @@ function Target.new(ctx, opts)
   local Layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
   self.inner = Layout.begin()
     :gap(0)
-    :size(self.vertical and ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
-                         or ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1))
+    :size(self.vertical and ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
+                         or ht.dynamic_size(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1))
     :commence()
-  self.inner:setPositionMode(ht.HT_POSITION_ABSOLUTE)
+  self.inner:set_position_mode(ht.HT_POSITION_ABSOLUTE)
   local align = opts.align or "center"
   local flag = ht.HT_POSITION_FLAG_CENTER
   if not self.vertical and align == "left" then
@@ -95,8 +95,8 @@ function Target.new(ctx, opts)
   elseif self.vertical and align == "right" then
     flag = ht.HT_POSITION_FLAG_BOTTOM | ht.HT_POSITION_FLAG_HCENTER
   end
-  self.inner:setPositionFlag(flag, true)
-  self.el:addChild(self.inner)
+  self.inner:set_position_flag(flag, true)
+  self.el:add_child(self.inner)
 
   self.padding = opts.padding or s.padding or 8
   self:setContent(nil)
@@ -110,16 +110,16 @@ function Target:spacer()
   local ht = self.ctx.ht
   local w, h = self.padding, 1
   if self.vertical then w, h = 1, self.padding end
-  return ht.NullBuilder.begin():size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h)):commence()
+  return ht.NullBuilder.begin():size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h)):commence()
 end
 
 -- Replace the content. `el` may be nil (empty target keeps its padding).
 function Target:setContent(el)
   self.content = el
-  self.inner:clearChildren()
-  if self.padding > 0 then self.inner:addChild(self:spacer()) end
-  if el then self.inner:addChild(el) end
-  if self.padding > 0 then self.inner:addChild(self:spacer()) end
+  self.inner:clear_children()
+  if self.padding > 0 then self.inner:add_child(self:spacer()) end
+  if el then self.inner:add_child(el) end
+  if self.padding > 0 then self.inner:add_child(self:spacer()) end
   if self.onContentChanged then self.onContentChanged() end
 end
 
@@ -149,13 +149,12 @@ function Target:setSelected(on)
   self:repaint()
 end
 
--- Native hyprtoolkit tooltips crash the process when the pointer leaves the
--- tooltip (use-after-free, UPSTREAM.md #12, hyprtoolkit#166), so they are
--- opt-in via bar.native_tooltips. The text is always kept in self.tooltip for
--- widgets that want to show it themselves.
+-- Native hyprtoolkit tooltips are opt-in via bar.native_tooltips (the old
+-- tooltip UAF in hyprtoolkit#166/#167/#171 is fixed, so opting in is safe).
+-- The text is always kept in self.tooltip for widgets that want to show it themselves.
 function Target:setTooltip(text)
   self.tooltip = text
-  if self.ctx.nativeTooltips then self.el:setTooltip(text or "") end
+  if self.ctx.nativeTooltips then self.el:set_tooltip(text or "") end
 end
 
 -- Find the handler for an event name, walking this target then its parents.
@@ -231,9 +230,9 @@ end
 function Target:wire()
   local el = self.el
   local cfg = self.ctx.events
-  el:setReceivesMouse(true)
+  el:set_receives_mouse(true)
 
-  el:setMouseEnter(function(p)
+  el:set_mouse_enter(function(p)
     if not self.alive then return end
     self.hovered = true
     self.pos.x, self.pos.y = p.x, p.y
@@ -241,7 +240,7 @@ function Target:wire()
     self:emit("hover_enter", { x = p.x, y = p.y })
   end)
 
-  el:setMouseLeave(function()
+  el:set_mouse_leave(function()
     if not self.alive then return end
     self.hovered = false
     self.pressed = {}
@@ -250,14 +249,14 @@ function Target:wire()
     self:emit("hover_leave", {})
   end)
 
-  el:setMouseMove(function(p)
+  el:set_mouse_move(function(p)
     if not self.alive then return end
     self.pos.x, self.pos.y = p.x, p.y
     -- motion is hot: only build an event if someone listens
     if self:findHandler("hover") then self:emit("hover", { x = p.x, y = p.y }) end
   end)
 
-  el:setMouseButton(function(code, down)
+  el:set_mouse_button(function(code, down)
     if not self.alive then return end
     local button = BUTTONS[code] or ("button" .. tostring(code))
     local x, y = self.pos.x, self.pos.y
@@ -292,9 +291,9 @@ function Target:wire()
     end
   end)
 
-  el:setMouseAxis(function(axis, amount)
+  el:set_mouse_axis(function(axis, amount, value120, source)
     -- axis_stop arrives as a 0 delta; it carries no motion
-    if not self.alive or amount == 0 then return end
+    if not self.alive or (amount == 0 and (not value120 or value120 == 0)) then return end
     local now = util.monoMs()
     if now - self.scrollAt > cfg.scroll_reset_ms then
       self.scrollAcc.x, self.scrollAcc.y = 0, 0
@@ -304,28 +303,36 @@ function Target:wire()
     local horizontal = (axis == self.ctx.ht.AXIS_AXIS_HORIZONTAL)
     self:emit("scroll", { dx = horizontal and amount or 0, dy = horizontal and 0 or amount })
 
-    -- Accumulate continuous deltas into discrete steps so wheel notches and
-    -- touchpad swipes both produce sane scroll_* events.
+    local steps = 0
     local key = horizontal and "x" or "y"
-    local acc = self.scrollAcc[key] + amount
-    local step = cfg.scroll_step
-    local steps = (acc >= 0) and math.floor(acc / step) or -math.floor(-acc / step)
+    if (source == self.ctx.ht.AXIS_SOURCE_WHEEL or (value120 and value120 ~= 0)) and value120 and value120 ~= 0 then
+      local acc = (self.scrollAcc[key] or 0) + (value120 / 120)
+      steps = (acc >= 0) and math.floor(acc) or -math.floor(-acc)
+      self.scrollAcc[key] = acc - steps
+    else
+      -- Accumulate continuous deltas into discrete steps so touchpad swipes
+      -- produce sane scroll_* events.
+      local acc = self.scrollAcc[key] + amount
+      local step = cfg.scroll_step
+      steps = (acc >= 0) and math.floor(acc / step) or -math.floor(-acc / step)
+      if steps ~= 0 then acc = acc - steps * step end
+      self.scrollAcc[key] = acc
+    end
+
     if steps ~= 0 then
-      acc = acc - steps * step
       local name
       if horizontal then name = steps > 0 and "scroll_right" or "scroll_left"
       else name = steps > 0 and "scroll_down" or "scroll_up" end
       self:emit(name, { steps = math.abs(steps) })
     end
-    self.scrollAcc[key] = acc
   end)
 end
 
 function Target:destroy()
   self.alive = false
   local el = self.el
-  el:setMouseEnter(nil); el:setMouseLeave(nil); el:setMouseMove(nil)
-  el:setMouseButton(nil); el:setMouseAxis(nil)
+  el:set_mouse_enter(nil); el:set_mouse_leave(nil); el:set_mouse_move(nil)
+  el:set_mouse_button(nil); el:set_mouse_axis(nil)
 end
 
 return Target

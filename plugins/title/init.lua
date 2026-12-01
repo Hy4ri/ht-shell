@@ -14,9 +14,9 @@ return {
   -- Clamped shrink-to-fit slot avoids pinned hyprtoolkit 9b4e630's AUTO
   -- RowLayout +18px/frame multi-frame crawl (TODO: revisit after
   -- hyprtoolkit-lua#1 unblocks newer hyprtoolkit) while taking only the width
-  -- the title needs up to max_width/max_chars. async=true avoids the
-  -- blank-frame drop on async(false) setText() in hyprwm/hyprtoolkit#182.
-  defaults = { max_chars = 60, max_width = 440, empty = "", async = true, animate = false },
+  -- the title needs up to max_width/max_chars. async=false is safe since
+  -- ea94c9fd fixed synchronous text blank-frame drops.
+  defaults = { max_chars = 60, max_width = 440, empty = "", async = false, animate = false },
   style = { fg = colors.sec_fg },
   setup = function(w)
     local icons = w.shell.icons

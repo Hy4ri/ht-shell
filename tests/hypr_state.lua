@@ -6,17 +6,17 @@ local function fixture(useWatch, initialRaw, failures, attachFails)
   local result, fdCallback, stateName
   local handle = {}
   local backend = {}
-  function backend:addFd(fd, fn)
+  function backend:add_fd(fd, fn)
     assert(fd == 42)
     if attachFails then error("fd unavailable") end
-    fdCallback = fn -- addFd has no return value on the real backend.
+    fdCallback = fn -- add_fd has no return value on the real backend.
   end
-  function backend:removeFd(fd)
+  function backend:remove_fd(fd)
     assert(fd == 42)
     removed = removed + 1
   end
-  function backend:addIdle(fn) idle[#idle + 1] = fn end
-  function backend:addTimer(delay, fn)
+  function backend:add_idle(fn) idle[#idle + 1] = fn end
+  function backend:add_timer(delay, fn)
     local timer = { delay = delay, fn = fn, cancel = function(t) t.cancelled = true end }
     timers[#timers + 1] = timer
     return timer

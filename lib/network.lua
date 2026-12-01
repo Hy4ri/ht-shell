@@ -1,5 +1,5 @@
 -- Network state service for ht-shell.
--- Event-driven via NetworkManager on the system D-Bus (attached to backend:addFd)
+-- Event-driven via NetworkManager on the system D-Bus (attached to backend:add_fd)
 -- with pure-Lua /proc + /sys fallback and zero-fork /proc/net/dev rate sampling.
 local dbus = require("lib.dbus")
 local util = require("lib.util")
@@ -512,7 +512,7 @@ local function scheduleRefresh(includeAps)
     includeApsOnRefresh = false
     return
   end
-  debounceTimer = backendRef:addTimer(100, function()
+  debounceTimer = backendRef:add_timer(100, function()
     debounceTimer = nil
     local wantAps = includeApsOnRefresh
     includeApsOnRefresh = false
@@ -552,14 +552,14 @@ function M.setWifiEnabled(enabled)
   M.refresh(true)
   if backendRef then
     if val then
-      backendRef:addTimer(900, function()
+      backendRef:add_timer(900, function()
         M.refresh(true)
         M.requestScan()
       end)
-      backendRef:addTimer(2500, function() M.refresh(true) end)
-      backendRef:addTimer(4500, function() M.refresh(true) end)
+      backendRef:add_timer(2500, function() M.refresh(true) end)
+      backendRef:add_timer(4500, function() M.refresh(true) end)
     else
-      backendRef:addTimer(400, function() M.refresh(true) end)
+      backendRef:add_timer(400, function() M.refresh(true) end)
     end
   end
   return true
@@ -569,8 +569,8 @@ function M.requestScan()
   if conn and state.wifi_device_path and state.wifi_enabled then
     conn:call(NM_BUS, state.wifi_device_path, NM_WIFI, "RequestScan", "a{sv}", { {} }, function()
       if backendRef then
-        backendRef:addTimer(1200, function() M.refresh(true) end)
-        backendRef:addTimer(3000, function() M.refresh(true) end)
+        backendRef:add_timer(1200, function() M.refresh(true) end)
+        backendRef:add_timer(3000, function() M.refresh(true) end)
       end
     end)
     return true
@@ -589,8 +589,8 @@ function M.disconnectDevice(devPath, iface)
     return false
   end
   if backendRef then
-    backendRef:addTimer(600, function() M.refresh(true) end)
-    backendRef:addTimer(1800, function() M.refresh(true) end)
+    backendRef:add_timer(600, function() M.refresh(true) end)
+    backendRef:add_timer(1800, function() M.refresh(true) end)
   end
   return true
 end
@@ -599,8 +599,8 @@ function M.connectDevice(iface)
   if not iface or iface == "" then return false end
   util.spawn("nmcli dev connect " .. util.shellQuote(iface))
   if backendRef then
-    backendRef:addTimer(800, function() M.refresh(true) end)
-    backendRef:addTimer(2200, function() M.refresh(true) end)
+    backendRef:add_timer(800, function() M.refresh(true) end)
+    backendRef:add_timer(2200, function() M.refresh(true) end)
   end
   return true
 end
@@ -613,12 +613,12 @@ function M.connectWifi(ssid, password)
   end
   util.spawn(cmd)
   if backendRef then
-    backendRef:addTimer(1200, function()
+    backendRef:add_timer(1200, function()
       pcall(refreshSavedSsids)
       M.refresh(true)
     end)
-    backendRef:addTimer(3000, function() M.refresh(true) end)
-    backendRef:addTimer(5500, function() M.refresh(true) end)
+    backendRef:add_timer(3000, function() M.refresh(true) end)
+    backendRef:add_timer(5500, function() M.refresh(true) end)
   end
   return true
 end

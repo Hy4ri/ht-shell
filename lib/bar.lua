@@ -52,38 +52,38 @@ function Bar.new(app, output)
 
   self.win = assert(ht.WindowBuilder.begin()
     :type(ht.HT_WINDOW_LAYER)
-    :appTitle("ht-bar")
-    :appClass(cfg.namespace)
-    :preferredOutput(output)
-    :preferredSize(size)
+    :app_title("ht-bar")
+    :app_class(cfg.namespace)
+    :preferred_output(output)
+    :preferred_size(size)
     :layer(LAYERS[cfg.layer] or LAYERS.top)
     :anchor(e.anchor)
-    :exclusiveEdge(e.edge)
-    :exclusiveZone(exclusive)
-    :marginTopLeft(ht.vec2(m.left, m.top))
-    :marginBottomRight(ht.vec2(m.right, m.bottom))
-    :kbInteractive(0)
+    :exclusive_edge(e.edge)
+    :exclusive_zone(exclusive)
+    :margin_top_left(ht.vec2(m.left, m.top))
+    :margin_bottom_right(ht.vec2(m.right, m.bottom))
+    :kb_interactive(0)
     :commence())
 
   local bgColor = util.hex(ht, cfg.background) or app.ctx.palette:background()
   local borderColor = util.hex(ht, cfg.border_color) or app.ctx.palette:accent()
   self.bg = ht.RectangleBuilder.begin()
     :color(function() return bgColor end)
-    :borderColor(function() return borderColor end)
-    :borderThickness(cfg.border_width)
+    :border_color(function() return borderColor end)
+    :border_thickness(cfg.border_width)
     :rounding(theme.from(self.ctx))
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
 
   self.area = ht.NullBuilder.begin()
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
-  self.area:setMargin(cfg.padding)
-  self.bg:addChild(self.area)
+  self.area:set_margin(cfg.padding)
+  self.bg:add_child(self.area)
 
   local L = e.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
-  local sectionSize = e.vertical and ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
-                                  or ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1)
+  local sectionSize = e.vertical and ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
+                                  or ht.dynamic_size(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1)
   local flags = e.vertical and {
     start = ht.HT_POSITION_FLAG_TOP | ht.HT_POSITION_FLAG_HCENTER,
     center = ht.HT_POSITION_FLAG_CENTER,
@@ -95,13 +95,13 @@ function Bar.new(app, output)
   }
   for _, name in ipairs({ "start", "center", "end" }) do
     local sec = L.begin():gap(cfg.spacing):size(sectionSize):commence()
-    sec:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    sec:setPositionFlag(flags[name], true)
-    self.area:addChild(sec)
+    sec:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+    sec:set_position_flag(flags[name], true)
+    self.area:add_child(sec)
     self.sections[name] = sec
   end
 
-  self.win:root():addChild(self.bg)
+  self.win:root():add_child(self.bg)
 
   -- Widgets
   local layout = app.config.layout
@@ -111,9 +111,9 @@ function Bar.new(app, output)
     end
   end
 
-  self.conns[#self.conns + 1] = self.win:onResized(function() self:positionCenter() end)
-  self.conns[#self.conns + 1] = self.win:onLayerClosed(function() self:destroy() end)
-  self.conns[#self.conns + 1] = output:onRemoved(function() self:destroy() end)
+  self.conns[#self.conns + 1] = self.win:on_resized(function() self:positionCenter() end)
+  self.conns[#self.conns + 1] = self.win:on_layer_closed(function() self:destroy() end)
+  self.conns[#self.conns + 1] = output:on_removed(function() self:destroy() end)
   self.win:open()
   return self
 end
@@ -134,7 +134,7 @@ function Bar:addWidget(section, raw)
   if not mod then return end
   local w = Widget.new(self, spec, mod)
   w.section = section
-  self.sections[section]:addChild(w.el)
+  self.sections[section]:add_child(w.el)
   self.widgets[#self.widgets + 1] = w
   w.attached = true
 end
@@ -165,7 +165,7 @@ function Bar:positionCenter()
     end
   end
   if x == self.centerX and y == self.centerY then return end
-  sections.center:setAbsolutePosition(self.ctx.ht.vec2(x, y))
+  sections.center:set_absolute_position(self.ctx.ht.vec2(x, y))
   self.centerX, self.centerY = x, y
 end
 
@@ -182,7 +182,7 @@ function Bar:relayout(widget)
   local target = widget and widget.section and self.sections[widget.section]
     or (widget and widget.el)
     or self.area
-  target:forceReposition()
+  target:force_reposition()
   self:positionCenter()
 end
 

@@ -215,8 +215,8 @@ function M.execute(id, app, opts)
       lockedNow = true
     end
     local backend = (opts and opts.backend) or (app and app.ctx and app.ctx.backend) or backendRef
-    if lockedNow and backend and backend.addTimer then
-      backend:addTimer(250, function() runLogindOrFallback(act) end)
+    if lockedNow and backend and backend.add_timer then
+      backend:add_timer(250, function() runLogindOrFallback(act) end)
       return true
     end
     return runLogindOrFallback(act)

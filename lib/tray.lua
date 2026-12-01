@@ -1,5 +1,5 @@
 -- System Tray (StatusNotifierWatcher + StatusNotifierItem + com.canonical.dbusmenu)
--- Pure Lua 5.5 service running directly on hyprtoolkit's event loop via backend:addFd().
+-- Pure Lua 5.5 service running directly on hyprtoolkit's event loop via backend:add_fd().
 --
 -- API matches lib/hypr.lua:
 --   tray.init(backend)
@@ -132,7 +132,7 @@ local function encodeArgb32Png(w, h, argb)
 end
 
 -- ---------------------------------------------------------------------------
--- State & Icon Resolution (native hyprtoolkit systemIcons + path + pixmap)
+-- State & Icon Resolution (native hyprtoolkit system_icons + path + pixmap)
 -- ---------------------------------------------------------------------------
 local bus = nil
 local sysIcons = nil
@@ -161,7 +161,7 @@ local function resolveIconName(name, themePath)
     end
   end
   if sysIcons then
-    local ok, desc = pcall(function() return sysIcons:lookupIcon(name) end)
+    local ok, desc = pcall(function() return sysIcons:lookup_icon(name) end)
     if ok and desc and desc:exists() then
       return desc, nil
     end
@@ -451,7 +451,7 @@ function M.init(backend)
   if initialized then return true end
   initialized = true
 
-  pcall(function() sysIcons = backend:systemIcons() end)
+  pcall(function() sysIcons = backend:system_icons() end)
 
   local conn, err = DBus.connect()
   if not conn then

@@ -404,10 +404,10 @@ local function fetchJsonAsync(url, gen, onDone)
       onDone(nil, "request timed out")
       return
     end
-    req.pollTimer = backendRef:addTimer(POLL_INTERVAL_MS, poll)
+    req.pollTimer = backendRef:add_timer(POLL_INTERVAL_MS, poll)
   end
 
-  req.pollTimer = backendRef:addTimer(POLL_INTERVAL_MS, poll)
+  req.pollTimer = backendRef:add_timer(POLL_INTERVAL_MS, poll)
 end
 
 local function buildUrl(ts)
@@ -438,7 +438,7 @@ local function scheduleRetry()
   if not backendRef then return end
   cancelRetry()
   local delayMs = math.min(10 * 60 * 1000, 15000 * (2 ^ math.min(failCount - 1, 5)))
-  retryTimer = backendRef:addTimer(delayMs, function()
+  retryTimer = backendRef:add_timer(delayMs, function()
     retryTimer = nil
     M.refresh(false)
   end)
@@ -470,7 +470,7 @@ local function scheduleTick()
   if tickTimer then pcall(function() tickTimer:cancel() end); tickTimer = nil end
   local sec = tonumber(os.date("%S")) or 0
   local delayMs = (60 - sec) * 1000 + 200
-  tickTimer = backendRef:addTimer(delayMs, function()
+  tickTimer = backendRef:add_timer(delayMs, function()
     tickTimer = nil
     local now = os.time()
     local todayKey = dateKeyFor(now)
@@ -599,7 +599,7 @@ function M.init(backend, opts)
       end
     end
   else
-    backendRef:addTimer(250, function()
+    backendRef:add_timer(250, function()
       M.refresh(false)
     end)
   end

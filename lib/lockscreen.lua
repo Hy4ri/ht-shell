@@ -93,7 +93,7 @@ function LockScreen:updateInputBorders()
   for _, surf in ipairs(self.surfaces) do
     if surf.inputBox then
       pcall(function()
-        surf.inputBox:rebuild():borderColor(function() return col end):commence()
+        surf.inputBox:rebuild():border_color(function() return col end):commence()
       end)
     end
   end
@@ -103,7 +103,7 @@ function LockScreen:clearInput()
   self.password = ""
   for _, surf in ipairs(self.surfaces) do
     if surf.textbox then
-      pcall(function() surf.textbox:setText("") end)
+      pcall(function() surf.textbox:set_text("") end)
     end
   end
 end
@@ -134,7 +134,7 @@ function LockScreen:scheduleClockTick()
   cancelTimer(self.clockTimer)
   self.clockTimer = nil
   if not self.locked then return end
-  self.clockTimer = self.ctx.backend:addTimer(1000, function()
+  self.clockTimer = self.ctx.backend:add_timer(1000, function()
     if not self.locked then return end
     self:updateClock()
     self:scheduleClockTick()
@@ -177,7 +177,7 @@ function LockScreen:submit()
     if not self.locked or gen ~= self.authGen or not self.authPid then return end
     local res = auth.poll(self.authPid)
     if res == "pending" then
-      self.authTimer = self.ctx.backend:addTimer(50, pollAuth)
+      self.authTimer = self.ctx.backend:add_timer(50, pollAuth)
       return
     end
 
@@ -198,7 +198,7 @@ function LockScreen:submit()
     self:focusPrimary()
 
     cancelTimer(self.statusTimer)
-    self.statusTimer = self.ctx.backend:addTimer(3000, function()
+    self.statusTimer = self.ctx.backend:add_timer(3000, function()
       if not self.locked or self.verifying then return end
       self.statusTimer = nil
       self.authFailed = false
@@ -207,7 +207,7 @@ function LockScreen:submit()
     end)
   end
 
-  self.authTimer = self.ctx.backend:addTimer(50, pollAuth)
+  self.authTimer = self.ctx.backend:add_timer(50, pollAuth)
 end
 
 function LockScreen:removeSurface(surf)
@@ -236,7 +236,7 @@ function LockScreen:createSurface(output)
 
   local win = ht.WindowBuilder.begin()
     :type(ht.HT_WINDOW_LOCK_SURFACE)
-    :preferredOutput(output)
+    :preferred_output(output)
     :commence()
   if not win then
     util.log("error", "lockscreen: failed to create lock surface on %s", tostring(port))
@@ -258,51 +258,51 @@ function LockScreen:createSurface(output)
   local bgCol = util.hex(ht, (spec and spec.background) or colors.bg) or util.hex(ht, colors.bg_deep)
   local bg = ht.RectangleBuilder.begin()
     :color(function() return bgCol end)
-    :borderThickness(0)
+    :border_thickness(0)
     :rounding(0)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
-  root:addChild(bg)
+  root:add_child(bg)
 
   if spec and spec.path and Wallpaper.fileReadable(spec.path) then
     local modes = fitModes(ht)
-    local fitMode = modes[spec.fit or "cover"] or modes.cover
+    local fit_mode = modes[spec.fit or "cover"] or modes.cover
     local img = ht.ImageBuilder.begin()
       :path(spec.path)
-      :fitMode(fitMode)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :fit_mode(fit_mode)
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
       :commence()
-    bg:addChild(img)
+    bg:add_child(img)
   end
 
   -- 2. Subtle dark scrim for crisp clock/input legibility over any wallpaper.
   local scrimCol = util.hex(ht, colors.scrim)
   local scrim = ht.RectangleBuilder.begin()
     :color(function() return scrimCol end)
-    :borderThickness(0)
+    :border_thickness(0)
     :rounding(0)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
-  root:addChild(scrim)
+  root:add_child(scrim)
 
   -- 3. Centered column: clock in the middle, date underneath, input bar under it.
   local col = ht.ColumnLayoutBuilder.begin()
     :gap(12)
-    :size(ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_AUTO, 0, 0))
+    :size(ht.dynamic_size(ht.HT_SIZE_AUTO, ht.HT_SIZE_AUTO, 0, 0))
     :commence()
-  col:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  col:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-  root:addChild(col)
+  col:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  col:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+  root:add_child(col)
 
   local clockCol = util.hex(ht, colors.fg)
   local clockTxt = ht.TextBuilder.begin()
     :text(formatClockNow(self:use24h()))
     :color(function() return clockCol end)
-    :fontSize(ht.fontSize(ht.HT_FONT_ABSOLUTE, cfg.clock_size or 96))
+    :font_size(ht.font_size(ht.HT_FONT_ABSOLUTE, cfg.clock_size or 96))
     :align(ht.HT_FONT_ALIGN_CENTER)
     :commence()
-  clockTxt:setPositionFlag(ht.HT_POSITION_FLAG_HCENTER, true)
-  col:addChild(clockTxt)
+  clockTxt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
+  col:add_child(clockTxt)
   surf.clockTxt = clockTxt
 
   if cfg.show_date ~= false then
@@ -310,18 +310,18 @@ function LockScreen:createSurface(output)
     local dateTxt = ht.TextBuilder.begin()
       :text(os.date(cfg.date_format or "%A, %d %B"))
       :color(function() return dateCol end)
-      :fontSize(ht.fontSize(ht.HT_FONT_ABSOLUTE, cfg.date_size or 18))
+      :font_size(ht.font_size(ht.HT_FONT_ABSOLUTE, cfg.date_size or 18))
       :align(ht.HT_FONT_ALIGN_CENTER)
       :commence()
-    dateTxt:setPositionFlag(ht.HT_POSITION_FLAG_HCENTER, true)
-    col:addChild(dateTxt)
+    dateTxt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
+    col:add_child(dateTxt)
     surf.dateTxt = dateTxt
   end
 
   local spacer = ht.NullBuilder.begin()
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 1, 14))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 1, 14))
     :commence()
-  col:addChild(spacer)
+  col:add_child(spacer)
 
   local inputW = cfg.input_width or 320
   local inputH = cfg.input_height or 44
@@ -330,20 +330,20 @@ function LockScreen:createSurface(output)
 
   local inputBox = ht.RectangleBuilder.begin()
     :color(function() return inputBg end)
-    :borderColor(function() return inputBorder end)
-    :borderThickness(1)
+    :border_color(function() return inputBorder end)
+    :border_thickness(1)
     :rounding(theme.from(self.ctx))
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, inputW, inputH))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, inputW, inputH))
     :commence()
-  inputBox:setPositionFlag(ht.HT_POSITION_FLAG_HCENTER, true)
-  col:addChild(inputBox)
+  inputBox:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
+  col:add_child(inputBox)
   surf.inputBox = inputBox
 
   local tbBuilder = ht.TextboxBuilder.begin()
     :placeholder(cfg.placeholder or "Password...")
-    :defaultText("")
+    :default_text("")
     :multiline(false)
-    :onTextEdited(function(_, txt)
+    :on_text_edited(function(_, txt)
       self.password = txt or ""
       if self.authFailed and self.password ~= "" then
         self.authFailed = false
@@ -351,18 +351,18 @@ function LockScreen:createSurface(output)
         self:setStatus("", false)
       end
     end)
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, inputW - 16, inputH - 10))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, inputW - 16, inputH - 10))
   pcall(function() tbBuilder = tbBuilder:password(true) end)
-  pcall(function() tbBuilder = tbBuilder:eyeIcon(false) end)
+  pcall(function() tbBuilder = tbBuilder:eye_icon(false) end)
   local textbox = tbBuilder:commence()
-  textbox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  textbox:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-  inputBox:addChild(textbox)
+  textbox:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  textbox:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+  inputBox:add_child(textbox)
   surf.textbox = textbox
 
   -- Clicking anywhere on the lock surface returns focus to its password input.
-  scrim:setReceivesMouse(true)
-  scrim:setMouseButton(function(_, down)
+  scrim:set_receives_mouse(true)
+  scrim:set_mouse_button(function(_, down)
     if down and surf.textbox then
       pcall(function() surf.textbox:focus(true) end)
     end
@@ -372,18 +372,18 @@ function LockScreen:createSurface(output)
   local statusTxt = ht.TextBuilder.begin()
     :text(" ")
     :color(function() return mutedCol end)
-    :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
+    :font_size(ht.font_size(ht.HT_FONT_SMALL))
     :align(ht.HT_FONT_ALIGN_CENTER)
     :commence()
-  statusTxt:setPositionFlag(ht.HT_POSITION_FLAG_HCENTER, true)
-  col:addChild(statusTxt)
+  statusTxt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
+  col:add_child(statusTxt)
   surf.statusTxt = statusTxt
 
-  surf.conns[#surf.conns + 1] = win:onKeyboardKey(function(ev)
+  surf.conns[#surf.conns + 1] = win:on_keyboard_key(function(ev)
     if not ev or not ev.down then return end
-    if ev.xkbKeysym == KEY_RETURN or ev.xkbKeysym == KEY_KP_ENTER then
+    if ev.xkb_keysym == KEY_RETURN or ev.xkb_keysym == KEY_KP_ENTER then
       self:submit()
-    elseif ev.xkbKeysym == KEY_ESCAPE then
+    elseif ev.xkb_keysym == KEY_ESCAPE then
       if not self.verifying then
         self.authFailed = false
         self:updateInputBorders()
@@ -393,7 +393,7 @@ function LockScreen:createSurface(output)
     end
   end)
 
-  surf.conns[#surf.conns + 1] = win:onCloseRequest(function()
+  surf.conns[#surf.conns + 1] = win:on_close_request(function()
     self:removeSurface(surf)
   end)
 
@@ -453,15 +453,15 @@ function LockScreen:lock()
   -- Ensure any previous SessionLockState userdata is collected before re-acquiring.
   collectgarbage("collect")
   local backend = self.ctx.backend
-  local acquire = backend.acquireSessionLock or backend.aquireSessionLock
+  local acquire = backend.acquire_session_lock
   if not acquire then
-    util.log("error", "lockscreen: backend has no acquireSessionLock method")
+    util.log("error", "lockscreen: backend has no acquire_session_lock method")
     return false
   end
 
   local lockState, err = acquire(backend)
   if not lockState then
-    util.log("error", "lockscreen: acquireSessionLock failed (%s)", tostring(err))
+    util.log("error", "lockscreen: acquire_session_lock failed (%s)", tostring(err))
     return false
   end
 
@@ -471,15 +471,15 @@ function LockScreen:lock()
   self.verifying = false
   self.authFailed = false
 
-  self.lockConn = lockState:onFinished(function()
+  self.lockConn = lockState:on_finished(function()
     self:cleanup()
   end)
 
-  self.outputConn = backend:onOutputAdded(function(output)
+  self.outputConn = backend:on_output_added(function(output)
     if self.locked then self:createSurface(output) end
   end)
 
-  for _, output in ipairs(backend:getOutputs()) do
+  for _, output in ipairs(backend:get_outputs()) do
     self:createSurface(output)
   end
 
@@ -488,7 +488,7 @@ function LockScreen:lock()
   -- Optional safety failsafe for automated testing (only when explicitly set in env).
   local autoSec = tonumber(os.getenv("HT_LOCK_AUTO_UNLOCK_SEC") or "")
   if autoSec and autoSec > 0 then
-    self.autoUnlockTimer = backend:addTimer(math.floor(autoSec * 1000), function()
+    self.autoUnlockTimer = backend:add_timer(math.floor(autoSec * 1000), function()
       if self.locked then self:unlock() end
     end)
   end

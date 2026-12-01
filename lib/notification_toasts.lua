@@ -72,7 +72,7 @@ local function computeSig(toasts)
 end
 
 function NotificationToasts:pickOutput()
-  local outputs = self.ctx.backend:getOutputs()
+  local outputs = self.ctx.backend:get_outputs()
   return outputs and outputs[1] or nil
 end
 
@@ -99,101 +99,101 @@ function NotificationToasts:buildCard(item, cardH)
   local hovered = false
   local card = ht.RectangleBuilder.begin()
     :color(function() return hovered and colBgHov or colBg end)
-    :borderColor(function() return hovered and colBorderHov or colBorder end)
-    :borderThickness(isCrit and 2 or 1)
+    :border_color(function() return hovered and colBorderHov or colBorder end)
+    :border_thickness(isCrit and 2 or 1)
     :rounding(theme.from(self.ctx))
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, cardH))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, cardH))
     :commence()
 
   local col = ht.ColumnLayoutBuilder.begin()
     :gap(4)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
-  col:setMargin(TOAST_PAD)
-  card:addChild(col)
+  col:set_margin(TOAST_PAD)
+  card:add_child(col)
 
   local textW = w - TOAST_PAD * 2 - 28
 
   -- Top row: app name (+ CRIT tag) on left, close X on right
   local topRow = ht.NullBuilder.begin()
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 24))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 24))
     :commence()
-  col:addChild(topRow)
+  col:add_child(topRow)
 
   local appLabel = isCrit and ("! " .. item.app_name) or item.app_name
   local appTxt = ht.TextBuilder.begin()
     :text(notifications.truncate(appLabel, 34))
     :color(function() return isCrit and colAccent or colMuted end)
-    :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
-    :clampSize(ht.vec2(textW, 18))
+    :font_size(ht.font_size(ht.HT_FONT_SMALL))
+    :clamp_size(ht.vec2(textW, 18))
     :commence()
-  appTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  appTxt:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-  topRow:addChild(appTxt)
+  appTxt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  appTxt:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+  topRow:add_child(appTxt)
 
   local closeHov = false
   local closeBox = ht.RectangleBuilder.begin()
     :color(function() return closeHov and colDanger or colSurf end)
-    :borderColor(function() return colBtnBorder end)
-    :borderThickness(1)
+    :border_color(function() return colBtnBorder end)
+    :border_thickness(1)
     :rounding(theme.from(self.ctx))
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 24, 24))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 24, 24))
     :commence()
-  closeBox:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  closeBox:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+  closeBox:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  closeBox:set_position_flag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
 
   local closeTxt = ht.TextBuilder.begin()
     :text("x")
     :color(function() return colBtnFg end)
-    :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
+    :font_size(ht.font_size(ht.HT_FONT_SMALL))
     :commence()
-  closeTxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  closeTxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-  closeBox:addChild(closeTxt)
+  closeTxt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  closeTxt:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+  closeBox:add_child(closeTxt)
 
-  closeBox:setReceivesMouse(true)
-  closeBox:setMouseEnter(function()
+  closeBox:set_receives_mouse(true)
+  closeBox:set_mouse_enter(function()
     closeHov = true
     closeBox:rebuild():commence()
   end)
-  closeBox:setMouseLeave(function()
+  closeBox:set_mouse_leave(function()
     closeHov = false
     closeBox:rebuild():commence()
   end)
-  closeBox:setMouseButton(function(btn, down)
+  closeBox:set_mouse_button(function(btn, down)
     if down and btn == 1 then
       notifications.dismissToast(item.id)
     end
   end)
-  topRow:addChild(closeBox)
+  topRow:add_child(closeBox)
 
   -- Summary
   local sumTxt = ht.TextBuilder.begin()
     :text(notifications.truncate(item.summary, 44))
     :color(function() return colStrong end)
-    :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
-    :clampSize(ht.vec2(w - TOAST_PAD * 2, 18))
+    :font_size(ht.font_size(ht.HT_FONT_SMALL))
+    :clamp_size(ht.vec2(w - TOAST_PAD * 2, 18))
     :commence()
-  col:addChild(sumTxt)
+  col:add_child(sumTxt)
 
   -- Optional body preview
   if item.body_preview and item.body_preview ~= "" then
     local bodyTxt = ht.TextBuilder.begin()
       :text(notifications.truncate(item.body_preview, 54))
       :color(function() return colSoft end)
-      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
-      :clampSize(ht.vec2(w - TOAST_PAD * 2, 18))
+      :font_size(ht.font_size(ht.HT_FONT_SMALL))
+      :clamp_size(ht.vec2(w - TOAST_PAD * 2, 18))
       :commence()
-    col:addChild(bodyTxt)
+    col:add_child(bodyTxt)
   end
 
   -- Optional action buttons (up to 3)
   if item.named_actions and #item.named_actions > 0 then
     local actRow = ht.RowLayoutBuilder.begin()
       :gap(6)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 32))
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, 32))
       :commence()
-    col:addChild(actRow)
+    col:add_child(actRow)
 
     local count = math.min(#item.named_actions, 3)
     for j = 1, count do
@@ -203,48 +203,48 @@ function NotificationToasts:buildCard(item, cardH)
       local bw = math.max(54, math.min(104, #lbl * 7 + 16))
       local abox = ht.RectangleBuilder.begin()
         :color(function() return ahov and colSurfHov or colSurf end)
-        :borderColor(function() return colBtnBorder end)
-        :borderThickness(1)
+        :border_color(function() return colBtnBorder end)
+        :border_thickness(1)
         :rounding(theme.from(self.ctx))
-        :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, bw, 28))
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, bw, 28))
         :commence()
       local atxt = ht.TextBuilder.begin()
         :text(lbl)
         :color(function() return colBtnFg end)
-        :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
+        :font_size(ht.font_size(ht.HT_FONT_SMALL))
         :commence()
-      atxt:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-      atxt:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-      abox:addChild(atxt)
+      atxt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+      atxt:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+      abox:add_child(atxt)
 
-      abox:setReceivesMouse(true)
-      abox:setMouseEnter(function()
+      abox:set_receives_mouse(true)
+      abox:set_mouse_enter(function()
         ahov = true
         abox:rebuild():commence()
       end)
-      abox:setMouseLeave(function()
+      abox:set_mouse_leave(function()
         ahov = false
         abox:rebuild():commence()
       end)
-      abox:setMouseButton(function(btn, down)
+      abox:set_mouse_button(function(btn, down)
         if down and btn == 1 then
           notifications.invokeAction(item.id, act.key)
         end
       end)
-      actRow:addChild(abox)
+      actRow:add_child(abox)
     end
   end
 
-  card:setReceivesMouse(true)
-  card:setMouseEnter(function()
+  card:set_receives_mouse(true)
+  card:set_mouse_enter(function()
     hovered = true
     card:rebuild():commence()
   end)
-  card:setMouseLeave(function()
+  card:set_mouse_leave(function()
     hovered = false
     card:rebuild():commence()
   end)
-  card:setMouseButton(function(btn, down)
+  card:set_mouse_button(function(btn, down)
     if not down then return end
     if btn == 1 then
       if item.default_action then
@@ -287,30 +287,30 @@ function NotificationToasts:sync(st)
   local ht = self.ctx.ht
   local win = assert(ht.WindowBuilder.begin()
     :type(ht.HT_WINDOW_LAYER)
-    :appTitle("ht-notifications-toast")
-    :appClass("ht-notifications-toast")
-    :preferredOutput(output)
-    :preferredSize(ht.vec2(self.width, totalH))
+    :app_title("ht-notifications-toast")
+    :app_class("ht-notifications-toast")
+    :preferred_output(output)
+    :preferred_size(ht.vec2(self.width, totalH))
     :layer(LAYER_OVERLAY)
     :anchor(A_TOP | A_RIGHT)
-    :exclusiveZone(0)
-    :marginTopLeft(ht.vec2(0, topMargin))
-    :marginBottomRight(ht.vec2(MARGIN_RIGHT, 0))
-    :kbInteractive(0)
+    :exclusive_zone(0)
+    :margin_top_left(ht.vec2(0, topMargin))
+    :margin_bottom_right(ht.vec2(MARGIN_RIGHT, 0))
+    :kb_interactive(0)
     :commence())
 
   local stack = ht.ColumnLayoutBuilder.begin()
     :gap(TOAST_GAP)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
-  win:root():addChild(stack)
+  win:root():add_child(stack)
 
   for i = 1, #toasts do
-    stack:addChild(self:buildCard(toasts[i], heights[i]))
+    stack:add_child(self:buildCard(toasts[i], heights[i]))
   end
 
   self.win = win
-  local c1 = win:onLayerClosed(function()
+  local c1 = win:on_layer_closed(function()
     self.lastSig = ""
     self:closeWindow()
   end)

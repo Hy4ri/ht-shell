@@ -1,5 +1,5 @@
 -- Pure Lua 5.5 D-Bus wire protocol client/service over unixsock.
--- Integrates directly with hyprtoolkit's backend:addFd() for zero-polling IPC.
+-- Integrates directly with hyprtoolkit's backend:add_fd() for zero-polling IPC.
 local unixsock = require("unixsock")
 local util = require("lib.util")
 
@@ -522,10 +522,10 @@ end
 
 function M:attach(backend, onMessage)
   self.on_message = onMessage
-  self._fdConn = backend:addFd(self.fd, function()
+  self._fdConn = backend:add_fd(self.fd, function()
     self:drain(nil)
   end)
-  -- Drain anything already queued before addFd attached.
+  -- Drain anything already queued before add_fd attached.
   self:drain(nil)
 end
 

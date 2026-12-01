@@ -1,5 +1,5 @@
 -- Desktop Notification Daemon (org.freedesktop.Notifications 1.2)
--- Pure Lua 5.5 D-Bus service running directly on hyprtoolkit's event loop via backend:addFd().
+-- Pure Lua 5.5 D-Bus service running directly on hyprtoolkit's event loop via backend:add_fd().
 --
 -- API:
 --   notifications.init(backend, opts)
@@ -191,7 +191,7 @@ local function resolveIcon(appIcon, hints)
     p = normalizePath(appIcon)
     if p then return nil, p end
     if sysIcons then
-      local ok, desc = pcall(function() return sysIcons:lookupIcon(appIcon) end)
+      local ok, desc = pcall(function() return sysIcons:lookup_icon(appIcon) end)
       if ok and desc and desc:exists() then
         return desc, nil
       end
@@ -200,7 +200,7 @@ local function resolveIcon(appIcon, hints)
 
   local desktopEntry = hints and hints["desktop-entry"]
   if type(desktopEntry) == "string" and desktopEntry ~= "" and sysIcons then
-    local ok, desc = pcall(function() return sysIcons:lookupIcon(desktopEntry) end)
+    local ok, desc = pcall(function() return sysIcons:lookup_icon(desktopEntry) end)
     if ok and desc and desc:exists() then
       return desc, nil
     end
@@ -264,7 +264,7 @@ local function scheduleToastExpiry(item)
   local timeoutMs = item.timeout_ms
   if not timeoutMs or timeoutMs <= 0 then return end
   local id = item.id
-  toastTimers[id] = backendRef:addTimer(timeoutMs, function()
+  toastTimers[id] = backendRef:add_timer(timeoutMs, function()
     toastTimers[id] = nil
     local removed = removeToastInternal(id, REASON_EXPIRED, true)
     if removed then
@@ -483,7 +483,7 @@ function M.init(backend, userOpts)
     opts = util.merge(DEFAULT_OPTS, userOpts)
   end
 
-  pcall(function() sysIcons = backend:systemIcons() end)
+  pcall(function() sysIcons = backend:system_icons() end)
 
   local conn, err = DBus.connect()
   if not conn then

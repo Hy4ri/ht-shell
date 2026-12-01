@@ -32,7 +32,7 @@ local function render(w, items)
       content = w.trayIcon and w:trayIcon(it) or w:text(letterOf(it), { color = colors.fg }),
     })
     item:setSelected(it.status == "NeedsAttention")
-    box:addChild(item.el)
+    box:add_child(item.el)
   end
   w:setContent(box)
 end

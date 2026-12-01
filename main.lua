@@ -17,13 +17,13 @@ local Triggers = require("lib.triggers")
 
 local config, preferences = Config.load(os.getenv("HT_BAR_CONFIG") or (here .. "config.lua"))
 local backend = assert(ht.Backend.create())
-backend:setLogFn(function(level, msg)
+backend:set_log_fn(function(level, msg)
   if level >= (ht.HT_LOG_ERROR or 3) then util.log("toolkit", "%s", msg) end
 end)
 
 local app = App.start(ht, backend, config, os.getenv("HT_BAR_TRACE") == "1", preferences)
 Triggers.start(backend, app)
-backend:enterLoop()
+backend:enter_loop()
 
 -- Skip lua_close: collecting window handles after the backend is gone
 -- segfaults inside libwayland (UPSTREAM.md #1).

@@ -262,7 +262,7 @@ local function schedulePoll()
   end
   if not backendRef then return end
   local interval = panelOpen and 300 or 1200
-  pollTimer = backendRef:addTimer(interval, function()
+  pollTimer = backendRef:add_timer(interval, function()
     pollTimer = nil
     checkSeq(false)
     schedulePoll()

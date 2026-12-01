@@ -11,7 +11,7 @@ end
 
 local function testTarget()
   local rebuilds = 0
-  local ht = { color = function(...) return { ... } end, dynamicSize = function() end, Animation = {} }
+  local ht = { color = function(...) return { ... } end, dynamic_size = function() end, Animation = {} }
   local function builder(isRectangle)
     local b, el = {}, {}
     function b:color(fn) el.color = fn; return self end
@@ -21,10 +21,10 @@ local function testTarget()
     end
     function el:rebuild() rebuilds = rebuilds + 1; return b end
     for _, k in ipairs({ "size", "rounding", "gap" }) do b[k] = function() return b end end
-    for _, k in ipairs({ "setPositionMode", "setPositionFlag", "addChild", "clearChildren", "animateColor",
-                          "setReceivesMouse" }) do el[k] = function() end end
+    for _, k in ipairs({ "set_position_mode", "set_position_flag", "add_child", "clear_children", "animate_color",
+                          "set_receives_mouse" }) do el[k] = function() end end
     if isRectangle then
-      for _, k in ipairs({ "setMouseEnter", "setMouseLeave", "setMouseMove", "setMouseButton", "setMouseAxis" }) do
+      for _, k in ipairs({ "set_mouse_enter", "set_mouse_leave", "set_mouse_move", "set_mouse_button", "set_mouse_axis" }) do
         el[k] = function(self, fn) self[k .. "Fn"] = fn end
       end
       function el:size() return { x = 50, y = 25 } end
@@ -42,13 +42,13 @@ local function testTarget()
   local function paint(role) eq(el.painted, target.colors[role]) end
   paint("bg")
   target:setSelected(false); paint("bg")
-  el.setMouseEnterFn({ x = 1, y = 1 }); paint("hover")
+  el.set_mouse_enterFn({ x = 1, y = 1 }); paint("hover")
   target:setSelected(true); paint("hover")
-  el.setMouseButtonFn(1, true); paint("active")
-  el.setMouseButtonFn(2, true); paint("active")
-  el.setMouseButtonFn(1, false); paint("active")
-  el.setMouseButtonFn(2, false); paint("hover")
-  el.setMouseLeaveFn(); paint("selected")
+  el.set_mouse_buttonFn(1, true); paint("active")
+  el.set_mouse_buttonFn(2, true); paint("active")
+  el.set_mouse_buttonFn(1, false); paint("active")
+  el.set_mouse_buttonFn(2, false); paint("hover")
+  el.set_mouse_leaveFn(); paint("selected")
   target:setSelected(false); paint("bg")
   eq(presses, 2)
   print("Native rebuilds for pointer/selection sequence: " .. rebuilds)
@@ -62,12 +62,12 @@ local function testBarLayout()
   local function element(length)
     return {
       size = function() return { [axis] = length() } end,
-      setAbsolutePosition = function(_, p) position = p; moves = moves + 1 end,
+      set_absolute_position = function(_, p) position = p; moves = moves + 1 end,
     }
   end
   local area = element(function() return span end)
   local areaRepositions = 0
-  area.forceReposition = function() areaRepositions = areaRepositions + 1 end
+  area.force_reposition = function() areaRepositions = areaRepositions + 1 end
   local bar = setmetatable({
     ctx = { ht = { vec2 = function(x, y) return { x = x, y = y } end } },
     app = { config = { bar = { spacing = 4, size = 25 } } },
@@ -94,8 +94,8 @@ local function testBarLayout()
 
   -- A widget-driven relayout reflows only that widget (or its section), not the whole area.
   local widgetRepositions, sectionRepositions = 0, 0
-  bar.sections.center.forceReposition = function() sectionRepositions = sectionRepositions + 1 end
-  local widget = { el = { forceReposition = function()
+  bar.sections.center.force_reposition = function() sectionRepositions = sectionRepositions + 1 end
+  local widget = { el = { force_reposition = function()
     widgetRepositions = widgetRepositions + 1
   end } }
   local before = areaRepositions
@@ -310,8 +310,8 @@ local function testModalScroll()
   local y = 0
   local ht = {vec2 = function(x, yy) return {x = x, y = yy} end}
   local scroll = {
-    getCurrentScroll = function() return {y = y} end,
-    setScroll = function(_, pos) y = pos.y end,
+    get_current_scroll = function() return {y = y} end,
+    set_scroll = function(_, pos) y = pos.y end,
   }
   local view = {ht = ht, scroll = scroll, height = 120}
   Modal.revealRow(view, 2, 30, 10); eq(y, 0)
@@ -326,8 +326,8 @@ local function testModalScroll()
 
   local children, clears = {}, 0
   view.column = {
-    addChild = function(_, el) children[#children + 1] = el end,
-    clearChildren = function() children = {}; clears = clears + 1 end,
+    add_child = function(_, el) children[#children + 1] = el end,
+    clear_children = function() children = {}; clears = clears + 1 end,
   }
   local rows = {{el = "row1"}, {el = "row2"}}
   Modal.mountPooledRows(view, rows, "top", "bottom", 1)
@@ -338,7 +338,7 @@ local function testModalScroll()
   Modal.mountPooledRows(view, rows, "top", "bottom", 0); eq(#children, 0)
 
   local nextTick, cancelled, observed
-  local backend = {addTimer = function(_, ms, fn)
+  local backend = {add_timer = function(_, ms, fn)
     eq(ms, 25); nextTick = fn
     return {cancel = function() cancelled = true end}
   end}
@@ -413,13 +413,13 @@ local function testApp()
   local fontVars = {}
   local palette = {
     var = function(_, name) return fontVars[name] end,
-    setVar = function(_, name, value) fontVars[name] = value end,
+    set_var = function(_, name, value) fontVars[name] = value end,
   }
   local backend = {
-    getPalette = function() return palette end,
-    getOutputs = function() return outputs end,
-    onOutputAdded = function(_, fn) onAdded = fn; return connection end,
-    addTimer = function(_, ms)
+    get_palette = function() return palette end,
+    get_outputs = function() return outputs end,
+    on_output_added = function(_, fn) onAdded = fn; return connection end,
+    add_timer = function(_, ms)
       assert(not rotationTimer)
       rotationTimer = { delay = ms, cancel = function() rotationTimer = nil end }
       return rotationTimer
@@ -430,7 +430,7 @@ local function testApp()
   local c = require("lib.config").load(path)
   c.bar.outputs = { "first", "third" }
   local app = require("lib.app").start({}, backend, c, false)
-  eq(fontVars.fontFamily, "Sans Serif")
+  eq(fontVars.font_family, "Sans Serif")
 
   for i, name in ipairs(names) do
     eq(calls[i][1], name)
@@ -482,9 +482,9 @@ local function testApp()
   eq(calls[#calls][1], "bar")
   eq(calls[#calls][2], "second")
   eq(calls[#calls][3], 40)
-  eq(fontVars.fontFamily, "Test Mono")
+  eq(fontVars.font_family, "Test Mono")
   app.applySettings(util.merge(nextConfig, {font = {}}), {})
-  eq(fontVars.fontFamily, "Sans Serif")
+  eq(fontVars.font_family, "Sans Serif")
   eq(app.outputConnection, connection)
   local originalWallpaper = app.wallpapers.first
   local function setRotation(seconds)
@@ -528,7 +528,7 @@ local function testTriggers()
   local function flag(ext) assert(io.open(base .. "." .. ext, "w")):close() end
   flag("lock")
   local tick
-  local backend = { addTimer = function(_, ms, fn) eq(ms, 100); tick = fn end }
+  local backend = { add_timer = function(_, ms, fn) eq(ms, 100); tick = fn end }
   require("lib.triggers").start(backend, app, base)
   tick()
   eq(#fired, 0) -- stale flags are ignored at launch
@@ -570,7 +570,7 @@ local function testPower()
     lock = function() locked = locked + 1; return true end,
     isLocked = function() return false end,
     config = { power = { lock_before_sleep = true } },
-    ctx = { backend = { addTimer = function(_, ms, fn) eq(ms, 250); timerFn = fn end } },
+    ctx = { backend = { add_timer = function(_, ms, fn) eq(ms, 250); timerFn = fn end } },
   }
   assert(power.execute("lock", mockApp))
   eq(locked, 1)
@@ -767,7 +767,7 @@ local function testModalInputSizing()
   local src = f:read("*a")
   f:close()
   local inputFn = src:match("function Modal%.input.-\nfunction Modal%.slider") or ""
-  assert(inputFn:find(":size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h))", 1, true),
+  assert(inputFn:find(":size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, h))", 1, true),
     "Modal.input must size its textbox at the absolute control height")
   assert(not inputFn:find("ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT", 1, true),
     "a percent-height textbox crashes hyprtoolkit's async postTexLoad callback")
@@ -1059,7 +1059,7 @@ local function testWidgetClickActions()
 
   local ht = {
     color = function(...) return { ... } end,
-    dynamicSize = function() end,
+    dynamic_size = function() end,
     Animation = {},
     HT_POSITION_FLAG_VCENTER = 1,
     HT_POSITION_FLAG_HCENTER = 2,
@@ -1069,12 +1069,12 @@ local function testWidgetClickActions()
     function b:color(fn) el.color = fn; return self end
     function b:commence() return el end
     function el:rebuild() return b end
-    for _, k in ipairs({ "size", "rounding", "gap", "text", "fontSize", "async", "data" }) do
+    for _, k in ipairs({ "size", "rounding", "gap", "text", "font_size", "async", "data" }) do
       b[k] = function() return b end
     end
-    for _, k in ipairs({ "setPositionMode", "setPositionFlag", "addChild", "clearChildren",
-                         "animateColor", "setReceivesMouse", "setMouseEnter", "setMouseLeave",
-                         "setMouseMove", "setMouseButton", "setMouseAxis", "setTooltip" }) do
+    for _, k in ipairs({ "set_position_mode", "set_position_flag", "add_child", "clear_children",
+                         "animate_color", "set_receives_mouse", "set_mouse_enter", "set_mouse_leave",
+                         "set_mouse_move", "set_mouse_button", "set_mouse_axis", "set_tooltip" }) do
       el[k] = function() end
     end
     function el:size() return { x = 60, y = 24 } end

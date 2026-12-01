@@ -347,7 +347,7 @@ local function autoTick()
     if changed then notify() end
   end
   if backendRef then
-    autoTimer = backendRef:addTimer(30000, autoTick)
+    autoTimer = backendRef:add_timer(30000, autoTick)
   end
 end
 
@@ -663,7 +663,7 @@ function M.init(backend, opts)
 
   if backendRef then
     if autoTimer then pcall(function() autoTimer:cancel() end) end
-    autoTimer = backendRef:addTimer(30000, autoTick)
+    autoTimer = backendRef:add_timer(30000, autoTick)
   end
 
   notify()

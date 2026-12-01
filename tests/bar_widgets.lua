@@ -12,11 +12,11 @@ local Widget = require("lib.widget")
 local function builder(kind)
   return { begin = function()
     local el = { kind = kind, children = {} }
-    function el:addChild(child) table.insert(self.children, child) end
-    function el:setPositionFlag(flag) self.flag = flag end
-    function el:setText(value) self.value = value end
+    function el:add_child(child) table.insert(self.children, child) end
+    function el:set_position_flag(flag) self.flag = flag end
+    function el:set_text(value) self.value = value end
     local b = {}
-    for _, k in ipairs({ "size", "gap", "color", "fontSize" }) do b[k] = function() return b end end
+    for _, k in ipairs({ "size", "gap", "color", "font_size" }) do b[k] = function() return b end end
     function b:text(value) el.value = value; return b end
     function b:async(flag) el.async = flag; return b end
     function b:data(data) el.data = data; return b end
@@ -28,7 +28,7 @@ local ht = {
   ImageBuilder = builder("image"), TextBuilder = builder("text"),
   RowLayoutBuilder = builder("row"), ColumnLayoutBuilder = builder("column"),
   HT_POSITION_FLAG_VCENTER = 1, HT_POSITION_FLAG_HCENTER = 2,
-  dynamicSize = function() end, color = function() end, fontSize = function() end,
+  dynamic_size = function() end, color = function() end, font_size = function() end,
 }
 local layouts = 0
 local widget = setmetatable({
@@ -142,7 +142,7 @@ local wsW = {
   opts = require("lib.util").merge(wsMod.defaults),
   items = wsItems,
   clearItems = function(self) for i = #self.items, 1, -1 do self.items[i] = nil end end,
-  box = function() return { children = {}, addChild = function(self, c) self.children[#self.children + 1] = c end } end,
+  box = function() return { children = {}, add_child = function(self, c) self.children[#self.children + 1] = c end } end,
   text = function(_, s, o) local t = { text = s, async = o and o.async }; wsTexts[#wsTexts + 1] = t; return t end,
   item = function(self, o)
     local it = { data = o.data, selected = o.selected, animate = o.animate, content = o.content, el = o }
@@ -167,21 +167,21 @@ assert(wsItems[2].animate == false and wsItems[2].selected == true and wsItems[2
 
 -- Window title: switching windows must show the new title on the same frame,
 -- not after hyprtoolkit's idle-based async text draw-in. The flag is set once
--- on the text element, so later setText() calls stay synchronous too.
+-- on the text element, so later set_text() calls stay synchronous too.
 local titleLabel = widget:iconLabel({ async = false })
 titleLabel:set(nil, "Terminal")
 assert(widget.content.async == false and widget.content.value == "Terminal")
 titleLabel:set(nil, "Browser")
 assert(widget.content.async == false and widget.content.value == "Browser")
 local titleMod = pluginWidget("title")
-assert(titleMod.defaults.async == true and titleMod.defaults.animate == false)
+assert(titleMod.defaults.async == false and titleMod.defaults.animate == false)
 assert(type(titleMod.defaults.max_width) == "number" and titleMod.defaults.max_width > 0)
 
 -- Fixed-width iconLabel avoids relayouts and element rebuilds on updates.
 local fixedHt = {
   NullBuilder = { begin = function()
     local el = { kind = "null", children = {} }
-    function el:addChild(child) table.insert(self.children, child) end
+    function el:add_child(child) table.insert(self.children, child) end
     local function makeBuilder()
       local b = {}
       function b:size(sz) el.sizeSpec = sz; return b end
@@ -193,27 +193,27 @@ local fixedHt = {
   end },
   ImageBuilder = { begin = function()
     local el = { kind = "image", children = {} }
-    function el:setPositionMode(m) self.posMode = m end
-    function el:setPositionFlag(f) self.posFlag = f end
-    function el:setAbsolutePosition(p) self.absPos = p end
-    function el:setOpacity(o) self.opacity = o end
+    function el:set_position_mode(m) self.posMode = m end
+    function el:set_position_flag(f) self.posFlag = f end
+    function el:set_absolute_position(p) self.absPos = p end
+    function el:set_opacity(o) self.opacity = o end
     local b = {}
-    for _, k in ipairs({ "data", "size", "fitMode" }) do b[k] = function() return b end end
+    for _, k in ipairs({ "data", "size", "fit_mode" }) do b[k] = function() return b end end
     function b:commence() return el end
     return b
   end },
   TextBuilder = { begin = function()
     local el = { kind = "text", children = {}, w = 80 }
-    function el:setText(v) self.value = v end
-    function el:setPositionMode(m) self.posMode = m end
-    function el:setPositionFlag(f) self.posFlag = f end
-    function el:setAbsolutePosition(p) self.absPos = p end
+    function el:set_text(v) self.value = v end
+    function el:set_position_mode(m) self.posMode = m end
+    function el:set_position_flag(f) self.posFlag = f end
+    function el:set_absolute_position(p) self.absPos = p end
     function el:size() return { x = self.w, y = 14 } end
     local b = {}
-    for _, k in ipairs({ "size", "gap", "color", "fontSize" }) do b[k] = function() return b end end
+    for _, k in ipairs({ "size", "gap", "color", "font_size" }) do b[k] = function() return b end end
     function b:text(v) el.value = v; return b end
     function b:async(f) el.async = f; return b end
-    function b:clampSize(v) el.clamp = v; return b end
+    function b:clamp_size(v) el.clamp = v; return b end
     function b:callback(fn) el.cb = fn; return b end
     function b:commence() return el end
     return b
@@ -221,9 +221,9 @@ local fixedHt = {
   HT_SIZE_ABSOLUTE = 1, HT_SIZE_PERCENT = 2,
   HT_POSITION_ABSOLUTE = 1, HT_POSITION_FLAG_CENTER = 2,
   HT_POSITION_FLAG_LEFT = 4, HT_POSITION_FLAG_RIGHT = 8, HT_POSITION_FLAG_VCENTER = 16,
-  dynamicSize = function(...) return { ... } end,
+  dynamic_size = function(...) return { ... } end,
   vec2 = function(x, y) return { x = x, y = y } end,
-  color = function() end, fontSize = function() end,
+  color = function() end, font_size = function() end,
 }
 local fixedLayouts = 0
 local fixedW = setmetatable({
@@ -336,7 +336,7 @@ local titleW = {
   subscribe = function(self, _, fn) self.update = function(st) fn(self, st) end end,
 }
 titleMod.setup(titleW)
-assert(titleIconLabelOpts.async == true)
+assert(titleIconLabelOpts.async == false)
 assert(titleIconLabelOpts.max_width == titleMod.defaults.max_width)
 assert(titleIconLabelOpts.fixed_width == nil)
 titleW.update({ title = "Steam" })

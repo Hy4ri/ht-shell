@@ -54,9 +54,9 @@ function M.start(backend, app, base)
     for _, item in ipairs(watched) do
       if os.remove(item.path) then invoke(app, item.id, item.action, item.legacy) end
     end
-    backend:addTimer(100, poll)
+    backend:add_timer(100, poll)
   end
-  backend:addTimer(100, poll)
+  backend:add_timer(100, poll)
 end
 
 return M

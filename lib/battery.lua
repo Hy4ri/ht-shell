@@ -1,5 +1,5 @@
 -- Battery & device power state service for ht-shell.
--- Event-driven via UPower on the system D-Bus (attached to backend:addFd)
+-- Event-driven via UPower on the system D-Bus (attached to backend:add_fd)
 -- with a /sys/class/power_supply fallback when UPower is unavailable.
 local dbus = require("lib.dbus")
 local util = require("lib.util")
@@ -485,7 +485,7 @@ local function scheduleRefresh()
     M.refresh()
     return
   end
-  debounceTimer = backendRef:addTimer(100, function()
+  debounceTimer = backendRef:add_timer(100, function()
     debounceTimer = nil
     M.refresh()
   end)
@@ -510,9 +510,9 @@ local function startFallbackPoll()
   local function tick()
     fallbackTimer = nil
     M.refresh()
-    fallbackTimer = backendRef:addTimer(15000, tick)
+    fallbackTimer = backendRef:add_timer(15000, tick)
   end
-  fallbackTimer = backendRef:addTimer(15000, tick)
+  fallbackTimer = backendRef:add_timer(15000, tick)
 end
 
 function M.get()

@@ -343,7 +343,7 @@ function M.init(b, userCfg)
     end
   end
   if backend then
-    pcall(function() sysIcons = backend:systemIcons() end)
+    pcall(function() sysIcons = backend:system_icons() end)
   end
   if initialized then return end
   initialized = true
@@ -398,7 +398,7 @@ function M.resolveIcon(app)
   end
 
   if sysIcons then
-    local ok, desc = pcall(function() return sysIcons:lookupIcon(name) end)
+    local ok, desc = pcall(function() return sysIcons:lookup_icon(name) end)
     if ok and desc and desc:exists() then
       iconCache[name] = { desc = desc, path = nil }
       return desc, nil

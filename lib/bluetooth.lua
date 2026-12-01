@@ -1,5 +1,5 @@
 -- Bluetooth state service for ht-shell.
--- Event-driven via BlueZ (org.bluez) on the system D-Bus, attached to backend:addFd.
+-- Event-driven via BlueZ (org.bluez) on the system D-Bus, attached to backend:add_fd.
 local dbus = require("lib.dbus")
 local util = require("lib.util")
 
@@ -240,7 +240,7 @@ local function scheduleRefresh()
     M.refresh()
     return
   end
-  debounceTimer = backendRef:addTimer(80, function()
+  debounceTimer = backendRef:add_timer(80, function()
     debounceTimer = nil
     M.refresh()
   end)
@@ -277,7 +277,7 @@ function M.setPowered(enabled, cb)
     state.last_error = err
     M.refresh()
     if backendRef then
-      backendRef:addTimer(400, function() M.refresh() end)
+      backendRef:add_timer(400, function() M.refresh() end)
     end
     if cb then cb(ok, err) end
   end)

@@ -1,7 +1,7 @@
 -- Wallpaper: one background layer-shell surface per output, plus dir scan & state persistence.
 --
 -- Layout:
---   window root (layer = background, anchored to all 4 edges, exclusiveZone = -1)
+--   window root (layer = background, anchored to all 4 edges, exclusive_zone = -1)
 --   └ bg Rectangle (100% x 100%, fallback / letterbox colour)
 --     └ img Image  (100% x 100%, async-decoded via hyprgraphics)
 local colors = require("colors")
@@ -169,33 +169,33 @@ function Wallpaper.new(app, output, spec)
 
   self.win = assert(ht.WindowBuilder.begin()
     :type(ht.HT_WINDOW_LAYER)
-    :appTitle("ht-wallpaper")
-    :appClass(cfg.namespace or "ht-wallpaper")
-    :preferredOutput(output)
-    :preferredSize(ht.vec2(0, 0))
+    :app_title("ht-wallpaper")
+    :app_class(cfg.namespace or "ht-wallpaper")
+    :preferred_output(output)
+    :preferred_size(ht.vec2(0, 0))
     :layer(LAYER_BACKGROUND)
     :anchor(ANCHOR_ALL)
-    :exclusiveZone(-1)
-    :kbInteractive(0)
+    :exclusive_zone(-1)
+    :kb_interactive(0)
     :commence())
 
   local bgColor = util.hex(ht, spec.background) or util.hex(ht, colors.bg_deep)
   -- Full-bleed background layer: square by design; the shell radius is config.rounding.
   self.bg = ht.RectangleBuilder.begin()
     :color(function() return bgColor end)
-    :borderThickness(0)
+    :border_thickness(0)
     :rounding(0)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
 
-  self.win:root():addChild(self.bg)
+  self.win:root():add_child(self.bg)
 
   if spec.path then
     self:set(spec.path, spec.fit)
   end
 
-  self.conns[#self.conns + 1] = self.win:onLayerClosed(function() self:destroy() end)
-  self.conns[#self.conns + 1] = output:onRemoved(function() self:destroy() end)
+  self.conns[#self.conns + 1] = self.win:on_layer_closed(function() self:destroy() end)
+  self.conns[#self.conns + 1] = output:on_removed(function() self:destroy() end)
   self.win:open()
   return self
 end
@@ -213,10 +213,10 @@ function Wallpaper:set(path, fit)
 
   local modes = fitModes(ht)
   local fitName = fit or self.spec.fit or "cover"
-  local fitMode = modes[fitName]
-  if not fitMode then
+  local fit_mode = modes[fitName]
+  if not fit_mode then
     util.log("warn", "wallpaper on %s: invalid fit %q, using cover", self.port, tostring(fitName))
-    fitMode = modes.cover
+    fit_mode = modes.cover
     fitName = "cover"
   end
 
@@ -225,15 +225,15 @@ function Wallpaper:set(path, fit)
   if self.img then
     self.img:rebuild()
       :path(resolved)
-      :fitMode(fitMode)
+      :fit_mode(fit_mode)
       :commence()
   else
     self.img = ht.ImageBuilder.begin()
       :path(resolved)
-      :fitMode(fitMode)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :fit_mode(fit_mode)
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
       :commence()
-    self.bg:addChild(self.img)
+    self.bg:add_child(self.img)
   end
   self.spec.path = resolved
   self.spec.fit = fitName

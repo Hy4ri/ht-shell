@@ -387,10 +387,10 @@ local function writeBacklight(d, raw)
   end
   if not safeName(d.device) then return false end
   local key = d.id or d.device
-  if backend and backend.addTimer then
+  if backend and backend.add_timer then
     pendingBacklightRaw[key] = raw
     if not backlightWriteTimers[key] then
-      backlightWriteTimers[key] = backend:addTimer(35, function()
+      backlightWriteTimers[key] = backend:add_timer(35, function()
         backlightWriteTimers[key] = nil
         local latest = pendingBacklightRaw[key]
         pendingBacklightRaw[key] = nil
@@ -434,7 +434,7 @@ local function writeDdc(d)
   end
   local delay = cfg.ddc_debounce_ms or 120
   if backend and delay > 0 then
-    ddcWriteTimers[bus] = backend:addTimer(delay, flush)
+    ddcWriteTimers[bus] = backend:add_timer(delay, flush)
   else
     flush()
   end
@@ -542,7 +542,7 @@ local function schedulePoll()
     pollTimer = nil
   end
   local interval = panelOpen and (cfg.panel_poll_ms or 500) or (cfg.poll_ms or 2000)
-  pollTimer = backend:addTimer(interval, function()
+  pollTimer = backend:add_timer(interval, function()
     pollTimer = nil
     M.refreshSysfs()
     schedulePoll()
@@ -557,7 +557,7 @@ function M.setPanelOpen(open)
     M.refreshSysfs()
     if cfg.ddc ~= false and backend then
       -- Refresh DDC values right after opening without blocking the open frame.
-      backend:addTimer(20, function() M.refreshDdc() end)
+      backend:add_timer(20, function() M.refreshDdc() end)
     end
   end
   schedulePoll()
@@ -575,7 +575,7 @@ function M.configure(opts, previous)
       M.rescan(true) -- scanDdc returns no external displays when disabled
     else
       M.rescan(false)
-      ddcScanTimer = backend:addTimer(20, function()
+      ddcScanTimer = backend:add_timer(20, function()
         ddcScanTimer = nil
         M.rescan(true)
       end)
@@ -598,7 +598,7 @@ function M.init(b, userCfg)
   -- Defer DDC/CI bus probe slightly so startup stays snappy.
   if cfg.ddc ~= false and backend then
     if ddcScanTimer then pcall(function() ddcScanTimer:cancel() end) end
-    ddcScanTimer = backend:addTimer(300, function()
+    ddcScanTimer = backend:add_timer(300, function()
       ddcScanTimer = nil
       M.rescan(true)
     end)

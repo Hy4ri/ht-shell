@@ -74,13 +74,13 @@ end
 function Widget:trayIcon(it)
   local ht = self.ctx.ht
   local px = self.opts.icon_size or 16
-  local sz = ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
+  local sz = ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
   local function image(apply)
     local ok, el = pcall(function()
       local b = ht.ImageBuilder.begin()
       apply(b)
       b:size(sz)
-      if ht.IMAGE_FIT_MODE_CONTAIN and b.fitMode then b:fitMode(ht.IMAGE_FIT_MODE_CONTAIN) end
+      if ht.IMAGE_FIT_MODE_CONTAIN and b.fit_mode then b:fit_mode(ht.IMAGE_FIT_MODE_CONTAIN) end
       return b:commence()
     end)
     if ok then return el end
@@ -89,8 +89,8 @@ function Widget:trayIcon(it)
   if it.iconDesc then img = image(function(b) b:icon(it.iconDesc) end)
   elseif it.iconPath then img = image(function(b) b:path(it.iconPath) end)
   elseif it.iconData then img = image(function(b) b:data(it.iconData) end) end
-  if img and img.setPositionFlag then
-    img:setPositionFlag(self.vertical and ht.HT_POSITION_FLAG_HCENTER or ht.HT_POSITION_FLAG_VCENTER, true)
+  if img and img.set_position_flag then
+    img:set_position_flag(self.vertical and ht.HT_POSITION_FLAG_HCENTER or ht.HT_POSITION_FLAG_VCENTER, true)
     return img
   end
   return self:text(((it.title or it.id or "?"):match("%w") or "?"):upper(), { color = colors.fg })
@@ -132,16 +132,16 @@ function Widget:every(ms, fn, immediate)
     if not self.alive then return end
     local ok, err = pcall(fn, self)
     if not ok then util.log("error", "%s timer: %s", self.name, tostring(err)) end
-    if self.alive and not slot.cancelled then slot.timer = backend:addTimer(ms, tick) end
+    if self.alive and not slot.cancelled then slot.timer = backend:add_timer(ms, tick) end
   end
-  if immediate then tick() else slot.timer = backend:addTimer(ms, tick) end
+  if immediate then tick() else slot.timer = backend:add_timer(ms, tick) end
   self.timers[#self.timers + 1] = slot
   return slot
 end
 
 function Widget:after(ms, fn)
   local slot = {}
-  slot.timer = self.ctx.backend:addTimer(ms, function()
+  slot.timer = self.ctx.backend:add_timer(ms, function()
     if self.alive and not slot.cancelled then fn(self) end
   end)
   self.timers[#self.timers + 1] = slot
@@ -166,9 +166,9 @@ function Widget:text(str, o)
   local b = ht.TextBuilder.begin()
     :text(str or "")
     :color(function() return color or palette:text() end)
-    :fontSize(ht.fontSize(o.size or ht.HT_FONT_SMALL))
+    :font_size(ht.font_size(o.size or ht.HT_FONT_SMALL))
   if o.async ~= nil and b.async then b:async(o.async) end
-  if o.clamp_width and b.clampSize then b:clampSize(ht.vec2(o.clamp_width, 0)) end
+  if o.clamp_width and b.clamp_size then b:clamp_size(ht.vec2(o.clamp_width, 0)) end
   if o.callback and b.callback then b:callback(o.callback) end
   return b:commence()
   -- Not noEllipsize(true): in hyprtoolkit that also enables wrapping, and a
@@ -186,7 +186,7 @@ function Widget:label(str, o)
       s = s or ""
       if s ~= current then
         current = s
-        el:setText(s)
+        el:set_text(s)
         self.onContentChanged()
       end
     end,
@@ -201,7 +201,7 @@ function Widget:icon(icon, o)
   if type(icon) ~= "table" then return self:text("", o) end
   local ht = self.ctx.ht
   local px = o.icon_size or 16
-  local size = ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
+  local size = ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
   if icon.file then
     if icon.is_svg then
       local svg = icons.svgFile(icon.file, o.color or self.style.fg) or icons.svgFile(icon.file, colors.fg)
@@ -214,7 +214,7 @@ function Widget:icon(icon, o)
     if not f then return self:text("?", o) end
     f:close()
     local b = ht.ImageBuilder.begin():path(icon.file):size(size)
-    if ht.IMAGE_FIT_MODE_CONTAIN and b.fitMode then b:fitMode(ht.IMAGE_FIT_MODE_CONTAIN) end
+    if ht.IMAGE_FIT_MODE_CONTAIN and b.fit_mode then b:fit_mode(ht.IMAGE_FIT_MODE_CONTAIN) end
     return b:commence()
   end
   local svg = icons.svg(icon, o.color or self.style.fg, px) or icons.svg(icon, colors.fg, px)
@@ -226,7 +226,7 @@ function Widget:icon(icon, o)
 end
 
 -- Horizontal icon+text measured in one pass. An AUTO RowLayout clamps Pango
--- to the previous slot and crawls +iconSpace px/frame (hyprtoolkit#182). Media
+-- to the previous slot and crawls +iconSpace px/frame (hyprtoolkit#182, fixed in hyprtoolkit a543b335). Media
 -- with controls off is this pair, and that crawl reflows the start section, so
 -- the workspace chip and window title stay stale until it finishes.
 local function stageBadge(self, glyph, value, o)
@@ -238,24 +238,24 @@ local function stageBadge(self, glyph, value, o)
   local stageW = maxW or 1024
   local slotW = 0
   local slot = ht.NullBuilder.begin()
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, 0, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, 0, 1))
     :commence()
   local stage = ht.NullBuilder.begin()
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, stageW, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, stageW, 1))
     :commence()
-  if stage.setPositionMode then stage:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
-  slot:addChild(stage)
+  if stage.set_position_mode then stage:set_position_mode(ht.HT_POSITION_ABSOLUTE) end
+  slot:add_child(stage)
 
   local function place(el, x)
     if not el then return end
-    if el.setPositionMode then el:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
-    if el.setPositionFlag and ht.HT_POSITION_FLAG_VCENTER then
-      el:setPositionFlag(ht.HT_POSITION_FLAG_VCENTER, true)
+    if el.set_position_mode then el:set_position_mode(ht.HT_POSITION_ABSOLUTE) end
+    if el.set_position_flag and ht.HT_POSITION_FLAG_VCENTER then
+      el:set_position_flag(ht.HT_POSITION_FLAG_VCENTER, true)
     end
-    if el.setAbsolutePosition then el:setAbsolutePosition(ht.vec2(x, 0)) end
+    if el.set_absolute_position then el:set_absolute_position(ht.vec2(x, 0)) end
   end
   place(glyph, 0)
-  stage:addChild(glyph)
+  stage:add_child(glyph)
 
   local txt
   local function applyWidth()
@@ -269,7 +269,7 @@ local function stageBadge(self, glyph, value, o)
     slotW = contentW
     if slot.rebuild then
       slot:rebuild()
-        :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
         :commence()
     end
     if self.relayout then self:relayout() end
@@ -283,7 +283,7 @@ local function stageBadge(self, glyph, value, o)
     callback = applyWidth,
   })
   place(txt, iconSpace)
-  stage:addChild(txt)
+  stage:add_child(txt)
   applyWidth()
   return slot, txt
 end
@@ -304,20 +304,20 @@ function Widget:badge(icon, value, o)
   if not glyph then return txt, txt end
   local layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
   local row = layout.begin():gap(self.vertical and 2 or 4)
-    :size(ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_AUTO, 0, 0))
+    :size(ht.dynamic_size(ht.HT_SIZE_AUTO, ht.HT_SIZE_AUTO, 0, 0))
     :commence()
   local center = self.vertical and ht.HT_POSITION_FLAG_HCENTER or ht.HT_POSITION_FLAG_VCENTER
-  glyph:setPositionFlag(center, true)
-  txt:setPositionFlag(center, true)
-  row:addChild(glyph)
-  row:addChild(txt)
+  glyph:set_position_flag(center, true)
+  txt:set_position_flag(center, true)
+  row:add_child(glyph)
+  row:add_child(txt)
   return row, txt
 end
 
 -- Horizontal icon+text slot backed by a Null container instead of an AUTO
 -- RowLayout. Avoids the +iconSpace px/frame multi-frame crawl in pinned
 -- hyprtoolkit 9b4e630 (TODO: revisit once hyprtoolkit-lua#1 unblocks newer
--- hyprtoolkit and hyprwm/hyprtoolkit#182 is fixed) and skips SVG/Pango
+-- hyprtoolkit and hyprwm/hyprtoolkit#182 is fixed in hyprtoolkit a543b335) and skips SVG/Pango
 -- rebuilds on empty <-> non-empty transitions. With fixed_width the slot stays
 -- fixed; otherwise it shrinks to fit the measured content (capped at max_width
 -- when set, 0 when empty).
@@ -345,7 +345,7 @@ local function fixedIconLabel(self, o)
   end
 
   local slot = ht.NullBuilder.begin()
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
     :commence()
 
   -- In shrink-to-fit mode, keep text/icon inside a wide inner stage so
@@ -354,11 +354,11 @@ local function fixedIconLabel(self, o)
   local host = slot
   if shrink then
     local stage = ht.NullBuilder.begin()
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, stageW, 1))
+      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, stageW, 1))
       :commence()
-    if stage.setPositionMode then stage:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
-    if stage.setPositionFlag then stage:setPositionFlag(posFlag, true) end
-    slot:addChild(stage)
+    if stage.set_position_mode then stage:set_position_mode(ht.HT_POSITION_ABSOLUTE) end
+    if stage.set_position_flag then stage:set_position_flag(posFlag, true) end
+    slot:add_child(stage)
     host = stage
   end
 
@@ -367,27 +367,27 @@ local function fixedIconLabel(self, o)
   local lastGlyphIcon, lastGlyphColor
 
   local function alignPair()
-    if not txt or not txt.setAbsolutePosition then return end
+    if not txt or not txt.set_absolute_position then return end
     local hasText = currentValue ~= nil and currentValue ~= ""
     local w = hasText and (txt.size and txt:size().x or 0) or 0
     if hasIcon and glyph then
       if not hasText then
-        if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(0, 0)) end
-        txt:setAbsolutePosition(ht.vec2(0, 0))
+        if glyph.set_absolute_position then glyph:set_absolute_position(ht.vec2(0, 0)) end
+        txt:set_absolute_position(ht.vec2(0, 0))
       elseif align == "left" then
-        if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(0, 0)) end
-        txt:setAbsolutePosition(ht.vec2(iconSpace, 0))
+        if glyph.set_absolute_position then glyph:set_absolute_position(ht.vec2(0, 0)) end
+        txt:set_absolute_position(ht.vec2(iconSpace, 0))
       elseif align == "right" then
-        txt:setAbsolutePosition(ht.vec2(0, 0))
-        if glyph.setAbsolutePosition then glyph:setAbsolutePosition(ht.vec2(-(w + gap), 0)) end
+        txt:set_absolute_position(ht.vec2(0, 0))
+        if glyph.set_absolute_position then glyph:set_absolute_position(ht.vec2(-(w + gap), 0)) end
       else
-        txt:setAbsolutePosition(ht.vec2(halfIcon, 0))
-        if glyph.setAbsolutePosition then
-          glyph:setAbsolutePosition(ht.vec2(-(math.floor(w / 2) + glyphShift), 0))
+        txt:set_absolute_position(ht.vec2(halfIcon, 0))
+        if glyph.set_absolute_position then
+          glyph:set_absolute_position(ht.vec2(-(math.floor(w / 2) + glyphShift), 0))
         end
       end
     else
-      txt:setAbsolutePosition(ht.vec2(0, 0))
+      txt:set_absolute_position(ht.vec2(0, 0))
     end
     if shrink then
       local empty = not hasIcon and not hasText
@@ -409,7 +409,7 @@ local function fixedIconLabel(self, o)
         slotW = neededW
         if slot.rebuild then
           slot:rebuild()
-            :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
+            :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
             :commence()
         end
         resized = true
@@ -431,13 +431,13 @@ local function fixedIconLabel(self, o)
       clamp_width = maxW and math.max(1, maxW - iconSpace) or nil,
       callback = alignPair,
     })
-    if t.setPositionMode then t:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
-    if t.setPositionFlag then t:setPositionFlag(posFlag, true) end
+    if t.set_position_mode then t:set_position_mode(ht.HT_POSITION_ABSOLUTE) end
+    if t.set_position_flag then t:set_position_flag(posFlag, true) end
     return t
   end
 
   txt = makeText(nil)
-  host:addChild(txt)
+  host:add_child(txt)
   if shrink then self.padding = 0 end
   self:setContent(slot)
 
@@ -447,28 +447,28 @@ local function fixedIconLabel(self, o)
       value = value or ""
       if icon == currentIcon and value == currentValue and color == currentColor then return end
       if color ~= currentColor then
-        if host.removeChild then host:removeChild(txt) end
+        if host.remove_child then host:remove_child(txt) end
         txt = makeText(color)
-        host:addChild(txt)
+        host:add_child(txt)
       end
       if icon ~= nil then
         if not glyph or icon ~= lastGlyphIcon or color ~= lastGlyphColor then
-          if glyph and host.removeChild then host:removeChild(glyph) end
+          if glyph and host.remove_child then host:remove_child(glyph) end
           local opts = util.merge(o, color and { color = color })
           glyph = self:icon(icon, opts)
-          if glyph.setPositionMode then glyph:setPositionMode(ht.HT_POSITION_ABSOLUTE) end
-          if glyph.setPositionFlag then glyph:setPositionFlag(posFlag, true) end
-          host:addChild(glyph)
+          if glyph.set_position_mode then glyph:set_position_mode(ht.HT_POSITION_ABSOLUTE) end
+          if glyph.set_position_flag then glyph:set_position_flag(posFlag, true) end
+          host:add_child(glyph)
           lastGlyphIcon, lastGlyphColor = icon, color
         end
-        if glyph.setOpacity then glyph:setOpacity(1) end
+        if glyph.set_opacity then glyph:set_opacity(1) end
         hasIcon = true
       else
-        if glyph and glyph.setOpacity then glyph:setOpacity(0) end
+        if glyph and glyph.set_opacity then glyph:set_opacity(0) end
         hasIcon = false
       end
       currentIcon, currentValue, currentColor = icon, value, color
-      txt:setText(value)
+      txt:set_text(value)
       alignPair()
     end,
   }
@@ -487,7 +487,7 @@ function Widget:iconLabel(o)
       if icon == currentIcon and color == currentColor and text and value ~= "" then
         if value ~= currentValue then
           currentValue = value
-          text:setText(value)
+          text:set_text(value)
           self:relayout()
         end
       elseif icon ~= currentIcon or value ~= currentValue or color ~= currentColor then
@@ -532,8 +532,8 @@ function Widget:box(gap)
   local ht = self.ctx.ht
   local L = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
   return L.begin():gap(gap or 2)
-    :size(self.vertical and ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
-                         or ht.dynamicSize(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1))
+    :size(self.vertical and ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0)
+                         or ht.dynamic_size(ht.HT_SIZE_AUTO, ht.HT_SIZE_PERCENT, 0, 1))
     :commence()
 end
 

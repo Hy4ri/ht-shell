@@ -112,7 +112,7 @@ local function updateTimer()
   if timer then timer:cancel() end
   timer, timerDelay = nil, delay
   if delay then
-    timer = backend:addTimer(delay, function()
+    timer = backend:add_timer(delay, function()
       timer, timerDelay = nil, nil
       M.refresh(false)
     end)
@@ -135,21 +135,21 @@ function M.refresh(force)
 end
 
 local function startWatch()
-  if not hasFilewatch or not (backend.addFd and backend.removeFd and backend.addIdle) then return end
+  if not hasFilewatch or not (backend.add_fd and backend.remove_fd and backend.add_idle) then return end
   -- Watch the directory, not the inode that atomic rename replaces.
   local handle, fd = filewatch.open(runtimeDir)
   if not handle then
     util.log("warn", "Hyprland file watch unavailable: %s", tostring(fd))
     return
   end
-  local ok, err = pcall(backend.addFd, backend, fd, function()
+  local ok, err = pcall(backend.add_fd, backend, fd, function()
     if watch ~= handle then return end
     local changed = filewatch.drain(handle, stateName)
     if changed == nil then
       watch = nil
       -- The toolkit is iterating its FD list here. Remove it after dispatch.
-      backend:addIdle(function()
-        backend:removeFd(fd)
+      backend:add_idle(function()
+        backend:remove_fd(fd)
         filewatch.close(handle)
       end)
       util.log("warn", "Hyprland file watch lost; falling back to polling")
@@ -187,7 +187,7 @@ end
 -- Ask for an immediate state file check after an action.
 function M.poke()
   if backend and not watch then
-    backend:addTimer(25, function() M.refresh(false) end)
+    backend:add_timer(25, function() M.refresh(false) end)
   end
 end
 

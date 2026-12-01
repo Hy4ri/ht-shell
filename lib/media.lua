@@ -1,5 +1,5 @@
 -- Media (MPRIS2) state & control service for ht-shell.
--- Event-driven via org.mpris.MediaPlayer2.* on the session D-Bus, attached to backend:addFd.
+-- Event-driven via org.mpris.MediaPlayer2.* on the session D-Bus, attached to backend:add_fd.
 local dbus = require("lib.dbus")
 local util = require("lib.util")
 

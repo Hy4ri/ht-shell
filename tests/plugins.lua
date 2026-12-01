@@ -306,8 +306,8 @@ local function builder(tag)
 end
 local toolkit = setmetatable({
   color = function() return {} end,
-  dynamicSize = function() return {} end,
-  fontSize = function() return {} end,
+  dynamic_size = function() return {} end,
+  font_size = function() return {} end,
   vec2 = function(x, y) return { x = x, y = y } end,
   HT_SIZE_ABSOLUTE = 0, HT_SIZE_PERCENT = 1, HT_SIZE_AUTO = 2,
   HT_FONT_SMALL = 1, HT_FONT_H3 = 2,
@@ -341,7 +341,7 @@ local slider = controls:slider({
 assertEq(slider.kind, "slider", "slider kind")
 assertEq(slider.props.engine, "native", "slider uses SliderBuilder")
 assert(slider.el == nil and slider.ht == nil, "slider must not carry an element")
-local onChanged = last("SliderBuilder", "onChanged").args[1]
+local onChanged = last("SliderBuilder", "on_changed").args[1]
 onChanged({ sliding = function() return true end }, 14)
 assertEq(changed, 14, "slider onChange receives the number")
 assert(controls:clear() == false, "bind must not rebuild a slider mid-drag")
@@ -353,7 +353,7 @@ assert(controls:clear() == true, "clear proceeds after the drag")
 do
   local timers = {}
   local fakeBackend = {
-    addTimer = function(_, _ms, fn)
+    add_timer = function(_, _ms, fn)
       local t = { fn = fn, cancelled = false }
       function t:cancel() self.cancelled = true end
       timers[#timers + 1] = t
@@ -367,7 +367,7 @@ do
     formatLabel = function(n) return string.format("Volume (%d%%)", n) end,
     onChange = function(n) headTxt:set(string.format("Output (%d%%)", n)) end,
   })
-  local cb = last("SliderBuilder", "onChanged").args[1]
+  local cb = last("SliderBuilder", "on_changed").args[1]
   local isSliding = true
   local sliderEl = { sliding = function() return isSliding end }
   cb(sliderEl, 45)
@@ -391,7 +391,7 @@ controls:select({
 }, { value = "hp", onChange = function(value, index, label)
   picked = { value, index, label }
 end })
-last("ComboboxBuilder", "onChanged").args[1]({}, 1)
+last("ComboboxBuilder", "on_changed").args[1]({}, 1)
 assertEq(picked[1], "sp", "select onChange value")
 assertEq(picked[2], 1, "select onChange index")
 assertEq(picked[3], "Speakers", "select onChange label")
@@ -403,7 +403,7 @@ controls:choice({ "Left", "Right" }, {
 })
 local toggles = {}
 for i = #calls, 1, -1 do
-  if calls[i].tag == "CheckboxBuilder" and calls[i].key == "onToggled" then
+  if calls[i].tag == "CheckboxBuilder" and calls[i].key == "on_toggled" then
     toggles[#toggles + 1] = calls[i].args[1]
   end
 end

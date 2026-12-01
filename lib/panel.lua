@@ -35,8 +35,8 @@ end
 local function resolve(app, output, preferFocused)
   if output then return output end
   local backend = app.ctx and app.ctx.backend
-  if not backend or not backend.getOutputs then return nil end
-  local outputs = backend:getOutputs() or {}
+  if not backend or not backend.get_outputs then return nil end
+  local outputs = backend:get_outputs() or {}
   if preferFocused then
     local ok, hypr = pcall(require, "lib.hypr")
     local focused = ok and hypr.state and hypr.state.focused

@@ -202,7 +202,7 @@ local function make(ctx, parent, root, extra)
   local radius = theme.from(ctx)
 
   local function add(el)
-    if body and el and body.addChild then body:addChild(el) end
+    if body and el and body.add_child then body:add_child(el) end
   end
   local function addNode(node)
     view._nodes[#view._nodes + 1] = node
@@ -217,11 +217,11 @@ local function make(ctx, parent, root, extra)
   end
   local function absSize(w, h)
     local toolkit = ht()
-    return toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, w, h)
+    return toolkit.dynamic_size(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, w, h)
   end
   local function fillHeight(h)
     local toolkit = ht()
-    return toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
+    return toolkit.dynamic_size(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
   end
 
   local function stopDragWatch()
@@ -255,16 +255,16 @@ local function make(ctx, parent, root, extra)
   local function watchDragEnd()
     if owner._dragTimer then return end
     local backend = ctx and ctx.backend
-    if not (backend and backend.addTimer) then return end
+    if not (backend and backend.add_timer) then return end
     local function poll()
       owner._dragTimer = nil
       if isDragging() then
-        owner._dragTimer = backend:addTimer(35, poll)
+        owner._dragTimer = backend:add_timer(35, poll)
       else
         flushAfterDrag()
       end
     end
-    owner._dragTimer = backend:addTimer(35, poll)
+    owner._dragTimer = backend:add_timer(35, poll)
   end
 
   function view:clear(retryFn)
@@ -276,7 +276,7 @@ local function make(ctx, parent, root, extra)
     view._items = {}
     view._nodes = {}
     if root and root ~= view then root._items = {} end
-    if body and body.clearChildren then pcall(function() body:clearChildren() end) end
+    if body and body.clear_children then pcall(function() body:clear_children() end) end
     return true
   end
 
@@ -291,7 +291,7 @@ local function make(ctx, parent, root, extra)
     view:destroy()
     view._items = {}
     view._nodes = {}
-    if body and body.clearChildren then pcall(function() body:clearChildren() end) end
+    if body and body.clear_children then pcall(function() body:clear_children() end) end
   end
 
   function view:measureContentHeight()
@@ -343,7 +343,7 @@ local function make(ctx, parent, root, extra)
         view._scrollH = targetH
         pcall(function()
           view._scrollEl:rebuild()
-            :size(toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, view._scrollW, targetH))
+            :size(toolkit.dynamic_size(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, view._scrollW, targetH))
             :commence()
         end)
       end
@@ -429,7 +429,7 @@ local function make(ctx, parent, root, extra)
         icon = opts.icon,
         icon_size = opts.icon_size,
       })
-      if onWheel and btn and btn.setMouseAxis then btn:setMouseAxis(onWheel) end
+      if onWheel and btn and btn.set_mouse_axis then btn:set_mouse_axis(onWheel) end
       add(btn)
     end
     addNode(opts.height or 36)
@@ -461,13 +461,13 @@ local function make(ctx, parent, root, extra)
     else
       local size
       if w and h then
-        size = toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, w, h)
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, w, h)
       elseif w then
-        size = toolkit.dynamicSize(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_AUTO, w, 0)
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_AUTO, w, 0)
       elseif h then
-        size = toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
       else
-        size = toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)
       end
       local box = Builder.begin():gap(gap):size(size):commence()
       add(box)
@@ -553,7 +553,7 @@ local function make(ctx, parent, root, extra)
         local ok, el = pcall(function()
           return toolkit.RectangleBuilder.begin()
             :color(function() return util.hex(toolkit, opts.color or colors.border) end)
-            :borderThickness(0)
+            :border_thickness(0)
             :size(absSize(1, opts.height or 200))
             :commence()
         end)
@@ -566,7 +566,7 @@ local function make(ctx, parent, root, extra)
       local ok, el = pcall(function()
         return toolkit.RectangleBuilder.begin()
           :color(function() return util.hex(toolkit, opts.color or colors.border) end)
-          :borderThickness(0)
+          :border_thickness(0)
           :size(fillHeight(1))
           :commence()
       end)
@@ -617,7 +617,7 @@ local function make(ctx, parent, root, extra)
     local frame = toolkit.NullBuilder.begin()
       :size(absSize(width, height))
       :commence()
-    frame:setReceivesMouse(true)
+    frame:set_receives_mouse(true)
     add(frame)
 
     local rows = {}
@@ -633,13 +633,13 @@ local function make(ctx, parent, root, extra)
         if i < start or i > finish then
           local r = rows[i]
           for _, inp in ipairs(r.inputs) do pcall(function() inp:focus(false) end) end
-          pcall(function() frame:removeChild(r.el) end)
+          pcall(function() frame:remove_child(r.el) end)
         end
       end
       for i = start, finish do
         local el = rows[i].el
-        el:setAbsolutePosition(toolkit.vec2(0, (i - start) * rowH))
-        if i < first or i > last then frame:addChild(el) end
+        el:set_absolute_position(toolkit.vec2(0, (i - start) * rowH))
+        if i < first or i > last then frame:add_child(el) end
       end
       first, last = start, finish
       if not thumb and limit > 1 then
@@ -648,18 +648,18 @@ local function make(ctx, parent, root, extra)
         thumb = toolkit.RectangleBuilder.begin()
           :color(function() return col end)
           :rounding(radius)
-          :borderThickness(0)
+          :border_thickness(0)
           :size(absSize(5, thumbH))
           :commence()
-        thumb:setPositionMode(toolkit.HT_POSITION_ABSOLUTE)
-        thumb:setPositionFlag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
-        frame:addChild(thumb)
+        thumb:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+        thumb:set_position_flag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
+        frame:add_child(thumb)
       end
       if thumb and limit > 1 then
-        thumb:setAbsolutePosition(toolkit.vec2(width - 6,
+        thumb:set_absolute_position(toolkit.vec2(width - 6,
           math.floor((start - 1) * (height - thumbH) / (limit - 1))))
       end
-      frame:forceReposition()
+      frame:force_reposition()
     end
 
     local function handleWheel(axis, delta)
@@ -671,14 +671,14 @@ local function make(ctx, parent, root, extra)
       wheel = wheel - steps * 15
       scrollToRow(first + steps)
     end
-    frame:setMouseAxis(handleWheel)
+    frame:set_mouse_axis(handleWheel)
 
     local form = { width = contentW, height = height, rowHeight = rowH }
     function form:row()
       local split = Modal.splitRow(toolkit, rowH, 8)
       split.el:rebuild():size(absSize(contentW, rowH)):commence()
-      split.el:setPositionMode(toolkit.HT_POSITION_ABSOLUTE)
-      split.el:setPositionFlag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
+      split.el:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+      split.el:set_position_flag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
       local inputs = {}
       rows[#rows + 1] = { el = split.el, inputs = inputs }
       local rowExtra = { modal = modal, onWheel = handleWheel, rowInputs = inputs, inSplit = true }
@@ -707,8 +707,8 @@ local function make(ctx, parent, root, extra)
     local toolkit = ht()
     if toolkit then
       local well, box = Modal.input(toolkit, util.merge(opts, { rounding = radius }))
-      if onWheel and well and well.setMouseAxis then well:setMouseAxis(onWheel) end
-      if onWheel and box and box.setMouseAxis then box:setMouseAxis(onWheel) end
+      if onWheel and well and well.set_mouse_axis then well:set_mouse_axis(onWheel) end
+      if onWheel and box and box.set_mouse_axis then box:set_mouse_axis(onWheel) end
       if rowInputs and box then rowInputs[#rowInputs + 1] = box end
       add(well)
     end
@@ -729,7 +729,7 @@ local function make(ctx, parent, root, extra)
       local ok, el = pcall(function()
         local builder = toolkit.ImageBuilder.begin():path(tostring(path)):size(absSize(w, h))
         local mode = opts.fit and toolkit["IMAGE_FIT_MODE_" .. string.upper(tostring(opts.fit))]
-        if mode and builder.fitMode then builder:fitMode(mode) end
+        if mode and builder.fit_mode then builder:fit_mode(mode) end
         return builder:commence()
       end)
       if ok then add(el) end
@@ -782,16 +782,16 @@ local function make(ctx, parent, root, extra)
     function item:set(on)
       checked = on and true or false
       item.props.value = checked
-      if el and el.setState then
+      if el and el.set_state then
         quiet = true
-        pcall(function() el:setState(checked) end)
+        pcall(function() el:set_state(checked) end)
         quiet = false
       end
     end
     local toolkit = ht()
     if toolkit and toolkit.CheckboxBuilder and toolkit.RowLayoutBuilder then
       local row = toolkit.RowLayoutBuilder.begin():gap(8)
-        :size(toolkit.dynamicSize(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)):commence()
+        :size(toolkit.dynamic_size(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)):commence()
       add(row)
       local ok, box = pcall(function()
         local builder = toolkit.CheckboxBuilder.begin()
@@ -800,7 +800,7 @@ local function make(ctx, parent, root, extra)
         if kind == "radio" and toolkit.HT_CHECKBOX_STYLE_RADIO then
           builder:style(toolkit.HT_CHECKBOX_STYLE_RADIO)
         end
-        builder:onToggled(function(_, on)
+        builder:on_toggled(function(_, on)
           if quiet then return end
           checked = on and true or false
           item.props.value = checked
@@ -810,8 +810,8 @@ local function make(ctx, parent, root, extra)
       end)
       if ok and box then
         el = box
-        row:addChild(box)
-        row:addChild(Modal.text(toolkit, tostring(label or ""), { color = opts.color }))
+        row:add_child(box)
+        row:add_child(Modal.text(toolkit, tostring(label or ""), { color = opts.color }))
       end
       addNode(math.max(opts.size or 22, 24))
     else
@@ -920,9 +920,9 @@ local function make(ctx, parent, root, extra)
           :min(min)
           :max(max)
           :val(value)
-          :snapInt(opts.snap ~= false and (opts.step or 1) == math.floor(opts.step or 1))
+          :snap_int(opts.snap ~= false and (opts.step or 1) == math.floor(opts.step or 1))
           :size(fillHeight(opts.height or 28))
-        builder:onChanged(function(sliderEl, nextValue)
+        builder:on_changed(function(sliderEl, nextValue)
           local dragging = false
           if sliderEl and sliderEl.sliding then
             local slid, live = pcall(function() return sliderEl:sliding() end)
@@ -980,8 +980,8 @@ local function make(ctx, parent, root, extra)
       value = tonumber(nextValue) or 0
       item.props.value = value
       item.props.indeterminate = indeterminate and true or false
-      if el and el.setValue and not indeterminate then
-        pcall(function() el:setValue(fraction(opts, value)) end)
+      if el and el.set_value and not indeterminate then
+        pcall(function() el:set_value(fraction(opts, value)) end)
       end
     end
     function item:set(nextValue)
@@ -1030,16 +1030,16 @@ local function make(ctx, parent, root, extra)
     local current
     return indexed("select", items, opts, function(index, fromSet, labels, values)
       if fromSet then
-        if current and current.setCurrent then pcall(function() current:setCurrent(index) end) end
+        if current and current.set_current then pcall(function() current:set_current(index) end) end
         return
       end
       if toolkit and toolkit.ComboboxBuilder then
         local ok, box = pcall(function()
           local builder = toolkit.ComboboxBuilder.begin()
             :items(labels)
-            :currentItem(index)
+            :current_item(index)
             :size(absSize(opts.width or 360, opts.height or 32))
-          builder:onChanged(function(_, picked)
+          builder:on_changed(function(_, picked)
             if type(picked) ~= "number" or not labels[picked] then return end
             if opts.onChange then opts.onChange(values[picked], picked, labels[picked]) end
           end)
@@ -1070,7 +1070,7 @@ local function make(ctx, parent, root, extra)
     local current
     return indexed("spin", items, opts, function(index, fromSet, labels, values)
       if fromSet then
-        if current and current.setCurrent then pcall(function() current:setCurrent(index) end) end
+        if current and current.set_current then pcall(function() current:set_current(index) end) end
         return
       end
       if toolkit and toolkit.SpinboxBuilder then
@@ -1078,9 +1078,9 @@ local function make(ctx, parent, root, extra)
           local builder = toolkit.SpinboxBuilder.begin()
             :label(tostring(opts.label or ""))
             :items(labels)
-            :currentItem(index)
+            :current_item(index)
             :size(absSize(opts.width or 360, opts.height or 32))
-          builder:onChanged(function(_, picked)
+          builder:on_changed(function(_, picked)
             if type(picked) ~= "number" or not labels[picked] then return end
             if opts.onChange then opts.onChange(values[picked], picked, labels[picked]) end
           end)
@@ -1114,14 +1114,14 @@ local function make(ctx, parent, root, extra)
       local ok, el = pcall(function()
         local box = toolkit.RectangleBuilder.begin()
           :color(function() return util.hex(toolkit, item.props.value) end)
-          :borderColor(function() return util.hex(toolkit, opts.border or colors.border) end)
-          :borderThickness(opts.border_width or 1)
+          :border_color(function() return util.hex(toolkit, opts.border or colors.border) end)
+          :border_thickness(opts.border_width or 1)
           :rounding(radius)
           :size(absSize(w, h))
           :commence()
         if opts.onClick then
-          box:setReceivesMouse(true)
-          box:setMouseButton(function(btn, down)
+          box:set_receives_mouse(true)
+          box:set_mouse_button(function(btn, down)
             if btn == 1 and down then opts.onClick(item.props.value) end
           end)
         end

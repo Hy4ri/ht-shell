@@ -31,7 +31,7 @@ Wallpaper.scanPaths = function()
   return {table.unpack(files)}
 end
 local active
-local backend = {addTimer = function(_, delay, fn)
+local backend = {add_timer = function(_, delay, fn)
   assert(not active, "overlapping timers")
   local timer = { delay = delay, fn = fn }
   function timer:cancel() assert(active == self); active = nil end
@@ -118,15 +118,15 @@ assert(not active)
 Wallpaper.fileReadable = function(path) return path ~= "missing" end
 local added, rebuilt = 0, 0
 local img, builder = {}, {}
-for _, method in ipairs({"path", "fitMode", "size"}) do
+for _, method in ipairs({"path", "fit_mode", "size"}) do
   builder[method] = function(self) return self end
 end
 builder.commence = function() return img end
 img.rebuild = function() rebuilt = rebuilt + 1; return builder end
 local wp = setmetatable({ctx = {ht = {
-  dynamicSize = function() return {} end,
+  dynamic_size = function() return {} end,
   ImageBuilder = {begin = function() return builder end},
-}}, port = "one", spec = {}, bg = {addChild = function(_, child)
+}}, port = "one", spec = {}, bg = {add_child = function(_, child)
   assert(child == img)
   added = added + 1
 end}}, Wallpaper)

@@ -173,43 +173,43 @@ function TrayMenu:render()
   -- Rebuild card geometry & position
   local cardBg = util.hex(ht, colors.sec_bg)
   local cardBorder = util.hex(ht, colors.border)
-  pcall(function() self.backdrop:clearChildren() end)
+  pcall(function() self.backdrop:clear_children() end)
 
   self.card = ht.RectangleBuilder.begin()
     :color(function() return cardBg end)
-    :borderColor(function() return cardBorder end)
-    :borderThickness(1)
+    :border_color(function() return cardBorder end)
+    :border_thickness(1)
     :rounding(theme.from(self.ctx))
-    :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, cardW, cardH))
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, cardW, cardH))
     :commence()
-  self.card:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-  self.card:setAbsolutePosition(ht.vec2(x, y))
-  self.card:setReceivesMouse(true)
-  self.card:setMouseButton(function() end)
-  self.backdrop:addChild(self.card)
+  self.card:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  self.card:set_absolute_position(ht.vec2(x, y))
+  self.card:set_receives_mouse(true)
+  self.card:set_mouse_button(function() end)
+  self.backdrop:add_child(self.card)
 
   local container
   if needScroll then
     local scroll = ht.ScrollAreaBuilder.begin()
-      :scrollY(true)
-      :showScrollbar(true)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :scroll_y(true)
+      :show_scrollbar(true)
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
       :commence()
-    scroll:setMargin(PAD)
-    self.card:addChild(scroll)
+    scroll:set_margin(PAD)
+    self.card:add_child(scroll)
 
     container = ht.ColumnLayoutBuilder.begin()
       :gap(GAP)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0))
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0))
       :commence()
-    scroll:addChild(container)
+    scroll:add_child(container)
   else
     container = ht.ColumnLayoutBuilder.begin()
       :gap(GAP)
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
       :commence()
-    container:setMargin(PAD)
-    self.card:addChild(container)
+    container:set_margin(PAD)
+    self.card:add_child(container)
   end
 
   local rowBg = util.hex(ht, colors.transparent)
@@ -230,52 +230,52 @@ function TrayMenu:render()
         if pressed then return rowAct end
         return hovered and rowHov or rowBg
       end)
-      :borderThickness(0)
+      :border_thickness(0)
       :rounding(theme.from(self.ctx))
-      :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, rowW, ROW_H))
+      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, rowW, ROW_H))
       :commence()
-    pcall(function() row:animateColor(ht.Animation.Fast) end)
+    pcall(function() row:animate_color(ht.Animation.fast) end)
 
     local inner = ht.NullBuilder.begin()
-      :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
       :commence()
-    inner:setMargin(8)
-    row:addChild(inner)
+    inner:set_margin(8)
+    row:add_child(inner)
 
     local lblCol = opts.muted and fgMuted or (enabled and fgNorm or fgMuted)
     local lbl = ht.TextBuilder.begin()
       :text(labelText)
       :color(function() return lblCol end)
-      :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
-      :clampSize(ht.vec2(rowW - (opts.arrow and 28 or 16), 18))
+      :font_size(ht.font_size(ht.HT_FONT_SMALL))
+      :clamp_size(ht.vec2(rowW - (opts.arrow and 28 or 16), 18))
       :commence()
-    lbl:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-    lbl:setPositionFlag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-    inner:addChild(lbl)
+    lbl:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+    lbl:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+    inner:add_child(lbl)
 
     if opts.arrow then
       local arr = ht.TextBuilder.begin()
         :text(">")
         :color(function() return fgMuted end)
-        :fontSize(ht.fontSize(ht.HT_FONT_SMALL))
+        :font_size(ht.font_size(ht.HT_FONT_SMALL))
         :commence()
-      arr:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-      arr:setPositionFlag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
-      inner:addChild(arr)
+      arr:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+      arr:set_position_flag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+      inner:add_child(arr)
     end
 
     if enabled and opts.onClick then
-      row:setReceivesMouse(true)
-      row:setMouseEnter(function()
+      row:set_receives_mouse(true)
+      row:set_mouse_enter(function()
         hovered = true
         row:rebuild():commence()
       end)
-      row:setMouseLeave(function()
+      row:set_mouse_leave(function()
         hovered = false
         pressed = false
         row:rebuild():commence()
       end)
-      row:setMouseButton(function(btn, down)
+      row:set_mouse_button(function(btn, down)
         if btn ~= 1 then return end
         pressed = down and true or false
         row:rebuild():commence()
@@ -283,7 +283,7 @@ function TrayMenu:render()
       end)
     end
 
-    container:addChild(row)
+    container:add_child(row)
   end
 
   if hasBack then
@@ -299,17 +299,17 @@ function TrayMenu:render()
     for _, entry in ipairs(entries) do
       if entry.type == "separator" then
         local wrap = ht.NullBuilder.begin()
-          :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, rowW, SEP_H))
+          :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, rowW, SEP_H))
           :commence()
         local line = ht.RectangleBuilder.begin()
           :color(function() return sepCol end)
-          :borderThickness(0)
-          :size(ht.dynamicSize(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, rowW - 8, 1))
+          :border_thickness(0)
+          :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, rowW - 8, 1))
           :commence()
-        line:setPositionMode(ht.HT_POSITION_ABSOLUTE)
-        line:setPositionFlag(ht.HT_POSITION_FLAG_CENTER, true)
-        wrap:addChild(line)
-        container:addChild(wrap)
+        line:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+        line:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+        wrap:add_child(line)
+        container:add_child(wrap)
       else
         addOption(formatLabel(entry), {
           enabled = entry.enabled ~= false,
@@ -327,7 +327,7 @@ function TrayMenu:render()
     end
   end
 
-  self.backdrop:forceReposition()
+  self.backdrop:force_reposition()
 end
 
 function TrayMenu:toggleItemMenu(output, item)
@@ -352,39 +352,39 @@ function TrayMenu:showItemMenu(output, item)
 
   self.win = assert(ht.WindowBuilder.begin()
     :type(ht.HT_WINDOW_LAYER)
-    :appTitle("ht-tray-menu")
-    :appClass("ht-tray-menu")
-    :preferredOutput(output)
-    :preferredSize(ht.vec2(0, 0))
+    :app_title("ht-tray-menu")
+    :app_class("ht-tray-menu")
+    :preferred_output(output)
+    :preferred_size(ht.vec2(0, 0))
     :layer(LAYER_OVERLAY)
     :anchor(ANCHOR_ALL)
-    :exclusiveZone(-1)
-    :kbInteractive(1)
+    :exclusive_zone(-1)
+    :kb_interactive(1)
     :commence())
 
   local transparent = util.hex(ht, colors.transparent)
   self.backdrop = ht.RectangleBuilder.begin()
     :color(function() return transparent end)
-    :borderThickness(0)
-    :size(ht.dynamicSize(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+    :border_thickness(0)
+    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
     :commence()
-  self.backdrop:setReceivesMouse(true)
-  self.backdrop:setMouseButton(function(_, down)
+  self.backdrop:set_receives_mouse(true)
+  self.backdrop:set_mouse_button(function(_, down)
     if down then self:close() end
   end)
-  self.win:root():addChild(self.backdrop)
+  self.win:root():add_child(self.backdrop)
 
-  self.conns[#self.conns + 1] = self.win:onKeyboardKey(function(ev)
+  self.conns[#self.conns + 1] = self.win:on_keyboard_key(function(ev)
     if not ev.down then return end
-    if ev.xkbKeysym == KEY_ESCAPE then
+    if ev.xkb_keysym == KEY_ESCAPE then
       self:close()
-    elseif ev.xkbKeysym == KEY_BACKSPACE then
+    elseif ev.xkb_keysym == KEY_BACKSPACE then
       self:popMenu()
     end
   end)
-  self.conns[#self.conns + 1] = self.win:onLayerClosed(function() self:close() end)
+  self.conns[#self.conns + 1] = self.win:on_layer_closed(function() self:close() end)
   if output then
-    self.conns[#self.conns + 1] = output:onRemoved(function() self:close() end)
+    self.conns[#self.conns + 1] = output:on_removed(function() self:close() end)
   end
 
   self.opened = true

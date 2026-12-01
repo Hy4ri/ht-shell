@@ -47,7 +47,7 @@ local function render(w, st)
         content = w:badge(icons.pick(custom, "music", "music"), empty, { color = colors.muted }),
       })
       local box = w:box(0)
-      box:addChild(it.el)
+      box:add_child(it.el)
       w:setContent(box)
     end
     return
@@ -77,7 +77,7 @@ local function render(w, st)
   local box = w:box(w.opts.gap)
 
   if showControls then
-    box:addChild(w:item({
+    box:add_child(w:item({
       name = "prev",
       data = { action = "prev" },
       padding = w.opts.control_padding,
@@ -86,7 +86,7 @@ local function render(w, st)
         color = canPrev and colors.sec_fg or colors.muted,
       }),
     }).el)
-    box:addChild(w:item({
+    box:add_child(w:item({
       name = "play_pause",
       data = { action = "play_pause" },
       padding = w.opts.control_padding,
@@ -95,7 +95,7 @@ local function render(w, st)
         color = playing and colors.fg or colors.sec_fg,
       }),
     }).el)
-    box:addChild(w:item({
+    box:add_child(w:item({
       name = "next",
       data = { action = "next" },
       padding = w.opts.control_padding,
@@ -106,7 +106,7 @@ local function render(w, st)
     }).el)
   end
 
-  box:addChild(w:item({
+  box:add_child(w:item({
     name = "info",
     data = { action = "panel" },
     padding = w.opts.item_padding,

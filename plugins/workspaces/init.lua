@@ -27,7 +27,7 @@ local function render(w, st)
           animate = w.opts.animate,
           tooltip = w.opts.tooltips and (ws.windows .. " window(s)") or nil,
         })
-        box:addChild(it.el)
+        box:add_child(it.el)
       end
     end
     w:setContent(box)

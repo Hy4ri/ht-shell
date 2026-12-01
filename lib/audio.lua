@@ -241,7 +241,7 @@ local function schedulePoll()
   end
   if not ctx or not ctx.backend then return end
   local ms = panelOpen and (cfg.panel_poll_ms or 1000) or (cfg.poll_ms or 2000)
-  pollTimer = ctx.backend:addTimer(ms, function()
+  pollTimer = ctx.backend:add_timer(ms, function()
     pollTimer = nil
     M.refresh(false)
     schedulePoll()
@@ -320,12 +320,12 @@ local function applyOptimisticVolume(t, clamped)
 end
 
 local function scheduleDeferredRefresh(delayMs)
-  if not (ctx and ctx.backend and ctx.backend.addTimer) then return end
+  if not (ctx and ctx.backend and ctx.backend.add_timer) then return end
   if refreshTimer then
     pcall(function() refreshTimer:cancel() end)
     refreshTimer = nil
   end
-  refreshTimer = ctx.backend:addTimer(delayMs or 200, function()
+  refreshTimer = ctx.backend:add_timer(delayMs or 200, function()
     refreshTimer = nil
     M.refresh(false)
   end)
@@ -340,10 +340,10 @@ function M.setVolume(target, pct)
 
   applyOptimisticVolume(t, clamped)
 
-  if ctx and ctx.backend and ctx.backend.addTimer then
+  if ctx and ctx.backend and ctx.backend.add_timer then
     pendingVolumes[t] = val
     if not volumeTimers[t] then
-      volumeTimers[t] = ctx.backend:addTimer(35, function()
+      volumeTimers[t] = ctx.backend:add_timer(35, function()
         volumeTimers[t] = nil
         local latest = pendingVolumes[t]
         pendingVolumes[t] = nil

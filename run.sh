@@ -9,9 +9,8 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/ht-bar"
 DOTS_LOCK="$HERE/../../../nix/flake.lock"
 
-# hyprtoolkit-lua's own flake.lock pins a hyprtoolkit that fails to link
-# (UPSTREAM.md #2); 9b4e630 is the revision that builds.
-HYPRTOOLKIT_REV="9b4e630443c64026e0d2f28f2e6fb934ea45c2f2"
+# Pin hyprtoolkit a543b335 (includes Dec 1 PR #190 & #192 fixes) on top of hyprtoolkit-lua.
+HYPRTOOLKIT_REV="a543b335fa6fdaf660088af08848ab7bcca3382e"
 
 # Use the system's nixpkgs: the flake's own nixpkgs has an older glibc than the
 # host Mesa in /run/opengl-driver, and GBM init aborts (UPSTREAM.md #8).

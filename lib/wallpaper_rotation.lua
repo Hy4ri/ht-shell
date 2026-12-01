@@ -70,7 +70,7 @@ function Rotation:sync()
   if seconds == 0 then return end
 
   local timer
-  timer = self.app.ctx.backend:addTimer(seconds * 1000, function()
+  timer = self.app.ctx.backend:add_timer(seconds * 1000, function()
     if self.timer ~= timer then return end
     self.timer = nil
     local ok, err = pcall(self.tick, self)

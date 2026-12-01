@@ -142,16 +142,16 @@ end
 local function scheduleCountdown()
   cancelCountdown()
   if not backendRef or not state.manual or not state.expires_at_ms then return end
-  countdownTimer = backendRef:addTimer(1000, function()
+  countdownTimer = backendRef:add_timer(1000, function()
     countdownTimer = nil
     if not state.manual or not state.expires_at_ms then return end
-    local leftMs = state.expires_at_ms - util.monoMs()
-    if leftMs <= 0 then
+    local left_ms = state.expires_at_ms - util.monoMs()
+    if left_ms <= 0 then
       M.setManual(false)
       hypr.notify("Idle inhibit timer finished")
       return
     end
-    state.remaining_sec = math.ceil(leftMs / 1000)
+    state.remaining_sec = math.ceil(left_ms / 1000)
     recompute()
     notify()
     scheduleCountdown()
@@ -204,7 +204,7 @@ local function scheduleLogindRefresh()
     return
   end
   if refreshDebounce then return end
-  refreshDebounce = backendRef:addTimer(120, function()
+  refreshDebounce = backendRef:add_timer(120, function()
     refreshDebounce = nil
     fetchLogindInhibitors()
   end)

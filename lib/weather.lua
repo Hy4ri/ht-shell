@@ -618,10 +618,10 @@ local function fetchJsonAsync(url, gen, onDone)
       onDone(nil, "request timed out")
       return
     end
-    req.pollTimer = backendRef:addTimer(POLL_INTERVAL_MS, poll)
+    req.pollTimer = backendRef:add_timer(POLL_INTERVAL_MS, poll)
   end
 
-  req.pollTimer = backendRef:addTimer(POLL_INTERVAL_MS, poll)
+  req.pollTimer = backendRef:add_timer(POLL_INTERVAL_MS, poll)
 end
 
 -- ============================================================================
@@ -636,7 +636,7 @@ end
 local function scheduleNext(ms)
   if not backendRef then return end
   cancelTimers()
-  refreshTimer = backendRef:addTimer(ms, function()
+  refreshTimer = backendRef:add_timer(ms, function()
     refreshTimer = nil
     M.refresh(false)
   end)

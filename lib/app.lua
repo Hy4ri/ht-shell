@@ -34,7 +34,7 @@ local surfaces = {
 
 local function resolveOutput(backend, explicit, preferFocused)
   if explicit then return explicit end
-  local outputs = backend:getOutputs()
+  local outputs = backend:get_outputs()
   local focused = preferFocused and hypr.state and hypr.state.focused
   if focused and focused ~= "" then
     for _, output in ipairs(outputs) do
@@ -96,9 +96,9 @@ end
 
 local function mountOutputs(app)
   local backend = app.ctx.backend
-  for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
+  for _, output in ipairs(backend:get_outputs()) do attachOutput(app, output) end
   app.wallpaperRotation:sync()
-  app.outputConnection = backend:onOutputAdded(function(output)
+  app.outputConnection = backend:on_output_added(function(output)
     attachOutput(app, output)
     app.wallpaperRotation:sync()
     nightlight.reapply()
@@ -112,45 +112,45 @@ local M = {}
 -- change must re-apply the var before the bar is rebuilt.
 local function paletteDefaultFont(palette)
   if not palette or not palette.var then return "Sans Serif" end
-  local ok, family = pcall(function() return palette:var("fontFamily") end)
+  local ok, family = pcall(function() return palette:var("font_family") end)
   if ok and type(family) == "string" and family ~= "" then return family end
   return "Sans Serif"
 end
 
 local function applyFont(palette, defaultFamily, family)
-  if not palette or not palette.setVar then return end
-  pcall(function() palette:setVar("fontFamily", family or defaultFamily) end)
+  if not palette or not palette.set_var then return end
+  pcall(function() palette:set_var("font_family", family or defaultFamily) end)
 end
 
 local function applyPalette(palette, ht, radius)
-  if not palette or not palette.setColor or not ht then return end
+  if not palette or not palette.set_color or not ht then return end
   local map = {
     background = colors.sec_bg,
     base = colors.bg_deep,
-    alternateBase = colors.surface,
+    alternate_base = colors.surface,
     text = colors.fg,
-    brightText = colors.fg,
-    linkText = colors.accent,
+    bright_text = colors.fg,
+    link_text = colors.accent,
     accent = colors.accent,
-    accentSecondary = colors.accent,
+    accent_secondary = colors.accent,
   }
   for name, hex in pairs(map) do
     local c = util.hex(ht, hex)
-    if c then pcall(function() palette:setColor(name, c) end) end
+    if c then pcall(function() palette:set_color(name, c) end) end
   end
-  if palette.setVar then
+  if palette.set_var then
     pcall(function()
-      palette:setVar("bigRounding", radius)
-      palette:setVar("smallRounding", radius)
-      palette:setVar("fontSize", 14)
-      palette:setVar("smallFontSize", 12)
-      palette:setVar("h3Size", 16)
+      palette:set_var("big_rounding", radius)
+      palette:set_var("small_rounding", radius)
+      palette:set_var("font_size", 14)
+      palette:set_var("small_font_size", 12)
+      palette:set_var("h3_size", 16)
     end)
   end
 end
 
 function M.start(ht, backend, config, trace, preferences)
-  local palette = backend:getPalette()
+  local palette = backend:get_palette()
   local defaultFont = paletteDefaultFont(palette)
   applyPalette(palette, ht, theme.from(config))
   applyFont(palette, defaultFont, config.font and config.font.family)
@@ -230,7 +230,7 @@ function M.start(ht, backend, config, trace, preferences)
       if app.panel then app.panel:close() end
       for _, bar in pairs(app.bars) do bar:destroy() end
     else
-      for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
+      for _, output in ipairs(backend:get_outputs()) do attachOutput(app, output) end
     end
     return true
   end
@@ -294,7 +294,7 @@ function M.start(ht, backend, config, trace, preferences)
     end
 
     if rebuildBar or rebuildWallpaper or startRotation then
-      for _, output in ipairs(backend:getOutputs()) do attachOutput(app, output) end
+      for _, output in ipairs(backend:get_outputs()) do attachOutput(app, output) end
     end
     app.wallpaperRotation:sync()
   end
