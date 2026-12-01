@@ -1,13 +1,14 @@
 -- Clipboard history service for ht-shell.
--- Captures text and image copies via `wl-paste --watch lib/clipboard_watch.sh`,
--- persists history under $XDG_STATE_HOME/ht-shell/clipboard/, and notifies
--- subscribers with zero-fork seq polling.
+-- Read-only history snapshots and commands for the session clipboard daemon.
 local util = require("lib.util")
 
 local M = {}
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)") or "./lib/"
-local WATCH_SCRIPT = here .. "clipboard_watch.sh"
+local daemonLib = os.getenv("HT_CLIPBOARD_WAYLAND_LIB")
+local sockOk, socket = pcall(require, "unixsock")
+local nextLaunch = 0
+local settingsDirty = true
 
 local EXT_BY_MIME = {
   ["image/png"]  = "png",
@@ -60,16 +61,6 @@ local function readTrimmed(path)
   if not s then return nil end
   local trimmed = s:gsub("^%s+", ""):gsub("%s+$", "")
   return trimmed
-end
-
-local function writeAtomic(path, content)
-  local tmp = path .. ".tmp"
-  local f = io.open(tmp, "w")
-  if not f then return false end
-  f:write(content)
-  f:close()
-  os.rename(tmp, path)
-  return true
 end
 
 local function notify()
@@ -195,7 +186,7 @@ local function loadIndex()
     for line in f:lines() do
       local id, kind, mime, bytes, ts, hash, w, h, prev =
         line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]+)\t([^\t]*)\t([^\t]*)\t?(.*)$")
-      if id and kind and mime and hash then
+      if id and id:match("^%d+_%x+$") and kind and mime and hash then
         local item = {
           id = id,
           kind = kind,
@@ -218,38 +209,59 @@ local function loadIndex()
 
   state.items = items
   state.count = #items
-  state.current_hash = readTrimmed(storeDir .. "/current.hash")
 end
 
-local function saveIndexAndBump()
-  if not storeDir then return end
-  local buf = {}
-  for _, item in ipairs(state.items) do
-    buf[#buf + 1] = string.format(
-      "%s\t%s\t%s\t%d\t%d\t%s\t%d\t%d\t%s\n",
-      item.id,
-      item.kind,
-      item.mime,
-      item.bytes or 0,
-      item.timestamp or 0,
-      item.hash or "",
-      item.width or 0,
-      item.height or 0,
-      (item.preview or ""):gsub("[\r\n\t]", " ")
-    )
+local function connect()
+  if not sockOk or not storeDir then return nil end
+  return socket.connect(storeDir .. "/daemon.sock")
+end
+
+local function send(fd, message)
+  local line = message .. "\n"
+  return socket.send(fd, line) == #line
+end
+
+local function limits()
+  local function clamped(key, fallback, max)
+    return math.floor(math.max(1, math.min(max, tonumber(cfgRef[key]) or fallback)))
   end
-  writeAtomic(storeDir .. "/index.tsv", table.concat(buf))
-  local seq = tonumber(readTrimmed(storeDir .. "/seq")) or 0
-  seq = seq + 1
-  writeAtomic(storeDir .. "/seq", tostring(seq) .. "\n")
-  lastSeq = seq
+  return clamped("max_items", 100, 2000), clamped("max_bytes", 20 * 1024 * 1024, 100 * 1024 * 1024)
+end
+
+local function checkDaemon()
+  local fd = connect()
+  if fd then
+    if settingsDirty then
+      local count, bytes = limits()
+      settingsDirty = not send(fd, string.format("limits %d %d", count, bytes))
+    end
+    socket.close(fd)
+    return true
+  end
+  if not sockOk or not daemonLib then
+    return false, "Start ht-shell with run.sh to enable clipboard history"
+  end
+  local now = util.monoMs()
+  if now >= nextLaunch then
+    nextLaunch = now + 15000
+    local count, bytes = limits()
+    local quote = util.shellQuote
+    local cmd = string.format("python3 %s %s %s %d %d </dev/null >/dev/null &",
+      quote(here .. "clipboardd.py"), quote(storeDir), quote(daemonLib), count, bytes)
+    os.execute(cmd)
+  end
+  return false, "Clipboard daemon is not connected"
 end
 
 local function checkSeq(force)
   if not storeDir then return end
+  local available, err = checkDaemon()
   local seq = tonumber(readTrimmed(storeDir .. "/seq")) or 0
-  if force or seq ~= lastSeq then
+  local current = readTrimmed(storeDir .. "/current.hash")
+  state.current_hash = current ~= "" and current or nil
+  if force or seq ~= lastSeq or available ~= state.available or err ~= state.last_error then
     lastSeq = seq
+    state.available, state.last_error = available, err
     loadIndex()
     notify()
   end
@@ -282,82 +294,52 @@ function M.refresh()
   return state
 end
 
-function M.copy(id, cb)
-  local target = nil
-  for _, item in ipairs(state.items) do
-    if item.id == id then
-      target = item
-      break
+local function command(message, callback)
+  local fd = connect()
+  if not fd then
+    if callback then callback(false, "Clipboard daemon is not connected") end
+    return false
+  end
+  local sent = send(fd, message)
+  if not sent or not callback then
+    socket.close(fd)
+    if callback then callback(false, "Clipboard command could not be sent") end
+    return sent
+  end
+  socket.set_nonblock(fd, true)
+  local reply, attempts = "", 0
+  local function readReply()
+    attempts = attempts + 1
+    local data, err = socket.recv(fd, 16)
+    reply = reply .. (data or "")
+    if not reply:find("\n", 1, true) and (err == "EAGAIN" or (data and #data > 0))
+      and attempts < 40 and backendRef then
+      backendRef:add_timer(25, readReply)
+      return
     end
+    socket.close(fd)
+    if reply == "ok\n" then callback(true) else callback(false, "Clipboard command failed") end
   end
-  if not target then
-    if cb then cb(false, "Entry not found") end
-    return false
-  end
-  local path = M.itemPath(target)
-  if not fileExists(path) then
-    if cb then cb(false, "Stored payload missing") end
-    return false
-  end
-
-  -- Suppress self-reorder when our watcher sees this wl-copy selection.
-  writeAtomic(storeDir .. "/suppress.hash", string.format("%s\t%d\n", target.hash, os.time()))
-  writeAtomic(storeDir .. "/current.hash", target.hash .. "\n")
-  state.current_hash = target.hash
-
-  local cmd = string.format(
-    "wl-copy --type %s < %s",
-    util.shellQuote(target.mime),
-    util.shellQuote(path)
-  )
-  util.spawn(cmd)
-  notify()
-  if cb then cb(true) end
+  readReply()
   return true
+end
+
+local function validId(id)
+  return type(id) == "string" and id:match("^%d+_%x+$") ~= nil
+end
+
+function M.copy(id, cb)
+  if validId(id) then return command("copy " .. id, cb) end
+  if cb then cb(false, "Invalid entry") end
+  return false
 end
 
 function M.delete(id)
-  if not id or not storeDir then return false end
-  local removed = nil
-  local kept = {}
-  for _, item in ipairs(state.items) do
-    if item.id == id and not removed then
-      removed = item
-    else
-      kept[#kept + 1] = item
-    end
-  end
-  if not removed then return false end
-
-  local payload = M.itemPath(removed)
-  if payload then os.remove(payload) end
-  os.remove(storeDir .. "/thumbs/" .. removed.id .. ".png")
-
-  state.items = kept
-  state.count = #kept
-  if state.current_hash == removed.hash then
-    state.current_hash = nil
-    os.remove(storeDir .. "/current.hash")
-  end
-  saveIndexAndBump()
-  notify()
-  return true
+  return validId(id) and command("delete " .. id)
 end
 
 function M.clear()
-  if not storeDir then return false end
-  for _, item in ipairs(state.items) do
-    local payload = M.itemPath(item)
-    if payload then os.remove(payload) end
-    os.remove(storeDir .. "/thumbs/" .. item.id .. ".png")
-  end
-  state.items = {}
-  state.count = 0
-  state.current_hash = nil
-  os.remove(storeDir .. "/current.hash")
-  saveIndexAndBump()
-  notify()
-  return true
+  return command("clear")
 end
 
 function M.get()
@@ -378,54 +360,16 @@ function M.subscribe(fn)
   end
 end
 
-local function startWatcher()
-  local check = util.capture("command -v wl-paste wl-copy 2>/dev/null")
-  if not check:find("wl-paste", 1, true) or not check:find("wl-copy", 1, true) then
-    state.available = false
-    state.last_error = "wl-clipboard (wl-paste / wl-copy) not found"
-    util.log("warn", "clipboard: %s", state.last_error)
-    return
-  end
-
-  state.available = true
-  state.last_error = nil
-
-  os.execute("chmod +x " .. util.shellQuote(WATCH_SCRIPT) .. " 2>/dev/null")
-
-  local pidFile = storeDir .. "/watcher.pid"
-  local oldPid = tonumber(readTrimmed(pidFile))
-  if oldPid and oldPid > 1 then
-    local cmdline = readTrimmed(string.format("/proc/%d/cmdline", oldPid))
-    if cmdline and cmdline:find("clipboard_watch.sh", 1, true) then
-      os.execute(string.format("kill %d 2>/dev/null", oldPid))
-    end
-  end
-
-  local launch = string.format(
-    "wl-paste --watch %s %s %d %d >/dev/null 2>&1 & echo $! > %s",
-    util.shellQuote(WATCH_SCRIPT),
-    util.shellQuote(storeDir),
-    tonumber(cfgRef.max_items) or 100,
-    tonumber(cfgRef.max_bytes) or (20 * 1024 * 1024),
-    util.shellQuote(pidFile)
-  )
-  os.execute(launch)
-end
-
 function M.configure(cfg)
   cfgRef = util.merge(cfgRef, cfg)
-  startWatcher()
+  settingsDirty = true
   checkSeq(true)
 end
 
 function M.init(backend, cfg)
   backendRef = backend
-  if type(cfg) == "table" then
-    cfgRef = util.merge(cfgRef, cfg)
-  end
+  if type(cfg) == "table" then cfgRef = util.merge(cfgRef, cfg) end
   storeDir = resolveStoreDir()
-  os.execute("mkdir -p " .. util.shellQuote(storeDir .. "/items") .. " " .. util.shellQuote(storeDir .. "/thumbs"))
-  startWatcher()
   checkSeq(true)
   schedulePoll()
 end

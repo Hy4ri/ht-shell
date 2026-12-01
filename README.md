@@ -41,6 +41,25 @@ Turning rotation off keeps the current image until you pick another or restart.
 New or removed files are picked up on the next folder refresh (at most one scan
 per minute while rotating).
 
+## Clipboard history
+
+`./run.sh` starts ht-shell's own clipboard daemon on-demand. It watches the regular
+Wayland selection through `ext-data-control-v1`, holds restored selections across bar
+restarts, and exits with the compositor. It does not need `wl-paste`, `wl-copy`, or
+`cliphist` for history. Other features may still use `wl-copy`.
+
+The daemon requires Python 3.11+ and a compositor exposing `ext-data-control-v1`
+(such as Hyprland). `run.sh` builds its shim with a C compiler, libwayland-client
+headers, and `wayland-scanner` (with a Nix fallback). ImageMagick is optional for
+thumbnail generation. History stays in `${XDG_STATE_HOME:-$HOME/.local/state}/ht-shell/clipboard`;
+existing ht-shell entries are kept. Separate Wayland test sessions should use a separate
+`XDG_STATE_HOME` so they do not share a daemon or history.
+
+The panel scrolls through all retained clips. Settings control the number of entries and
+per-item size. Text, PNG, WebP, JPEG, GIF, and BMP are supported. Primary selection and
+copies explicitly flagged with a password-manager hint are not stored. Unflagged copies
+are stored locally on disk, so do not assume arbitrary secret copies are hidden.
+
 ## Layout
 
 `layout.start` / `center` / `end` are lists of enabled plugin ids. Each id appears once.

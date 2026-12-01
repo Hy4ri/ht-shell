@@ -66,5 +66,49 @@ build_c_helper filewatch "" "${1:-}"
 build_c_helper text_layout "-ldl" "${1:-}"
 build_c_helper screenshot_render "-ldl -lm" "${1:-}"
 
+# Build the clipboard protocol shim once per source revision, so another
+# worktree cannot replace a module used by the current session.
+build_clipboard_shim() (
+  set -euo pipefail
+  local src="$HERE/lib/clipboard_wayland.c"
+  local xml="$HERE/lib/protocols/ext-data-control-v1.xml"
+  local key out tmp
+  key="$(cat "$src" "$xml" | sha256sum | cut -c1-16)"
+  out="$CACHE/clipboard-wayland-$key.so"
+  if [[ ! -f "$out" || "${1:-}" == "--rebuild" ]]; then
+    mkdir -p "$CACHE"
+    tmp="$(mktemp -d "$CACHE/.clipboard-build.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+    local -a scanner=(wayland-scanner) compiler=(cc)
+    if ! command -v wayland-scanner >/dev/null; then
+      scanner=(nix shell nixpkgs#wayland-scanner -c wayland-scanner)
+    fi
+    if ! command -v cc >/dev/null || ! pkg-config --exists wayland-client; then
+      compiler=(nix shell nixpkgs#gcc nixpkgs#pkg-config nixpkgs#wayland.dev -c sh -c
+        'cc $(pkg-config --cflags wayland-client) "$@" $(pkg-config --libs wayland-client)' sh)
+    else
+      # shellcheck disable=SC2207
+      compiler+=($(pkg-config --cflags wayland-client))
+    fi
+    "${scanner[@]}" client-header "$xml" "$tmp/ext-data-control-v1.h" >&2 || return 1
+    "${scanner[@]}" private-code "$xml" "$tmp/ext-data-control-v1.c" >&2 || return 1
+    local -a link=()
+    if [[ "${compiler[0]}" == cc ]]; then
+      # shellcheck disable=SC2207
+      link=($(pkg-config --libs wayland-client))
+    fi
+    "${compiler[@]}" -O2 -Wall -Wextra -Werror -shared -fPIC -I"$tmp" \
+      "$src" "$tmp/ext-data-control-v1.c" -o "$tmp/shim.so" "${link[@]}" >&2 || return 1
+    mv -f "$tmp/shim.so" "$out" || return 1
+  fi
+  printf '%s\n' "$out"
+)
+
+if command -v python3 >/dev/null && HT_CLIPBOARD_WAYLAND_LIB="$(build_clipboard_shim "${1:-}")"; then
+  export HT_CLIPBOARD_WAYLAND_LIB
+else
+  echo "ht-bar: clipboard daemon unavailable (requires Python 3.11+ and the Wayland client build tools)" >&2
+fi
+
 export LUA_CPATH="$CACHE/?.so;${LUA_CPATH:-}"
 exec "$CACHE/result/bin/hyprtoolkit-lua" "$HERE/main.lua"
