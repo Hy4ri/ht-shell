@@ -708,10 +708,10 @@ local function make(ctx, parent, root, extra)
     local click = nil
     if opts.enabled ~= false then click = opts.onClick end
     local navEntry, focusedFn
+    local gridNav = opts.navIndex and (extra.gridNav or owner._nav)
     if opts.enabled ~= false then
-      if extra.gridNav and opts.navIndex then
-        local gnav, idx = extra.gridNav, opts.navIndex
-        focusedFn = function() return gnav.index == idx end
+      if gridNav and gridNav.repaints then
+        focusedFn = function() return gridNav.index == opts.navIndex end
       elseif view._nav then
         local top = #view._nodes == 0 and 0 or (view:measureContentHeight() + view._gap)
         navEntry = { onClick = click, onNavigate = opts.onNavigate, top = top, height = opts.height or 36 }
@@ -747,8 +747,8 @@ local function make(ctx, parent, root, extra)
         preview = opts.preview,
         onHover = opts.onHover,
       })
-      if extra.gridNav and opts.navIndex then
-        extra.gridNav.repaints[opts.navIndex] = repaint
+      if gridNav and gridNav.repaints then
+        gridNav.repaints[opts.navIndex] = repaint
       elseif navEntry then
         navEntry.repaint = repaint
       end
@@ -888,6 +888,7 @@ local function make(ctx, parent, root, extra)
     if count < 1 then return end
     local toolkit = ht()
     local width, gap = opts.width, opts.gap or 0
+    local rowGap = opts.rowGap or gap
     local rowH = opts.rowHeight
     local stride = rowH + gap
     local height = math.min(opts.height, count * stride - gap + 4)
@@ -901,7 +902,7 @@ local function make(ctx, parent, root, extra)
       nav = {
         cols = cols,
         count = total,
-        index = total > 0 and 1 or 0,
+        index = total > 0 and navOpts.initialFocus ~= false and 1 or 0,
         repaints = {},
         onActivate = navOpts.onActivate,
       }
@@ -912,7 +913,7 @@ local function make(ctx, parent, root, extra)
         if nextIdx == oldIdx then return true end
         self.index = nextIdx
         local rowIdx = math.ceil(nextIdx / self.cols)
-        if list and list.scroll then
+        if list and list.scroll and rowIdx <= count then
           pcall(Modal.revealRow, list, rowIdx, rowH, gap)
           if paint then
             local okY, pos = pcall(function() return list.scroll:get_current_scroll() end)
@@ -930,6 +931,7 @@ local function make(ctx, parent, root, extra)
         elseif sym == Modal.KEY.RIGHT then
           return self:select(self.index + 1)
         elseif sym == Modal.KEY.UP then
+          if self.index == 0 then return self:select(1) end
           if self.index <= self.cols then return true end
           return self:select(self.index - self.cols)
         elseif sym == Modal.KEY.DOWN then
@@ -958,7 +960,7 @@ local function make(ctx, parent, root, extra)
     if not toolkit or not body then
       local visible = math.min(count, math.ceil(height / math.max(1, stride)) + 1)
       for i = 1, visible do
-        render(make(ctx, nil, owner, { kind = "row", gap = gap, gridNav = nav }), i)
+        render(make(ctx, nil, owner, { kind = "row", gap = rowGap, gridNav = nav }), i)
       end
       return
     end
@@ -968,8 +970,20 @@ local function make(ctx, parent, root, extra)
     })
     local rows = {}
     for i = 1, count do
-      local row = toolkit.RowLayoutBuilder.begin():gap(gap):size(absSize(contentW, rowH)):commence()
-      list.column:add_child(row)
+      local inset = opts.rowBg and (opts.rowInset or 0) or 0
+      local row = toolkit.RowLayoutBuilder.begin():gap(rowGap):size(absSize(contentW - 2 * inset, rowH)):commence()
+      if opts.rowBg then
+        local ink = util.hex(toolkit, opts.rowBg)
+        local card = toolkit.RectangleBuilder.begin()
+          :size(absSize(contentW, rowH)):color(function() return ink end)
+          :border_thickness(0):rounding(radius):commence()
+        row:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+        row:set_position_flag(toolkit.HT_POSITION_FLAG_CENTER, true)
+        card:add_child(row)
+        list.column:add_child(card)
+      else
+        list.column:add_child(row)
+      end
       rows[i] = row
     end
     local first, last = 1, 0
@@ -996,7 +1010,7 @@ local function make(ctx, parent, root, extra)
           local function preview(path, attach)
             thumbs:request(path, function() return mounted[i] == generation end, attach)
           end
-          render(make(ctx, rows[i], owner, { kind = "row", gap = gap, preview = preview, gridNav = nav }), i)
+          render(make(ctx, rows[i], owner, { kind = "row", gap = rowGap, preview = preview, gridNav = nav }), i)
         end
       end
       first, last = start, finish
