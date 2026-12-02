@@ -34,8 +34,9 @@ end
 function M.bind(shell, app)
   shell.panel = {
     toggle = function(id, output) return app.panel:toggle(id, output) end,
-    close = function() return app.panel:close() end,
+    close = function(id) return app.panel:close(id) end,
     openId = function() return app.panel.openId end,
+    isOpen = function(id) return app.panel:isOpen(id) end,
   }
   shell.lock = function() return app:requestLock() end
   shell.screenshot = {

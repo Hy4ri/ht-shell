@@ -566,48 +566,19 @@ function Modal.new(ctx, opts)
   local ht = ctx.ht
   local T = Modal.THEME
   local radius = theme.from(ctx)
+  local isWindow = opts.window == true
   local layer = type(opts.layer) == "number" and opts.layer or (LAYERS[opts.layer or "overlay"] or LAYERS.overlay)
 
   local self = setmetatable({
     ctx = ctx,
     opts = opts,
+    isWindow = isWindow,
     opened = false,
     closed = false,
     conns = {},
+    resizeListeners = {},
   }, Modal)
 
-  self.win = assert(ht.WindowBuilder.begin()
-    :type(ht.HT_WINDOW_LAYER)
-    :app_title(opts.title or "ht-modal")
-    :app_class(opts.namespace or "ht-modal")
-    :preferred_output(opts.output)
-    :preferred_size(ht.vec2(0, 0))
-    :layer(layer)
-    :anchor(ANCHOR_ALL)
-    :exclusive_zone(-1)
-    :kb_interactive(opts.kb_interactive ~= nil and opts.kb_interactive or 1)
-    :commence())
-
-  -- Fullscreen dim backdrop (clicking outside the card dismisses).
-  local transparent = util.hex(ht, colors.transparent)
-  local backdropCol = (opts.backdrop == false) and transparent
-    or util.hex(ht, opts.backdrop or T.backdrop)
-    or transparent
-  self.backdrop = ht.RectangleBuilder.begin()
-    :color(function() return backdropCol end)
-    :border_thickness(0)
-    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
-    :commence()
-  if opts.close_on_backdrop ~= false then
-    self.backdrop:set_receives_mouse(true)
-    self.backdrop:set_mouse_button(function(btn, down)
-      if down and btn == 1 then self:close() end
-    end)
-  end
-  self.win:root():add_child(self.backdrop)
-
-  -- Modal card (swallows clicks so clicking inside does not dismiss).
-  -- The header sits outside the content height plugins asked for.
   local cardW, cardH, showHeader = Modal.cardSize(opts)
   self.cardW = cardW
   self.cardH = cardH
@@ -617,31 +588,102 @@ function Modal.new(ctx, opts)
   self.gap = opts.gap ~= nil and opts.gap or T.gap
   self.maxHeight = opts.max_height or opts.height or 420
   self.minHeight = opts.min_height or 64
-  self.fixedHeight = opts.fixed_height == true
+  self.fixedHeight = isWindow or opts.fixed_height == true
   self.positioner = opts.positioner
+
+  if isWindow then
+    local wb = ht.WindowBuilder.begin()
+      :type(ht.HT_WINDOW_TOPLEVEL)
+      :app_title(opts.title or "ht-window")
+      :app_class(opts.namespace or "ht-window")
+      :preferred_size(ht.vec2(cardW, cardH))
+    if wb.min_size and (opts.min_width or opts.min_height) then
+      wb:min_size(ht.vec2(opts.min_width or 320, opts.min_height or 240))
+    end
+    if wb.max_size and opts.max_width and opts.max_height then
+      wb:max_size(ht.vec2(opts.max_width, opts.max_height))
+    end
+    if wb.resizable and opts.resizable ~= nil then
+      wb:resizable(opts.resizable)
+    elseif wb.resizable then
+      wb:resizable(true)
+    end
+    self.win = assert(wb:commence())
+  else
+    self.win = assert(ht.WindowBuilder.begin()
+      :type(ht.HT_WINDOW_LAYER)
+      :app_title(opts.title or "ht-modal")
+      :app_class(opts.namespace or "ht-modal")
+      :preferred_output(opts.output)
+      :preferred_size(ht.vec2(0, 0))
+      :layer(layer)
+      :anchor(ANCHOR_ALL)
+      :exclusive_zone(-1)
+      :kb_interactive(opts.kb_interactive ~= nil and opts.kb_interactive or 1)
+      :commence())
+  end
+
   local cardBg = util.hex(ht, opts.background or T.bg)
   local cardBorder = util.hex(ht, opts.border_color or T.border)
-  self.card = ht.RectangleBuilder.begin()
-    :color(function() return cardBg end)
-    :border_color(function() return cardBorder end)
-    :border_thickness(opts.border_width ~= nil and opts.border_width or 1)
-    :rounding(radius)
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, cardW, cardH))
-    :commence()
-  self.card:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-  if opts.position and opts.position.x ~= nil and opts.position.y ~= nil then
-    self.card:set_absolute_position(ht.vec2(opts.position.x, opts.position.y))
+
+  if isWindow then
+    -- Toplevel window: fill the entire window surface (compositor draws borders/rounding).
+    self.card = ht.RectangleBuilder.begin()
+      :color(function() return cardBg end)
+      :border_thickness(0)
+      :rounding(0)
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :commence()
+    if opts.on_scroll then
+      self.card:set_receives_mouse(true)
+      self.card:set_mouse_axis(function(axis, delta)
+        opts.on_scroll(axis, delta)
+      end)
+    end
+    self.win:root():add_child(self.card)
   else
-    self.card:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+    -- Fullscreen dim backdrop (clicking outside the card dismisses).
+    local transparent = util.hex(ht, colors.transparent)
+    local backdropCol = (opts.backdrop == false) and transparent
+      or util.hex(ht, opts.backdrop or T.backdrop)
+      or transparent
+    self.backdrop = ht.RectangleBuilder.begin()
+      :color(function() return backdropCol end)
+      :border_thickness(0)
+      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+      :commence()
+    if opts.close_on_backdrop ~= false then
+      self.backdrop:set_receives_mouse(true)
+      self.backdrop:set_mouse_button(function(btn, down)
+        if down and btn == 1 then self:close() end
+      end)
+    end
+    self.win:root():add_child(self.backdrop)
+
+    -- Modal card (swallows clicks so clicking inside does not dismiss).
+    -- The header sits outside the content height plugins asked for.
+    self.card = ht.RectangleBuilder.begin()
+      :color(function() return cardBg end)
+      :border_color(function() return cardBorder end)
+      :border_thickness(opts.border_width ~= nil and opts.border_width or 1)
+      :rounding(radius)
+      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, cardW, cardH))
+      :commence()
+    self.card:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+    if opts.position and opts.position.x ~= nil and opts.position.y ~= nil then
+      self.card:set_absolute_position(ht.vec2(opts.position.x, opts.position.y))
+    else
+      self.card:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+    end
+    self.card:set_receives_mouse(true)
+    self.card:set_mouse_button(function() end)
+    if opts.on_scroll then
+      self.card:set_mouse_axis(function(axis, delta)
+        opts.on_scroll(axis, delta)
+      end)
+    end
+    self.backdrop:add_child(self.card)
   end
-  self.card:set_receives_mouse(true)
-  self.card:set_mouse_button(function() end)
-  if opts.on_scroll then
-    self.card:set_mouse_axis(function(axis, delta)
-      opts.on_scroll(axis, delta)
-    end)
-  end
-  self.backdrop:add_child(self.card)
 
   -- Chrome column: optional title row, hairline, then the padded body plugins fill.
   local shell = ht.ColumnLayoutBuilder.begin()
@@ -693,21 +735,60 @@ function Modal.new(ctx, opts)
   shell:add_child(self.body)
 
   -- Keyboard & compositor lifecycle.
+  local closeOnEscape = opts.close_on_escape
+  if closeOnEscape == nil then closeOnEscape = not isWindow end
   self:track(self.win:on_keyboard_key(function(ev)
     if not ev.down then return end
-    if opts.close_on_escape ~= false and ev.xkb_keysym == Modal.KEY.ESCAPE then
+    if closeOnEscape and ev.xkb_keysym == Modal.KEY.ESCAPE then
       self:close()
       return
     end
     if opts.on_key then opts.on_key(ev) end
   end))
 
-  self:track(self.win:on_layer_closed(function() self:close() end))
-  if opts.output then
-    self:track(opts.output:on_removed(function() self:close() end))
+  if isWindow then
+    if self.win.on_close_request then
+      self:track(self.win:on_close_request(function() self:close() end))
+    end
+    if self.win.on_resized then
+      self:track(self.win:on_resized(function(sz)
+        if self.closed or type(sz) ~= "table" then return end
+        local w, h = math.floor(tonumber(sz.x) or 0), math.floor(tonumber(sz.y) or 0)
+        if w <= 0 or h <= 0 then return end
+        if w == self.cardW and h == self.cardH then return end
+        self.cardW, self.cardH = w, h
+        if opts.on_resize then pcall(opts.on_resize, w, h) end
+        for i = 1, #self.resizeListeners do
+          local fn = self.resizeListeners[i]
+          if fn then pcall(fn, w, h) end
+        end
+      end))
+    end
+  else
+    self:track(self.win:on_layer_closed(function() self:close() end))
+    if opts.output then
+      self:track(opts.output:on_removed(function() self:close() end))
+    end
   end
 
   return self
+end
+
+function Modal:size()
+  return self.cardW, self.cardH
+end
+
+function Modal:onResize(fn)
+  if type(fn) ~= "function" then return function() end end
+  self.resizeListeners[#self.resizeListeners + 1] = fn
+  return function()
+    for i = 1, #self.resizeListeners do
+      if self.resizeListeners[i] == fn then
+        table.remove(self.resizeListeners, i)
+        break
+      end
+    end
+  end
 end
 
 -- Register a signal connection to be automatically disconnected on close.

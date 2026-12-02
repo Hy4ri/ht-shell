@@ -11,21 +11,44 @@ local Panel = {}
 Panel.__index = Panel
 
 function Panel.new(app)
-  return setmetatable({ app = app, openId = nil, output = nil, legacyById = {} }, Panel)
+  return setmetatable({ app = app, openId = nil, output = nil, legacyById = {}, windows = {} }, Panel)
 end
 
-function Panel:close()
+function Panel:isOpen(id)
+  if id == nil then return self.openId ~= nil end
+  return self.openId == id or self.windows[id] ~= nil
+end
+
+function Panel:close(id)
+  if id and self.windows[id] then
+    local entry = self.windows[id]
+    self.windows[id] = nil
+    if entry.view and entry.view.destroy then pcall(function() entry.view:destroy() end) end
+    entry.view = nil
+    if entry.modal and entry.modal.close then pcall(function() entry.modal:close() end) end
+    entry.modal = nil
+    if self.onClose then self.onClose(id) end
+    return
+  end
+  if id and self.openId ~= id then return end
   if not self.openId then return end
-  local id = self.openId
+  local openId = self.openId
   self.openId = nil
   self.output = nil
-  local legacy = self.legacyById[id]
+  local legacy = self.legacyById[openId]
   if legacy and legacy.close then pcall(function() legacy:close() end) end
   if self.view and self.view.destroy then pcall(function() self.view:destroy() end) end
   self.view = nil
   if self.modal and self.modal.close then pcall(function() self.modal:close() end) end
   self.modal = nil
-  if self.onClose then self.onClose(id) end
+  if self.onClose then self.onClose(openId) end
+end
+
+function Panel:closeAll()
+  self:close()
+  local ids = {}
+  for id in pairs(self.windows) do ids[#ids + 1] = id end
+  for _, id in ipairs(ids) do self:close(id) end
 end
 
 function Panel:outputRemoved(output)
@@ -70,6 +93,55 @@ function Panel.computePosition(anchor, cardW, cardH)
 end
 
 function Panel:toggle(id, output)
+  local plugin = self.app.plugins and self.app.plugins.byId[id]
+  if plugin and plugin.panel and plugin.panel.window then
+    if self.windows[id] then
+      self:close(id)
+      return
+    end
+    -- Dismiss any open overlay panel so it does not sit over the new window.
+    if self.openId then self:close() end
+    local entry = {}
+    self.windows[id] = entry
+    local parent
+    if self.app.ctx and self.app.ctx.ht and self.app.ctx.ht.WindowBuilder then
+      local Modal = require("lib.modal")
+      local modal = Modal.new(self.app.ctx, {
+        window = true,
+        title = plugin.panel.title or id,
+        header = plugin.panel.header,
+        width = plugin.panel.width or 720,
+        height = plugin.panel.height or 520,
+        min_width = plugin.panel.min_width,
+        min_height = plugin.panel.min_height,
+        max_width = plugin.panel.max_width,
+        max_height = plugin.panel.max_height,
+        resizable = plugin.panel.resizable,
+        fixed_height = true,
+        close_on_escape = plugin.panel.close_on_escape,
+        padding = plugin.panel.padding,
+        gap = plugin.panel.gap,
+        namespace = "ht-" .. id,
+        on_close = function()
+          if self.windows[id] ~= entry then return end
+          entry.modal = nil
+          self:close(id)
+        end,
+      })
+      entry.modal = modal
+      parent = modal.body
+    end
+    local view = Controls.view(self.app.ctx, parent, entry.modal)
+    entry.view = view
+    if plugin.panel.open then
+      local opened, err = pcall(plugin.panel.open, view, self.app.shell)
+      if not opened then util.log("error", "%s.panel: %s", id, tostring(err)) end
+    end
+    if entry.modal then entry.modal:open() end
+    if self.onOpen then self.onOpen(id, nil, view) end
+    return
+  end
+
   if self.openId == id then
     self:close()
     return
@@ -77,7 +149,6 @@ function Panel:toggle(id, output)
   if self.openId then self:close() end
   local click = self.app.barClick
   output = resolve(self.app, output or (click and click.bar.output), PREFER_FOCUSED[id])
-  local plugin = self.app.plugins and self.app.plugins.byId[id]
   if not plugin or not plugin.panel then
     util.log("error", "panel %s is not provided", tostring(id))
     return

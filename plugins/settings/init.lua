@@ -7,6 +7,16 @@ local BODY_H = 464
 local PANE_W = INNER_W - RAIL_W - 1 - 28
 local ROW_H = 46
 local CTRL_W = 300
+
+local function syncLayout(w, h)
+  local winW = (type(w) == "number" and w >= 320) and math.floor(w) or WIDTH
+  local winH = (type(h) == "number" and h >= 240) and math.floor(h) or HEIGHT
+  INNER_W = winW - PAD * 2
+  RAIL_W = math.max(150, math.min(214, math.floor(INNER_W * 0.23)))
+  PANE_W = math.max(240, INNER_W - RAIL_W - 1 - 28)
+  BODY_H = math.max(100, winH - 196)
+  CTRL_W = math.max(180, math.min(300, math.floor(PANE_W * 0.43)))
+end
 local FONT_PICKER_H = 196
 local FONT_ROW_H = 30
 local FONT_LIMIT = 80
@@ -169,7 +179,7 @@ local function paintMinimal(view, shell, draft, problems, note)
     paintMinimal(view, shell, draft, nil, "Saved.")
   end })
   view:button("Close", { variant = "ghost", onClick = function()
-    if shell.panel and shell.panel.close then shell.panel.close() end
+    if shell.panel and shell.panel.close then shell.panel.close("settings") end
   end })
 end
 
@@ -983,12 +993,6 @@ local function openWindow(view, shell)
               width = 124, height = 32,
               variant = "secondary",
               onClick = function()
-                if hasChanges(state.draft, state.saved) then
-                  state.note = "Save or reset unsaved changes before opening another panel."
-                  state.noteWarn = true
-                  paint(form:getOffset())
-                  return
-                end
                 if shell.panel and shell.panel.toggle then shell.panel.toggle(id) end
               end,
             })
@@ -1066,6 +1070,7 @@ local function openWindow(view, shell)
     end
     state.formOffset = keepOffset or 1
     activeForm, activeRail, footerStatus = nil, nil, nil
+    if view.size then syncLayout(view:size()) else syncLayout(WIDTH, HEIGHT) end
     view:clear()
 
     local prefs = shell.preferences and shell.preferences()
@@ -1095,7 +1100,7 @@ local function openWindow(view, shell)
           paint(state.formOffset)
           return
         end
-        if shell.panel and shell.panel.close then shell.panel.close() end
+        if shell.panel and shell.panel.close then shell.panel.close("settings") end
       end,
     })
 
@@ -1118,7 +1123,7 @@ local function openWindow(view, shell)
         width = 152, height = 36,
         variant = "danger",
         onClick = function()
-          if shell.panel and shell.panel.close then shell.panel.close() end
+          if shell.panel and shell.panel.close then shell.panel.close("settings") end
         end,
       })
       if view.relayout then view:relayout() end
@@ -1205,12 +1210,6 @@ local function openWindow(view, shell)
             width = 124, height = 32,
             variant = "secondary",
             onClick = function()
-              if hasChanges(state.draft, state.saved) then
-                state.note = "Save or reset unsaved changes before opening another panel."
-                state.noteWarn = true
-                paint(state.formOffset)
-                return
-              end
               if shell.panel and shell.panel.toggle then shell.panel.toggle(pid) end
             end,
           })
@@ -1265,12 +1264,6 @@ local function openWindow(view, shell)
             width = actionW, height = 32,
             variant = "secondary",
             onClick = function()
-              if hasChanges(state.draft, state.saved) then
-                state.note = "Save or reset unsaved changes before opening another panel."
-                state.noteWarn = true
-                paint(activeForm and activeForm:getOffset() or state.formOffset)
-                return
-              end
               if shell.panel and shell.panel.toggle then shell.panel.toggle(targetPanel) end
             end,
           })
@@ -1378,6 +1371,16 @@ local function openWindow(view, shell)
   end
 
   paint(1)
+
+  if view.onResize then
+    local lastW, lastH = view.size and view:size()
+    view:onResize(function(w, h)
+      if not w or not h or w < 300 or h < 240 then return end
+      if lastW and lastH and math.abs(w - lastW) < 2 and math.abs(h - lastH) < 2 then return end
+      lastW, lastH = w, h
+      paint(activeForm and activeForm:getOffset() or state.formOffset)
+    end)
+  end
 end
 
 return {
@@ -1387,14 +1390,17 @@ return {
     toggle = function(shell, output) shell.panel.toggle("settings", output) end,
   },
   panel = {
+    window = true,
     title = "Settings",
     header = false,
     fixed_height = true,
+    resizable = true,
     width = WIDTH,
     height = HEIGHT,
+    min_width = 640,
+    min_height = 460,
     padding = PAD,
     gap = GAP,
-    placement = "center",
     open = openWindow,
   },
 }

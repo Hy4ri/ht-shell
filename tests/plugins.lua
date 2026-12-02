@@ -1332,5 +1332,70 @@ do
   demo.widget.destroy(fakeWidget)
 end
 
+-- 10. Toplevel window panels (Settings): independent of overlay panels and excluded from Panel placement.
+do
+  local Panel = require("lib.panel")
+  local Settings = require("lib.settings")
+  local loaded = Plugin.load({}, { roots = { "plugins" }, ids = { "settings", "volume" } })
+  assertEq(loaded.byId.settings.panel.window, true, "settings declares panel.window = true")
+  assertEq(loaded.byId.settings.panel.resizable, true, "settings declares resizable = true")
+
+  local Config = require("lib.config")
+  local baseCfg = Config.load(root .. "/empty-config.lua", root .. "/empty-settings.tsv")
+  local prefs = Settings.model(baseCfg, {}, loaded)
+  assert(prefs.fieldById["panels.volume"] ~= nil, "overlay panel appears in Panel placement")
+  assert(prefs.fieldById["panels.settings"] == nil, "toplevel window panel omitted from Panel placement")
+
+  local winOpened, ovOpened = 0, 0
+  local testApp = {
+    ctx = {},
+    shell = {},
+    plugins = {
+      byId = {
+        win_demo = {
+          panel = {
+            window = true,
+            width = 800,
+            height = 540,
+            open = function() winOpened = winOpened + 1 end,
+          },
+        },
+        ov_demo = {
+          panel = {
+            open = function() ovOpened = ovOpened + 1 end,
+          },
+        },
+      },
+    },
+  }
+  local pm = Panel.new(testApp)
+  pm:toggle("win_demo")
+  assertEq(pm:isOpen("win_demo"), true, "window panel opens")
+  assertEq(pm.openId, nil, "window panel does not occupy overlay openId")
+  assertEq(winOpened, 1, "window panel open called once")
+
+  -- Opening an overlay panel leaves the window open.
+  pm:toggle("ov_demo")
+  assertEq(pm.openId, "ov_demo", "overlay panel opens alongside window")
+  assertEq(pm:isOpen("win_demo"), true, "window panel stays open when overlay opens")
+  assertEq(ovOpened, 1, "overlay panel open called once")
+
+  -- Closing without id closes only the overlay panel.
+  pm:close()
+  assertEq(pm.openId, nil, "close() closes overlay panel")
+  assertEq(pm:isOpen("win_demo"), true, "close() leaves window panel open")
+
+  -- Opening a window closes any active overlay panel so it does not cover the window.
+  pm:close("win_demo")
+  assertEq(pm:isOpen("win_demo"), false, "close(id) closes window panel")
+  pm:toggle("ov_demo")
+  assertEq(pm.openId, "ov_demo", "overlay reopened")
+  pm:toggle("win_demo")
+  assertEq(pm.openId, nil, "opening window dismisses active overlay")
+  assertEq(pm:isOpen("win_demo"), true, "window reopened")
+  pm:closeAll()
+  assertEq(pm:isOpen("win_demo"), false, "closeAll closes window panels")
+end
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

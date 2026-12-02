@@ -480,7 +480,7 @@ function M.model(config, values, plugins)
   local panelRule = choices({"bar", "Next to bar widget"}, {"center", "Screen center"})
   for _, id in ipairs(plugins and plugins.order or {}) do
     local panel = plugins.byId[id].panel
-    if panel and id:match("^[%w_.-]+$") then
+    if panel and not panel.window and id:match("^[%w_.-]+$") then
       panels = panels or group(model, "Shell", "Panel placement",
         "Bar clicks use these settings. Other opens are centered.", nil, nil, 3)
       add(model, panels, "panels." .. id, field(id, panelRule, panel.title or id),

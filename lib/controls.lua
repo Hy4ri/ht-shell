@@ -389,6 +389,21 @@ local function make(ctx, parent, root, extra)
     if modal and modal.relayout then pcall(function() modal:relayout() end) end
   end
 
+  function view:size()
+    if modal and modal.size then return modal:size() end
+    return nil, nil
+  end
+
+  function view:onResize(fn)
+    if type(fn) ~= "function" or not modal or not modal.onResize then return function() end end
+    local unsub = modal:onResize(fn)
+    if unsub then
+      owner._unsubscribers = owner._unsubscribers or {}
+      owner._unsubscribers[#owner._unsubscribers + 1] = unsub
+    end
+    return unsub or function() end
+  end
+
   function view:text(str, opts)
     opts = opts or {}
     local toolkit = ht()
