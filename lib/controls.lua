@@ -443,6 +443,8 @@ local function make(ctx, parent, root, extra)
         border = opts.border,
         fg = opts.enabled == false and colors.muted or (opts.fg or opts.color),
         icon = opts.icon,
+        icon_desc = opts.icon_desc,
+        icon_path = opts.icon_path,
         icon_size = opts.icon_size,
         preview = opts.preview,
         onHover = opts.onHover,

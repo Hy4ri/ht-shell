@@ -189,6 +189,8 @@ Services are `w.shell.audio`, `w.shell.hypr`, and the rest of the host facades. 
 `split`, `scroll`, `separator`, `spacer`, and `bind`. `row`, `column`, `scroll`, and `split`
 (`.left` / `.right`) return another view. Nothing returned is a hyprtoolkit element.
 `slider` is a real slider. A drag does not let `bind` rebuild the panel out from under it.
+`view:button(label, { icon_desc = desc, icon_path = path, icon = "svg:apps" })` can use artwork
+resolved by `shell.launcher.resolveIcon(app)` with a standard icon as fallback.
 `view:date({ mode = "date"|"time"|"both", value, onChange })` paints a calendar, a clock, or both.
 `view:color({ value, onChange })` paints a swatch you click, a chip row, a hex field, and an `R, G, B` field.
 Use `w:tip(text)` for the host tooltip. Do not call `WindowBuilder`, `setReceivesMouse`,

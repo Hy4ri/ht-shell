@@ -147,8 +147,20 @@ function Modal.button(ht, label, opts)
   local previewPath = opts.preview
   local iconSpec = not previewPath and opts.icon and icons.resolve(opts.icon) or nil
   local iconPx = opts.icon_size or 16
-  local iconEl = nil
-  if type(iconSpec) == "table" and ht.ImageBuilder then
+  local iconEl
+  -- App artwork retains its own colors; the regular icon is the fallback.
+  if not previewPath and ht.ImageBuilder and (opts.icon_desc or opts.icon_path) then
+    local ok, el = pcall(function()
+      local builder = ht.ImageBuilder.begin()
+      if opts.icon_desc then builder:icon(opts.icon_desc) else builder:path(opts.icon_path) end
+      return builder
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, iconPx, iconPx))
+        :fit_mode(ht.IMAGE_FIT_MODE_CONTAIN)
+        :commence()
+    end)
+    if ok then iconEl = el end
+  end
+  if not iconEl and type(iconSpec) == "table" and ht.ImageBuilder then
     local iconColor = not enabled and colors.muted or (selected and colors.fg or (opts.fg or variant.fg))
     local svg = iconSpec.path and (icons.svg(iconSpec, iconColor, iconPx) or icons.svg(iconSpec, colors.fg, iconPx))
       or (iconSpec.is_svg and (icons.svgFile(iconSpec.file, iconColor) or icons.svgFile(iconSpec.file, colors.fg)))
