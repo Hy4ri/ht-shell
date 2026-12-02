@@ -4,7 +4,7 @@ local colors = require("colors")
 
 return {
   api = 1,
-  style = { bg = colors.surface, fg = colors.fg },
+  style = { bg = "surface", fg = "fg" },
   defaults = {
     show_icon = true,
     format = nil,

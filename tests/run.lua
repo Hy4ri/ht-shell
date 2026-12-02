@@ -36,7 +36,7 @@ local function testTarget()
   ht.NullBuilder = ht.RowLayoutBuilder
   local presses = 0
   local target = require("lib.target").new({ ht = ht, events = { double_click_ms = 300, double_click_slop = 6 } }, {
-    padding = 0, style = { selected = "#00ff00" },
+    padding = 0, style = { selected = "accent_bg" },
     handlers = { { press = function() presses = presses + 1 end } },
   })
   local el = target.el

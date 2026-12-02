@@ -9,7 +9,7 @@ os.remove(prefsPath)
 local f = assert(io.open(configPath, "w"))
 assert(f:write([[
 local colors = require("colors")
-return { bar = { background = colors.bg }, style = { fg = "#dddddd" } }
+return { bar = { background = colors.bg }, style = { fg = "sec_fg" } }
 ]]))
 assert(f:close())
 
@@ -91,7 +91,7 @@ assert(Settings.read(prefsPath)["colors.bg"] == "#233A52")
 cfg, model = Config.startup(configPath, prefsPath)
 assert(cfg.bar.background == "#233a52" and colors.bg == "#233a52")
 assert(colors.border == "#f8ebfa42" and not model.colorsPending)
-assert(cfg.style.fg == "#dddddd")
+assert(cfg.style.fg == "sec_fg")
 assert(model.fieldById["colors.bg"].base == defaults)
 buttons["Reset section"].onClick()
 buttons.Save.onClick()
@@ -101,5 +101,150 @@ assert(colors.bg == "#233a52")
 
 cfg, model = Config.startup(configPath, prefsPath)
 assert(cfg.bar.background == defaults and colors.bg == defaults and not model.colorsPending)
+
+-- Widget & default styles must only accept color variable names, never hexes.
+local badConfigPath = os.tmpname()
+local bf = assert(io.open(badConfigPath, "w"))
+assert(bf:write([[
+return {
+  style = { fg = "#ff00ff", bg = "unknown_var", hover = "accent_bg" },
+  layout = {
+    start = { { "battery", style = { fg = "#123456" } } },
+    center = {},
+    ["end"] = { { "clock", style = { bg = "#abcdef" } } },
+  },
+}
+]]))
+assert(bf:close())
+local badCfg, badModel = Config.load(badConfigPath, prefsPath)
+assert(badCfg.style.fg == "fg", "hex in config.style.fg must be rejected")
+assert(badCfg.style.bg == "transparent", "unknown var in config.style.bg must be rejected")
+assert(badCfg.style.hover == "accent_bg", "valid var in config.style.hover must be kept")
+assert(badModel.fieldById["widget.battery.1.options.style.fg"].base == "", "hex in widget spec.style must be rejected")
+assert(badModel.fieldById["widget.clock.1.options.style.bg"].base == "surface", "clock falls back to mod.style.bg")
+
+-- Settings validation rejects hexes and unknown vars for both widget defaults and widgets.
+local okHex1 = badModel.validate({ ["style.fg"] = "#ff0000" })
+assert(not okHex1, "style.fg must reject hex")
+local okHex2 = badModel.validate({ ["widget.clock.1.options.style.bg"] = "#123456" })
+assert(not okHex2, "widget style.bg must reject hex")
+local okUnknown = badModel.validate({ ["widget.clock.1.options.style.bg"] = "not_a_var" })
+assert(not okUnknown, "widget style.bg must reject unknown var")
+local okValid = badModel.validate({ ["widget.clock.1.options.style.bg"] = "accent" })
+assert(okValid, "widget style.bg must accept valid color var")
+local okInherit = badModel.validate({ ["widget.battery.1.options.style.fg"] = "" })
+assert(okInherit, "widget style.fg without mod.style must allow inherit (blank)")
+
+-- Plugin.widgetOf strips hexes from plugin mod.style.
+local Plugin = require("lib.plugin")
+local sanitizedMod = Plugin.widgetOf({ id = "fake", setup = function() end, style = { bg = "#112233", fg = "warning" } })
+assert(sanitizedMod.style.bg == nil and sanitizedMod.style.fg == "warning")
+
+-- Target.new rejects hexes and resolves color var names from colors.lua.
+local Target = require("lib.target")
+local fakeHt = { color = function(...) return { ... } end, dynamic_size = function() end, Animation = {} }
+local function fakeBuilder()
+  local b, el = {}, {}
+  function b:color(fn) el.color = fn; return self end
+  function b:commence() return el end
+  for _, k in ipairs({ "size", "rounding", "gap" }) do b[k] = function() return b end end
+  for _, k in ipairs({ "set_position_mode", "set_position_flag", "add_child", "clear_children", "animate_color",
+                       "set_receives_mouse", "set_mouse_enter", "set_mouse_leave", "set_mouse_move",
+                       "set_mouse_button", "set_mouse_axis" }) do el[k] = function() end end
+  return b
+end
+fakeHt.RectangleBuilder = { begin = fakeBuilder }
+fakeHt.RowLayoutBuilder = { begin = fakeBuilder }
+fakeHt.NullBuilder = { begin = fakeBuilder }
+local tBad = Target.new({ ht = fakeHt, style = { fg = "fg", bg = "transparent" }, events = {} }, {
+  name = "tbad", padding = 0, style = { bg = "#ff0000", selected = "#00ff00" },
+})
+assert(tBad.style.bg == "transparent" and tBad.style.selected == nil)
+local tGood = Target.new({ ht = fakeHt, style = { fg = "fg", bg = "transparent" }, events = {} }, {
+  name = "tgood", padding = 0, style = { bg = "surface", selected = "accent_bg" },
+})
+assert(tGood.style.bg == "surface" and tGood.style.selected == "accent_bg")
+assert(tGood.colors.selected ~= nil)
+
+-- Settings UI: shows active color var with swatch, no hex inputs, and lets user pick another var.
+local uiModel = badModel
+local uiCfg = badCfg
+local uiButtons, uiInputs, uiSwatches = {}, {}, {}
+local function makeUiView()
+  local view = {}
+  function view:clear() end
+  function view:separator() end
+  function view:scroll() return makeUiView() end
+  function view:text() end
+  function view:button(label, opts) uiButtons[label] = opts end
+  function view:input(opts) uiInputs[#uiInputs + 1] = opts end
+  function view:swatch(value, opts)
+    local sw = Controls.view({}):swatch(value, opts)
+    uiSwatches[#uiSwatches + 1] = sw
+    return sw
+  end
+  function view:split() return { left = makeUiView(), right = makeUiView() } end
+  function view:row() return makeUiView() end
+  function view:column() return makeUiView() end
+  function view:form(opts)
+    return {
+      width = opts.width,
+      row = view.split,
+      finish = function() end,
+      getOffset = function() return 1 end,
+    }
+  end
+  return view
+end
+-- Navigate to Widgets -> Clock (has mod.style = { bg = "surface", fg = "fg" })
+plugin.panel.open(makeUiView(), {
+  preferences = function() return uiModel end,
+  saveSettings = function(values)
+    local _, revision = Settings.read(prefsPath)
+    assert(Settings.commit(uiModel, values, revision))
+    uiCfg, uiModel = uiModel.build(values)
+    return true
+  end,
+})
+uiButtons.Widgets.onClick()
+local clockBtn = assert(uiButtons.Clock, "Clock widget button missing")
+uiButtons, uiInputs, uiSwatches = {}, {}, {}
+clockBtn.onClick()
+assert(uiButtons["Raised controls  ▾"], "Clock Background must show active color var 'Raised controls'")
+assert(uiButtons["Primary text  ▾"], "Clock Text color must show active color var 'Primary text'")
+assert(uiButtons["Default · Selected background  ▾"], "Clock Hover color must show inherited active var (accent_bg)")
+-- Expand Background picker, verify active var is marked selected, pick Accent.
+local bgBtn = uiButtons["Raised controls  ▾"]
+uiButtons, uiSwatches = {}, {}
+bgBtn.onClick()
+assert(uiButtons["Raised controls"] and uiButtons["Raised controls"].selected == true,
+  "active color var must be marked selected in picker")
+assert(uiButtons["Accent"] and not uiButtons["Accent"].selected)
+uiButtons.Accent.onClick()
+assert(uiButtons["Accent  ▾"], "picking Accent must update displayed active var")
+uiButtons.Save.onClick()
+assert(Settings.read(prefsPath)["widget.clock.1.options.style.bg"] == "accent")
+
+-- Navigate to Battery (no mod.style) and verify Default + picking + reverting.
+uiButtons.Battery.onClick()
+assert(uiButtons["Default · Primary text  ▾"], "Battery Text color must show inherited active var")
+local fgBtn = uiButtons["Default · Primary text  ▾"]
+uiButtons = {}
+fgBtn.onClick()
+assert(uiButtons["Default (Primary text)"] and uiButtons["Default (Primary text)"].selected == true)
+uiButtons["Warning text"].onClick()
+assert(uiButtons["Warning text  ▾"])
+uiButtons.Save.onClick()
+assert(Settings.read(prefsPath)["widget.battery.1.options.style.fg"] == "warning")
+
+-- Verify Bar -> Widget defaults also uses color var picker (no hex input).
+uiButtons.Bar.onClick()
+local defaultsBtn = assert(uiButtons["Widget defaults"], "Widget defaults button missing")
+uiButtons, uiInputs, uiSwatches = {}, {}, {}
+defaultsBtn.onClick()
+assert(#uiInputs == 1, "Widget defaults should only have 1 text input (Padding), zero hex inputs")
+assert(uiButtons["Primary text  ▾"] and uiButtons["Transparent  ▾"])
+
+os.remove(badConfigPath)
 os.remove(configPath)
 os.remove(prefsPath)

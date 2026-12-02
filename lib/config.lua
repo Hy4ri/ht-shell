@@ -1,5 +1,6 @@
 -- Shell defaults and user config loading; no backend is needed here.
 local colors = require("colors")
+local Palette = require("lib.palette")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local Settings = require("lib.settings")
@@ -28,12 +29,12 @@ local function defaults()
       outputs = nil,           -- nil = all outputs, or { "eDP-1", ... }
       native_tooltips = false, -- hyprtoolkit tooltips; crash-prone, see UPSTREAM.md #12
     },
-    style = {                  -- default look of every widget/item target
-      fg = colors.fg, -- text colour, nil = palette text
-      bg = colors.transparent,
-      hover = colors.hover,
-      active = colors.pressed, -- while a bar target is held
-      selected = colors.accent_bg,
+    style = {                  -- default look of every widget/item target (color var names from colors.lua)
+      fg = "fg",
+      bg = "transparent",
+      hover = "hover",
+      active = "pressed",      -- while a bar target is held
+      selected = "accent_bg",
       padding = 8,
     },
     events = {
@@ -223,6 +224,10 @@ local function load(configPath, settingsPath, activatePalette)
   if type(config.bar.margin) ~= "table" then
     util.log("warn", "bar.margin invalid, using defaults")
     config.bar.margin = base.bar.margin
+  end
+  config.style = Palette.sanitizeStyle(config.style, "config")
+  for _, k in ipairs(Palette.STYLE_COLOR_KEYS) do
+    if config.style[k] == nil then config.style[k] = base.style[k] end
   end
   config.bar.margin = util.merge(base.bar.margin, config.bar.margin)
   for id, mode in pairs(config.panels) do

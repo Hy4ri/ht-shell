@@ -17,6 +17,7 @@
 -- A handler is a function(target, ev) or a shell command string. Events a target
 -- doesn't handle bubble to its parent target (items -> widget), with ev.item set.
 local colors = require("colors")
+local Palette = require("lib.palette")
 local util = require("lib.util")
 local theme = require("lib.theme")
 
@@ -28,12 +29,14 @@ local BUTTONS = { [1] = "left", [2] = "right", [3] = "middle" }
 -- ctx: { ht, backend, palette, style, events, trace }
 function Target.new(ctx, opts)
   local ht = ctx.ht
+  local baseStyle = Palette.sanitizeStyle(ctx.style, "style")
+  local ownStyle = Palette.sanitizeStyle(opts.style, opts.name or "target")
   local self = setmetatable({
     ctx = ctx,
     name = opts.name or "target",
     parent = opts.parent,               -- bubbling target (widget for items)
     handlers = opts.handlers or {},     -- ordered list of handler tables
-    style = util.merge(ctx.style, opts.style),
+    style = util.merge(baseStyle, ownStyle),
     vertical = opts.vertical,
     selected = opts.selected and true or false,
     hovered = false,
@@ -48,10 +51,10 @@ function Target.new(ctx, opts)
 
   local s = self.style
   self.colors = {
-    bg = util.hex(ht, s.bg) or util.hex(ht, colors.transparent),
-    hover = util.hex(ht, s.hover) or util.hex(ht, colors.hover),
-    active = util.hex(ht, s.active) or util.hex(ht, colors.pressed),
-    selected = util.hex(ht, s.selected),
+    bg = util.hex(ht, Palette.resolveVar(s.bg) or colors.transparent),
+    hover = util.hex(ht, Palette.resolveVar(s.hover) or colors.hover),
+    active = util.hex(ht, Palette.resolveVar(s.active) or colors.pressed),
+    selected = s.selected and util.hex(ht, Palette.resolveVar(s.selected)) or nil,
   }
 
   local sizeW, sizeH
@@ -160,7 +163,7 @@ function Target:setSelected(on, statusColor)
   self.selected = on
   if self.statusColor ~= statusColor then
     self.statusColor = statusColor
-    self.colors.status = util.hex(self.ctx.ht, statusColor)
+    self.colors.status = util.hex(self.ctx.ht, Palette.resolveVar(statusColor) or statusColor)
   end
   self:repaint()
 end

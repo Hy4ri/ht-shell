@@ -12,8 +12,14 @@
 -- Inside a handler, `w:default(ev)` runs the module's handler for that event.
 local icons = require("lib.bar_icons")
 local colors = require("colors")
+local Palette = require("lib.palette")
 local Target = require("lib.target")
 local util = require("lib.util")
+
+local function resolveColor(val)
+  if type(val) ~= "string" then return nil end
+  return Palette.resolveVar(val) or val
+end
 
 local Widget = setmetatable({}, { __index = Target })
 Widget.__index = Widget
@@ -28,7 +34,11 @@ function Widget.new(bar, spec, mod)
   local self = Target.new(bar.ctx, {
     name = spec.name,
     handlers = handlers,
-    style = util.merge({ selected = colors.accent_bg }, mod.style, spec.style),
+    style = util.merge(
+      { selected = "accent_bg" },
+      Palette.sanitizeStyle(mod.style, spec.name or "widget"),
+      Palette.sanitizeStyle(spec.style, spec.name or "widget")
+    ),
     vertical = bar.vertical,
     padding = opts.padding,
     length = opts.width,
@@ -170,7 +180,7 @@ end
 function Widget:text(str, o)
   o = o or {}
   local ht, palette = self.ctx.ht, self.ctx.palette
-  local color = util.hex(ht, o.color or self.style.fg)
+  local color = util.hex(ht, resolveColor(o.color) or Palette.resolveVar(self.style.fg))
   local b = ht.TextBuilder.begin()
     :text(str or "")
     :color(function() return color or palette:text() end)
@@ -218,7 +228,7 @@ function Widget:icon(icon, o)
   end
   if icon.file then
     if icon.is_svg then
-      local svg = icons.svgFile(icon.file, o.color or self.style.fg) or icons.svgFile(icon.file, colors.fg)
+      local svg = icons.svgFile(icon.file, resolveColor(o.color) or Palette.resolveVar(self.style.fg)) or icons.svgFile(icon.file, colors.fg)
       if svg then
         return ht.ImageBuilder.begin():data(svg):size(size):commence()
       end
@@ -231,7 +241,7 @@ function Widget:icon(icon, o)
     if ht.IMAGE_FIT_MODE_CONTAIN and b.fit_mode then b:fit_mode(ht.IMAGE_FIT_MODE_CONTAIN) end
     return b:commence()
   end
-  local svg = icons.svg(icon, o.color or self.style.fg, px) or icons.svg(icon, colors.fg, px)
+  local svg = icons.svg(icon, resolveColor(o.color) or Palette.resolveVar(self.style.fg), px) or icons.svg(icon, colors.fg, px)
   if not svg then return self:text("", o) end
   return ht.ImageBuilder.begin()
     :data(svg)

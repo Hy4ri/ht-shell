@@ -149,10 +149,15 @@ local bar = {
   field("bar.background", "color?", "Bar background"), field("bar.border_color", "color?", "Bar border color"),
   field("bar.namespace", "name", "Layer namespace"),
 }
-local style = {
-  field("fg", "color?", "Text color"), field("bg", "color?", "Background"),
-  field("hover", "color?", "Hover color"), field("active", "color?", "Pressed color"),
-  field("selected", "color?", "Selected color"),
+local styleDefaults = {
+  field("fg", "color_var", "Text color"), field("bg", "color_var", "Background"),
+  field("hover", "color_var", "Hover color"), field("active", "color_var", "Pressed color"),
+  field("selected", "color_var", "Selected color"),
+}
+local styleWidget = {
+  field("fg", "color_var?", "Text color"), field("bg", "color_var?", "Background"),
+  field("hover", "color_var?", "Hover color"), field("active", "color_var?", "Pressed color"),
+  field("selected", "color_var?", "Selected color"),
 }
 local genericWidget = {
   field("padding", number(0, 128, "integer?"), "Padding (px)"), field("width", number(1, 4096, "integer?"), "Fixed length (px)"),
@@ -321,6 +326,9 @@ local function parse(rule, raw)
     local hex = util.colorHex(raw)
     if hex then return true, hex end
     return false, nil, "Use #RRGGBB or #RRGGBBAA."
+  elseif rule == "color_var" then
+    if Palette.isVar(raw) then return true, raw end
+    return false, nil, "Choose one of the palette color variables."
   elseif rule == "time" then
     local h, m = raw:match("^(%d%d):(%d%d)$")
     if h and tonumber(h) < 24 and tonumber(m) < 60 then return true, raw end
@@ -381,6 +389,7 @@ local function add(model, g, id, definition, value, apply)
   g.fields[#g.fields + 1] = f
   model.fields[#model.fields + 1] = f
   model.fieldById[id] = f
+  return f
 end
 
 local function bindings(model, g, root, definitions, prefix, pathPrefix, fallback)
@@ -466,13 +475,19 @@ end
 -- Build bindings from the underlying Lua layout, not the rearranged layout. This
 -- lets a hidden/moved instance retain its original Lua options and callbacks.
 function M.model(config, values, plugins)
-  local model = {groups = {Bar = {}, Widgets = {}, Shell = {}}, fields = {}, fieldById = {}, catalog = widgets}
+  local model = {
+    groups = {Bar = {}, Widgets = {}, Shell = {}},
+    fields = {},
+    fieldById = {},
+    catalog = widgets,
+    colorVars = Palette.vars,
+  }
   local positions = group(model, "Bar", "Widget positions",
     "Bar order matches these columns. The same widget can be added more than once.")
   positions.layoutEditor = true
   bindings(model, group(model, "Bar", "Layout & style"), config, bar, "", "")
   local styling = group(model, "Bar", "Widget defaults", "A widget's own colors and spacing override these defaults.")
-  bindings(model, styling, config, style, "", "style.")
+  bindings(model, styling, config, styleDefaults, "", "style.")
   bindings(model, styling, config, {field("padding", number(0, 128), "Padding (px)")}, "", "style.")
   for _, g in ipairs(shell) do
     bindings(model, group(model, "Shell", g[1], g[4], g[5], g[6]), config, g[3], "",
@@ -598,7 +613,7 @@ function M.model(config, values, plugins)
       local p = path .. d[1]
       local value = get(e.spec, p)
       if value == nil then value = get(fallback, p) end
-      add(model, g, prefix .. "options." .. p, d, value, function(v)
+      return add(model, g, prefix .. "options." .. p, d, value, function(v)
         -- Widget options merge shallowly at runtime. Keep sibling icon defaults.
         local top = mergeNested and p:match("^([^.]+)%.")
         if top and type(e.defaults[top]) == "table" then
@@ -630,7 +645,17 @@ function M.model(config, values, plugins)
       bindOption(field(key, "icon?", "Icon: " .. label(key)), "icons.", e.defaults)
     end
     for _, d in ipairs(genericWidget) do bindOption(d, "", e.defaults) end
-    for _, d in ipairs(style) do bindOption(d, "style.", mod and {style = mod.style} or nil) end
+    if type(e.spec.style) == "table" then
+      e.spec.style = Palette.sanitizeStyle(e.spec.style, e.name)
+    end
+    local modStyle = mod and type(mod.style) == "table" and Palette.sanitizeStyle(mod.style, e.name) or nil
+    for i, d in ipairs(styleWidget) do
+      local key = d[1]
+      local hasModDefault = modStyle and modStyle[key] ~= nil
+      local def = hasModDefault and styleDefaults[i] or d
+      local f = bindOption(def, "style.", modStyle and {style = modStyle} or nil)
+      if not hasModDefault then f.inheritFrom = "style." .. key end
+    end
   end
 
   for _, e in ipairs(sorted) do bindNamed(e) end

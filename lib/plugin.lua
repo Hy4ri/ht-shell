@@ -1,6 +1,7 @@
 -- Load enabled plugin folders. A folder on disk does nothing until config lists it.
 -- Plugin chunks cannot require hyprtoolkit or lib.*; colors and io stay available.
 local util = require("lib.util")
+local Palette = require("lib.palette")
 
 local M = {}
 
@@ -91,6 +92,9 @@ function M.widgetOf(mod)
     }
   end
   if type(mod.widget) == "table" then
+    if type(mod.widget.style) == "table" then
+      mod.widget.style = Palette.sanitizeStyle(mod.widget.style, mod.id or "plugin")
+    end
     mod.widget.plugin = mod
     if type(mod.panel) == "table" then
       mod.widget.on = mod.widget.on or {}

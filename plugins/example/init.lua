@@ -158,10 +158,10 @@ return {
       tooltip = "Example plugin (left: panel, right: +step, scroll: +/-)",
     },
 
-    -- Visual overrides using semantic roles from colors.lua
+    -- Visual overrides using color variable names from colors.lua
     style = {
-      fg = colors.fg,
-      selected = colors.accent_bg,
+      fg = "fg",
+      selected = "accent_bg",
     },
 
     -- Runs once per bar/output where this widget is mounted.

@@ -775,7 +775,7 @@ local function openWindow(view, shell)
     end
   end
 
-  local function paintFieldRow(form, field, bad, formOffsetFn)
+  local function paintFieldRow(form, field, bad, formOffsetFn, prefs)
     local raw = state.draft[field.id]
     if raw == nil then raw = field.base or "" end
     local problem = bad[field.id]
@@ -799,6 +799,87 @@ local function openWindow(view, shell)
           swatch:set(txt)
         end,
       })
+      return
+    end
+
+    if field.rule == "color_var" or field.rule == "color_var?" then
+      local vars = (prefs and prefs.colorVars) or {}
+      local labelByKey = {}
+      for _, item in ipairs(vars) do labelByKey[item.key] = item.label end
+      local rawStr = tostring(raw or "")
+      local isOptional = field.rule == "color_var?"
+      local inheritedKey
+      if field.inheritFrom then
+        inheritedKey = state.draft[field.inheritFrom]
+        if inheritedKey == nil and prefs and prefs.fieldById and prefs.fieldById[field.inheritFrom] then
+          inheritedKey = prefs.fieldById[field.inheritFrom].base
+        end
+      end
+      local activeKey = (rawStr ~= "" and rawStr) or inheritedKey or ""
+      local activeHex = (activeKey ~= "" and colors[activeKey]) or colors.transparent
+      local activeLabel = labelByKey[activeKey] or (activeKey ~= "" and activeKey or "None")
+      local display = (isOptional and rawStr == "" and inheritedKey)
+        and ("Default · " .. activeLabel) or activeLabel
+      local expanded = state.expanded == field.id
+
+      local hasSwatch = type(row.right.swatch) == "function"
+      if hasSwatch then
+        row.right:swatch(activeHex, { width = 34, height = 34, hex_only = true })
+      end
+      row.right:button(display .. (expanded and "  ▴" or "  ▾"), {
+        width = hasSwatch and (CTRL_W - 42) or CTRL_W, height = 34,
+        variant = "secondary",
+        alignLeft = true,
+        onClick = function()
+          state.expanded = not expanded and field.id or nil
+          paint(formOffsetFn())
+        end,
+      })
+
+      if expanded then
+        if isOptional and inheritedKey then
+          local inhHex = colors[inheritedKey] or colors.transparent
+          local inhLabel = labelByKey[inheritedKey] or inheritedKey
+          local optRow = form:row()
+          local isDefault = rawStr == ""
+          local optHasSwatch = type(optRow.right.swatch) == "function"
+          if optHasSwatch then
+            optRow.right:swatch(inhHex, { width = 32, height = 32, hex_only = true })
+          end
+          optRow.right:button("Default (" .. inhLabel .. ")", {
+            width = optHasSwatch and (CTRL_W - 40) or CTRL_W, height = 32,
+            variant = isDefault and "secondary" or "ghost",
+            selected = isDefault,
+            alignLeft = true,
+            onClick = function()
+              setDraft(field, "")
+              state.expanded = nil
+              paint(formOffsetFn())
+            end,
+          })
+        end
+        for _, item in ipairs(vars) do
+          local optRow = form:row()
+          local selected = rawStr == item.key
+          local optHasSwatch = type(optRow.right.swatch) == "function"
+          if optHasSwatch then
+            optRow.right:swatch(colors[item.key] or colors.transparent, {
+              width = 32, height = 32, hex_only = true,
+            })
+          end
+          optRow.right:button(item.label, {
+            width = optHasSwatch and (CTRL_W - 40) or CTRL_W, height = 32,
+            variant = selected and "secondary" or "ghost",
+            selected = selected,
+            alignLeft = true,
+            onClick = function()
+              setDraft(field, item.key)
+              state.expanded = nil
+              paint(formOffsetFn())
+            end,
+          })
+        end
+      end
       return
     end
 
@@ -1303,7 +1384,7 @@ local function openWindow(view, shell)
           local function offsetFn() return form:getOffset() end
           for _, field in ipairs(activeGroupObj.fields or {}) do
             if shown(field, state.problems) then
-              paintFieldRow(form, field, bad, offsetFn)
+              paintFieldRow(form, field, bad, offsetFn, prefs)
             end
           end
           form:finish(state.formOffset)

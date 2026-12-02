@@ -10,7 +10,7 @@
 -- An inline setup function is ignored. Put a one-off UI in plugins/<id>/.
 --
 -- Per-widget layout/look: padding, width (fixed length), align ("left"|"center"|"right"),
--- tooltip, style = { bg, hover, active, selected, fg }, outputs = { "eDP-1" }.
+-- tooltip, style = { bg, hover, active, selected, fg } (color var names from colors.lua), outputs = { "eDP-1" }.
 --
 -- One corner radius for everything: set `rounding` once below. Bars, widget
 -- targets, panels, toasts, menus and inputs all use this value. Full-bleed
@@ -47,9 +47,9 @@ return {
     border_width = 0,
   },
   style = {
-    fg = colors.fg,
-    hover = colors.hover,
-    active = colors.pressed,
+    fg = "fg",
+    hover = "hover",
+    active = "pressed",
     padding = 6,
   },
   layout = {
