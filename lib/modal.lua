@@ -231,7 +231,8 @@ function Modal.button(ht, label, opts)
         if not enabled then return fgRest end
         return (hovered or pressed or isFocused()) and fgHov or fgRest
       end)
-      :font_size(ht.font_size(opts.font_size or (setPreview and ht.HT_FONT_SMALL) or ht.HT_FONT_TEXT))
+      :font_size(opts.font_pt and ht.font_size(ht.HT_FONT_ABSOLUTE, opts.font_pt)
+        or ht.font_size(opts.font_size or (setPreview and ht.HT_FONT_SMALL) or ht.HT_FONT_TEXT))
       :clamp_size(ht.vec2(math.max(24, clampW), h))
       :commence()
     txt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
@@ -306,11 +307,36 @@ function Modal.text(ht, str, opts)
     :color(function() return col end)
     :align(opts.align or ht.HT_FONT_ALIGN_LEFT)
     :font_size(opts.font_pt and ht.font_size(ht.HT_FONT_ABSOLUTE, opts.font_pt) or ht.font_size(font))
-  if opts.fill ~= false then
+  if not opts.width and opts.fill ~= false then
     b:size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0))
   end
   if opts.clamp then b:clamp_size(opts.clamp) end
   local el = b:commence()
+  if opts.width then
+    local cell = ht.NullBuilder.begin()
+      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width, opts.height))
+      :commence()
+    if opts.badge then
+      local size = opts.badge.size
+      local fill = util.hex(ht, opts.badge.bg)
+      local edge = util.hex(ht, opts.badge.border or opts.badge.bg)
+      local mark = ht.RectangleBuilder.begin()
+        :color(function() return fill end)
+        :border_color(function() return edge end)
+        :border_thickness(opts.badge.border and 1 or 0)
+        :rounding(math.floor(size / 2))
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, size, size))
+        :commence()
+      mark:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+      mark:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+      cell:add_child(mark)
+    end
+    el:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+    el:set_position_flag(opts.center and ht.HT_POSITION_FLAG_CENTER
+      or (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER), true)
+    cell:add_child(el)
+    return cell, el
+  end
   -- VCENTER pulls the text out of the column and centers it. Only absolute rows want it.
   if opts.vcenter then
     el:set_position_flag(ht.HT_POSITION_FLAG_VCENTER, true)
@@ -837,11 +863,16 @@ function Modal:isOpen()
 end
 
 function Modal:setContentHeight(contentH)
+  return self:setContentSize(nil, contentH)
+end
+
+function Modal:setContentSize(width, contentH)
   if self.fixedHeight or self.closed or type(contentH) ~= "number" then return false end
+  local nextW = type(width) == "number" and math.max(1, math.ceil(width)) or self.cardW
   local bodyH = math.max(self.minHeight, math.min(self.maxHeight, math.ceil(contentH)))
   local nextH = bodyH + self.chrome
-  if nextH == self.cardH then return false end
-  self.cardH = nextH
+  if nextW == self.cardW and nextH == self.cardH then return false end
+  self.cardW, self.cardH = nextW, nextH
   if self.card and self.ctx and self.ctx.ht then
     local ht = self.ctx.ht
     self.card:rebuild()

@@ -261,7 +261,7 @@ local widgetRules = {
   wallpaper = {label = "icon?"},
   control_center = {label = "icon?"},
   notifications = {label = "icon?", dnd_label = "icon?"},
-  clock = {icon = "icon?", format = "date?", alt_format = "date?", interval = number(100, 86400000)},
+  clock = {icon = "icon?", format = "date?", interval = number(100, 86400000)},
   title = {icon = "icon?"},
   workspaces = {active_extra_padding = number(0, 64)},
   prayers = {icon = "icon?", loading_text = "text?", error_text = "text?"},

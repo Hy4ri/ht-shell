@@ -167,6 +167,7 @@ function Panel:toggle(id, output)
       fixed_height = plugin.panel.fixed_height,
       padding = plugin.panel.padding,
       gap = plugin.panel.gap,
+      backdrop = plugin.panel.backdrop,
       output = output,
       namespace = "ht-" .. id,
       on_close = function()

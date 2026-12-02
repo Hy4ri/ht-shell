@@ -124,6 +124,10 @@ The label and its actions stay available while there is text to show. States
 that only show an icon may become blank. The setting does not affect icon-only
 buttons, system tray icons, or media playback controls.
 
+Click the clock to open the calendar without changing the bar time format. Switch
+between Month, 3 Months, and Year in the footer, or use Week to set the first day
+of the week. Click Today to jump back or click an overview month to open it.
+
 To show the focused app's icon next to its title, enable **Show app icon** in
 **Settings → Widgets → Window title**, or use `{ "title", show_app_icon = true }`
 in your layout. If no app icon is found, the widget keeps its configured icon
