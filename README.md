@@ -285,6 +285,21 @@ when config `on` overrides it.
 
 Timers and subscriptions are cancelled when the widget's output goes away.
 
+## Lock screen layout
+
+Open **Settings → Shell → Lock screen → Edit lock screen** while unlocked,
+or run `./ht-ctl.lua lock edit_layout` on the monitor you want to edit. Add or
+remove Clock, Date, Battery, Weather, and Next prayer from the preview. Drag a
+widget to move it and drag its highlighted corner to resize it. Tab selects a
+widget, arrows move it, and Shift + arrows resize it.
+
+The password field can move but cannot be removed or resized in the editor.
+Its size still comes from the lock screen settings. **Save** applies to the
+next lock on this monitor. **Cancel** or Escape discards edits. **Reset to
+defaults** restores the centered layout from your lock settings when saved.
+The editor never accepts a password and its layout is separate from desktop
+widgets and `config.lua`.
+
 ## Desktop widgets
 
 Open **Control Center → Edit desktop** on the monitor you want to change, or run

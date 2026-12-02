@@ -277,35 +277,7 @@ function Desktop:cancelEdit()
 end
 
 function Desktop:toggleEdit(explicit)
-  local app, backend = self.app, self.app.ctx.backend
-  backend:add_idle(function()
-    if self.editor then self:cancelEdit(); return end
-    if app:isLocked() or (app.screenshot and app.screenshot:isActive()) then return end
-    local output
-    local focused = self.hypr.state and self.hypr.state.focused
-    for _, candidate in ipairs(backend:get_outputs()) do
-      if candidate == explicit or candidate:port() == (explicit or focused) then
-        output = candidate
-        break
-      end
-      if not explicit and not output then output = candidate end
-    end
-    local port = output and output:port()
-    local area = port and self.areas[port]
-    local monitor = port and self.monitors[port]
-    if not area or monitor.w < 540 or monitor.h < 400 then
-      self.hypr.notify("The desktop editor needs an available output of at least 540 × 400.")
-      return
-    end
-    if app.panel then app.panel:closeAll() end
-    local editor = require("lib.desktop_editor").new(self, output, monitor, area)
-    self.editor = editor
-    local ok, err = pcall(editor.open, editor)
-    if not ok then
-      self:cancelEdit()
-      util.log("error", "desktop editor: %s", tostring(err))
-    end
-  end)
+  require("lib.layout_editor").toggle(self, self.app.lockScreen, explicit, self.hypr, Layout.area)
 end
 
 function Desktop:attach(output)

@@ -1399,7 +1399,19 @@ local function openWindow(view, shell)
           clamp = PANE_W - (actionW > 0 and (actionW + 14) or 12),
         })
         local targetPanel = activeGroupObj.action and ACTION_PANEL[activeGroupObj.action]
-        if targetPanel then
+        if activeGroupObj.action == "editLockScreen" and shell.editLockScreen then
+          paneHead.right:button(actionLabel, {
+            width = actionW, height = 32, variant = "secondary",
+            onClick = function()
+              if hasChanges(state.draft, state.saved) then
+                state.note, state.noteWarn = "Save your Settings changes before opening the editor.", true
+                paint(activeForm and activeForm:getOffset() or 1)
+                return
+              end
+              shell.editLockScreen()
+            end,
+          })
+        elseif targetPanel then
           paneHead.right:button(actionLabel, {
             width = actionW, height = 32,
             variant = "secondary",

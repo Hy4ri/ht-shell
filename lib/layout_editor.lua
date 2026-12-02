@@ -1,5 +1,5 @@
 -- Transient, single-output layout editor. Preview geometry and mounted cards
--- share the same logical coordinate system; only Save changes the desktop.
+-- share the same logical coordinate system; only Save changes the chosen layout.
 local Icons = require("lib.bar_icons")
 local colors = require("colors")
 local Layout = require("lib.desktop_layout")
@@ -14,15 +14,15 @@ local PAD, SIDEBAR, GRIP = 20, 204, 18
 local function round(n) return math.floor(n + 0.5) end
 local function box(x, y, w, h) return { x = x, y = y, w = w, h = h } end
 
-function Editor.new(desktop, output, monitor, area)
-  local ctx = desktop.app.ctx
-  local draft = desktop:rectangles(output:port())
+function Editor.new(owner, output, monitor, area)
+  local ctx = owner.app.ctx
+  local draft = owner:rectangles(output:port(), false, area)
   local x, y = PAD * 2 + SIDEBAR, 104
   local w, h = monitor.w - x - PAD, monitor.h - y - PAD
   local scale = math.min(w / area.w, h / area.h)
   local cw, ch = round(area.w * scale), round(area.h * scale)
   return setmetatable({
-    desktop = desktop, output = output, port = output:port(),
+    owner = owner, output = output, port = output:port(),
     ctx = ctx, ht = ctx.ht, area = area, monitor = monitor, draft = draft,
     rounding = theme.from(ctx),
     selected = draft[1] and draft[1].id, page = 1,
@@ -102,8 +102,8 @@ function Editor:add(def)
 end
 
 function Editor:remove()
-  local _, index = self:selection()
-  if not index then return end
+  local rect, index = self:selection()
+  if not rect or self.owner.definitions[rect.id].required then return end
   table.remove(self.draft, index)
   local nextRect = self.draft[math.min(index, #self.draft)]
   self.selected = nextRect and nextRect.id
@@ -112,7 +112,7 @@ function Editor:remove()
 end
 
 function Editor:resetConfig()
-  self.draft = self.desktop:rectangles(self.port, true)
+  self.draft = self.owner:rectangles(self.port, true, self.area)
   self.selected = self.draft[1] and self.draft[1].id
   self.dirty, self.reset, self.error = true, true, nil
   self:paint()
@@ -122,20 +122,20 @@ function Editor:finish(save)
   if self.pending then return end
   self.pending = true
   self.ctx.backend:add_idle(function()
-    if self.desktop.editor ~= self then return end
+    if self.owner.editor ~= self then return end
     self.pending = nil
     if save then
       local draft = self.draft
       if self.reset then draft = nil end
-      local ok, err = self.desktop:save(self.output, draft)
+      local ok, err = self.owner:save(self.output, draft)
       if not ok then
         self.error = "Not saved. See shell log."
-        util.log("error", "desktop layout save: %s", tostring(err))
+        util.log("error", "%s save: %s", self.owner.layoutTitle or "Desktop layout", tostring(err))
         self:paint()
         return
       end
     end
-    self.desktop:cancelEdit()
+    self.owner:cancelEdit()
   end)
 end
 
@@ -154,17 +154,25 @@ end
 function Editor:drawCard(r)
   local rect = self:screenBox(r)
   local selected = r.id == self.selected
-  local bg = self:rect(self.graphics, rect, selected and colors.accent_bg or colors.bg,
+  local def = self.owner.definitions[r.id]
+  local preview = self.owner.drawPreview
+  local bg = self:rect(self.graphics, rect,
+    preview and colors.transparent or (selected and colors.accent_bg or colors.bg),
     selected and colors.accent or colors.border, self.rounding)
-  local def = self.desktop.definitions[r.id]
-  local offset = rect.w >= 62 and self:icon(bg, def.icon, 8, 8, 16) and 30 or 9
-  local caption = self:label(bg, def.title, offset, 6, rect.w - offset - 9, "body")
+  local caption
+  if preview then
+    bg:set_grouped(true)
+    preview(self.owner, bg, r, rect, self.scale)
+  else
+    local offset = rect.w >= 62 and self:icon(bg, def.icon, 8, 8, 16) and 30 or 9
+    caption = self:label(bg, def.title, offset, 6, rect.w - offset - 9, "body")
+  end
   local grip
-  if selected then
+  if selected and not def.fixed_size then
     local g = self:grip(rect)
     grip = self:rect(self.graphics, g, colors.accent, nil, 4)
   end
-  self.nodes[r.id] = { bg = bg, caption = caption, captionX = offset, grip = grip }
+  self.nodes[r.id] = { bg = bg, caption = caption, grip = grip }
 end
 
 local function geometry(r)
@@ -178,14 +186,17 @@ function Editor:paint()
   local x, sidebar = PAD, SIDEBAR
   local g = self.graphics
 
-  self:label(g, "Edit desktop", x, 18, sidebar, "title")
+  self:label(g, self.owner.editTitle or "Edit desktop", x, 18, sidebar, "title")
   self:label(g, self.port, x, 50, sidebar, "caption")
   local selected = self:selection()
-  self:label(g, selected and self.desktop.definitions[selected.id].title or "No widget selected", x, 96, sidebar, "body")
+  self:label(g, selected and self.owner.definitions[selected.id].title or "No widget selected", x, 96, sidebar, "body")
   self.detail = self:label(g, selected and geometry(selected) or "Select one in the preview", x, 124, sidebar, "caption")
-  local toggle = selected and self.desktop.definitions[selected.id].toggle
-  if toggle then
-    local on = self.desktop:toggleValue(selected)
+  local def = selected and self.owner.definitions[selected.id]
+  local toggle = def and def.toggle
+  if def and def.required then
+    self:button(box(x, 150, sidebar, 34), "Required field")
+  elseif toggle then
+    local on = self.owner:toggleValue(selected)
     self:button(box(x, 150, 86, 34), "Remove", function() self:remove() end, nil, "caption")
     self:button(box(x + 94, 150, sidebar - 94, 34), toggle.title .. (on and " on" or " off"), function()
       selected.toggle = not on
@@ -200,7 +211,7 @@ function Editor:paint()
   local present = {}
   for _, r in ipairs(self.draft) do present[r.id] = true end
   local available = {}
-  for id, def in pairs(self.desktop.definitions) do
+  for id, def in pairs(self.owner.definitions) do
     if not present[id] then available[#available + 1] = def end
   end
   table.sort(available, function(a, b)
@@ -219,7 +230,7 @@ function Editor:paint()
       function() self:add(def) end, nil, nil, def.icon)
   end
   if #available == 0 then
-    local status = next(self.desktop.definitions) and "All widgets added" or "No widgets enabled"
+    local status = next(self.owner.definitions) and "All widgets added" or "No widgets enabled"
     self:label(g, status, x, startY, sidebar, "caption")
   elseif pages > 1 then
     local y = startY + rows * 39
@@ -229,7 +240,7 @@ function Editor:paint()
   end
 
   local y = h - 92
-  self:button(box(x, y, sidebar, 34), "Reset to config", function() self:resetConfig() end)
+  self:button(box(x, y, sidebar, 34), self.owner.resetLabel or "Reset to config", function() self:resetConfig() end)
   self:button(box(x, y + 38, 82, 34), "Cancel", function() self:finish(false) end)
   self:button(box(x + 90, y + 38, sidebar - 90, 34), "Save",
     self.dirty and function() self:finish(true) end or nil, "primary")
@@ -238,10 +249,11 @@ function Editor:paint()
   end
 
   local baseX = PAD * 2 + SIDEBAR
-  self:label(g, ("%d × %d usable desktop"):format(self.area.w, self.area.h), baseX, 22, w - baseX - PAD, "title")
+  self:label(g, ("%d × %d %s"):format(self.area.w, self.area.h, self.owner.areaLabel or "usable desktop"), baseX, 22, w - baseX - PAD, "title")
   self:label(g, "Drag to move. Drag the highlighted corner to resize.", baseX, 55, w - baseX - PAD, "caption")
   self:label(g, "Tab selects · Arrows move · Shift + arrows resize", baseX, 76, w - baseX - PAD, "caption")
-  self:rect(g, c, colors.bg_deep, colors.border, self.rounding)
+  local canvas = self:rect(g, c, colors.bg_deep, colors.border, self.rounding)
+  if self.owner.drawBackdrop then self.owner:drawBackdrop(canvas, self.port) end
   if #self.draft == 0 then
     self:label(g, "Add a widget to start", c.x + 16, c.y + 16, c.w - 32, "caption")
   end
@@ -250,8 +262,9 @@ function Editor:paint()
 end
 
 function Editor:adjust(index, origin, dx, dy, resize)
-  local def = self.desktop.definitions[origin.id]
+  local def = self.owner.definitions[origin.id]
   local r
+  if resize and def.fixed_size then return end
   if resize then
     r = Layout.resize(def, self.area, origin, origin.w + dx, origin.h + dy)
   else
@@ -266,7 +279,9 @@ function Editor:adjust(index, origin, dx, dy, resize)
   local ht = self.ht
   if resize then
     node.bg:rebuild():size(self:size(rect.w, rect.h)):commence()
-    node.caption:rebuild():clamp_size(ht.vec2(math.max(24, rect.w - 18), 38)):commence()
+    if node.caption then
+      node.caption:rebuild():clamp_size(ht.vec2(math.max(24, rect.w - 18), 38)):commence()
+    end
   end
   node.bg:set_absolute_position(ht.vec2(rect.x, rect.y))
   if node.grip then
@@ -307,7 +322,7 @@ function Editor:pointerButton(button, down)
   end
   if not r then return end
   local grip = self:grip(self:screenBox(r))
-  local resize = r.id == self.selected and Layout.hit(grip, p.x, p.y)
+  local resize = r.id == self.selected and not self.owner.definitions[r.id].fixed_size and Layout.hit(grip, p.x, p.y)
   if r.id ~= self.selected then self.selected = r.id; self:paint() end
   self.drag = { index = i, from = r, x = p.x, y = p.y, resize = resize }
 end
@@ -327,7 +342,7 @@ function Editor:key(ev)
     local dx = sym == keys.LEFT and -8 or (sym == keys.RIGHT and 8 or 0)
     local dy = sym == keys.UP and -8 or (sym == keys.DOWN and 8 or 0)
     if dx == 0 and dy == 0 then return end
-    local shift = ((ev.modifiers or 0) & (self.ht.HT_MODIFIER_SHIFT or 0)) ~= 0
+    local shift = ((ev.modmask or 0) & (self.ht.HT_MODIFIER_SHIFT or 0)) ~= 0
     self:adjust(index, r, dx, dy, shift)
     self:paint()
   end
@@ -336,7 +351,7 @@ end
 function Editor:open()
   local ht = self.ht
   self.win = assert(ht.WindowBuilder.begin():type(ht.HT_WINDOW_LAYER)
-    :app_title("Desktop layout"):app_class("ht-desktop-editor")
+    :app_title(self.owner.layoutTitle or "Desktop layout"):app_class(self.owner.editorClass or "ht-desktop-editor")
     :preferred_output(self.output):preferred_size(ht.vec2(0, 0))
     :layer(3):anchor(15):exclusive_zone(-1):kb_interactive(1):commence())
   local root = self.win:root()
@@ -356,7 +371,7 @@ function Editor:open()
     if self.drag then self.drag = nil; self:paint() end
   end)
   self.conns[#self.conns + 1] = self.win:on_keyboard_key(function(ev) self:key(ev) end)
-  local function close() self.desktop:cancelEdit() end
+  local function close() self.owner:cancelEdit() end
   self.conns[#self.conns + 1] = self.win:on_layer_closed(close)
   self.conns[#self.conns + 1] = self.output:on_removed(close)
   self:paint()
@@ -367,6 +382,39 @@ function Editor:close()
   for _, c in ipairs(self.conns) do pcall(function() c:disconnect() end) end
   self.conns = {}
   if self.win then self.win:close(); self.win = nil end
+end
+
+-- Both editors are ordinary, unlocked previews. Only one owns the keyboard.
+function Editor.toggle(owner, other, explicit, hypr, areaFor)
+  local app, backend = owner.app, owner.app.ctx.backend
+  backend:add_idle(function()
+    if owner.editor then owner:cancelEdit(); return end
+    if app:isLocked() or (app.screenshot and app.screenshot:isActive()) then return end
+    local output, state = nil, hypr.state or {}
+    for _, candidate in ipairs(backend:get_outputs()) do
+      if candidate == explicit or candidate:port() == (explicit or state.focused) then
+        output = candidate
+        break
+      end
+      if not explicit and not output then output = candidate end
+    end
+    local port = output and output:port()
+    local monitor = port and (state.output_sizes or {})[port]
+    local area = areaFor(monitor)
+    if not area or monitor.w < 540 or monitor.h < 400 then
+      hypr.notify(("%s needs an available output of at least 540 × 400."):format(owner.layoutTitle or "Desktop layout"))
+      return
+    end
+    if other then other:cancelEdit() end
+    if app.panel then app.panel:closeAll() end
+    local editor = Editor.new(owner, output, monitor, area)
+    owner.editor = editor
+    local ok, err = pcall(editor.open, editor)
+    if not ok then
+      owner:cancelEdit()
+      util.log("error", "%s editor: %s", owner.layoutTitle or "Desktop layout", tostring(err))
+    end
+  end)
 end
 
 return Editor

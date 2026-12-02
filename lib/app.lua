@@ -294,6 +294,7 @@ function M.start(ht, backend, config, trace, preferences)
       app.notificationToasts:configure()
     end
 
+    if changed(old.lock, nextConfig.lock) then app.lockScreen:configure() end
     if rebuildDesktop then app.desktop:reconfigure() end
     if rebuildBar or rebuildWallpaper or rebuildDesktop or startRotation then
       for _, output in ipairs(backend:get_outputs()) do attachOutput(app, output) end
@@ -308,6 +309,7 @@ function M.start(ht, backend, config, trace, preferences)
   require("lib.plugin_host").start(app)
   app.desktop = Desktop.new(app)
   app.desktop:observe(hypr)
+  app.lockScreen:observe(hypr)
   SystemFeedback.start(app, { audio = audio, brightness = brightness, network = network, bluetooth = bluetooth },
     function() return hypr.state and hypr.state.focused end)
   mountOutputs(app)

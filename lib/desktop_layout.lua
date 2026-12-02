@@ -1,4 +1,4 @@
--- Logical rectangles relative to an output's usable area, and their persisted overrides.
+-- Logical rectangles relative to an output layout area, and their persisted overrides.
 local Settings = require("lib.settings")
 local M = {}
 
@@ -59,7 +59,7 @@ local function decode(values)
     local port = key:match("^output%.(%x+)$")
     port = port and unhex(port)
     if not port or saved[port] or (blob ~= "" and blob:sub(-1) ~= "\n") then
-      return nil, "Invalid desktop layout file."
+      return nil, "Invalid layout file."
     end
     local list, seen = {}, {}
     for line in blob:gmatch("([^\n]*)\n") do
@@ -68,7 +68,7 @@ local function decode(values)
       id = id and unhex(id)
       x, y, w, h = math.tointeger(x), math.tointeger(y), math.tointeger(w), math.tointeger(h)
       if not id or seen[id] or not (x and y and w and h and w > 0 and h > 0) then
-        return nil, "Invalid desktop card geometry."
+        return nil, "Invalid widget geometry."
       end
       seen[id] = true
       local rect = { id = id, x = x, y = y, w = w, h = h }
