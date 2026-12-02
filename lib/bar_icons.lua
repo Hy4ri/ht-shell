@@ -62,6 +62,38 @@ add("battery_low", M.battery.path .. "M6 10v4")
 add("battery_mid", M.battery.path .. "M6 10v4m3-4v4")
 add("battery_high", M.battery.path .. "M6 10v4m3-4v4m3-4v4m3-4v4")
 add("battery_charging", M.battery.path .. "M11 9l-2 3h4l-2 3")
+
+-- Single-path lettering keeps the readout independent of SVG font support.
+local batteryGlyphs = {
+  ["0"] = "m2.5 0q2.5 0 2.5 3v5q0 3-2.5 3t-2.5-3v-5q0-3 2.5-3z",
+  ["1"] = "m.75 2l1.75-2v11m-1.75 0h3.5",
+  ["2"] = "m0 1.5q.5-1.5 2.5-1.5t2.5 2.5q0 1.5-1.5 3l-3.5 4v1.5h5",
+  ["3"] = "m0 .5q1-.5 2.5-.5 2.5 0 2.5 2.75t-2.5 2.75h-1m1 0q2.5 0 2.5 2.75t-2.5 2.75q-1.5 0-2.5-.5",
+  ["4"] = "m4 11v-11l-4 7h5",
+  ["5"] = "m5 0h-5v5h2.5q2.5 0 2.5 3t-2.5 3q-1.5 0-2.5-.5",
+  ["6"] = "m4.5 .5q-4.5-1.5-4.5 4.5v3q0 3 2.5 3t2.5-3-2.5-3q-2.5 0-2.5 2",
+  ["7"] = "m0 0h5l-3.5 11",
+  ["8"] = "m2.5 5.5q-2.5 0-2.5-2.75t2.5-2.75 2.5 2.75-2.5 2.75-2.5 2.75 2.5 2.75 2.5-2.75-2.5-2.75z",
+  ["9"] = "m.5 10.5q4.5 1.5 4.5-4.5v-3q0-3-2.5-3t-2.5 3 2.5 3q2.5 0 2.5-2",
+  ["%"] = "m.25 11l4.5-11m-4.25 1v1m4 7v1",
+}
+local batteryReadouts = { {}, {} }
+function M.batteryReadout(pct, charging)
+  local variants = batteryReadouts[charging and 2 or 1]
+  if variants[pct] then return variants[pct] end
+  local value = string.format("%d%%", pct)
+  local path = { "M1.5 3.5H35v17H1.5zM38.5 9v6" }
+  if charging then path[#path + 1] = "M37 12h3" end
+  local x = 18.25 - ((#value - 1) * 8 + 5) / 2
+  for char in value:gmatch(".") do
+    path[#path + 1] = ("M%.2f 6.5%s"):format(x, batteryGlyphs[char]):gsub(",", ".")
+    x = x + 8
+  end
+  local icon = { path = table.concat(path), view_width = 42, stroke_width = 1.45 }
+  variants[pct] = icon
+  return icon
+end
+
 add("mouse", "M6 9a6 6 0 0 1 12 0v6a6 6 0 0 1-12 0zM12 6v4")
 add("keyboard", "M3 6h18v12H3zM6 10h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M7 14h10")
 add("gamepad", "M7 8h10c2 0 3 2 4 5s1 6-2 5l-4-3H9l-4 3c-3 1-3-2-2-5s2-5 4-5zm0 4h4m-2-2v4m7-2h.1m2 1h.1")
@@ -294,6 +326,10 @@ end
 -- Only accept hex palette values in generated markup. Cache bytes, not GUI
 -- elements, which cannot be shared across parents or outputs.
 local cache = setmetatable({}, { __mode = "k" })
+function M.svgWidth(icon, height)
+  return math.floor((icon.view_width or 24) * height / 24 + 0.5)
+end
+
 function M.svg(icon, color, size)
   if type(icon) ~= "table" or not icon.path then return nil end
   local hex = type(color) == "string" and color:match("^#?(%x+)$") or ""
@@ -303,8 +339,10 @@ function M.svg(icon, color, size)
   local key = hex .. ":" .. size
   if not variants[key] then
     local opacity = #hex == 8 and tonumber(hex:sub(7), 16) / 255 or 1
-    variants[key] = ([=[<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 24"><path d="%s" fill="none" stroke="#%s" stroke-opacity="%s" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>]=])
-      :format(size, size, icon.path, hex:sub(1, 6), tostring(opacity):gsub(",", "."))
+    variants[key] = ([=[<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d 24" preserveAspectRatio="none"><path d="%s" fill="none" stroke="#%s" stroke-opacity="%s" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"/></svg>]=])
+      :format(M.svgWidth(icon, size), size, icon.view_width or 24, icon.path,
+        hex:sub(1, 6), tostring(opacity):gsub(",", "."),
+        (tostring(icon.stroke_width or 2):gsub(",", ".")))
   end
   return variants[key]
 end

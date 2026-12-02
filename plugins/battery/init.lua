@@ -12,16 +12,23 @@ local function presentation(w, dev)
   local icons = w.shell.icons
   local custom = (w.opts and w.opts.icons) or {}
   local pct = dev.percentage or 0
-  local level = pct <= 10 and icons.battery or pct <= 33 and icons.battery_low
-    or pct <= 66 and icons.battery_mid or icons.battery_high
-  local charging = w.opts and w.opts.show_status ~= false and dev.state == "charging"
+  local opts = w.opts or {}
+  local charging = opts.show_status ~= false and dev.state == "charging"
   local resolve = icons.resolve or function(v, fb) return v or fb end
   local customCharging = custom.charging and custom.charging ~= "" and resolve(custom.charging) or nil
+  local customLaptop = custom.laptop and custom.laptop ~= ""
+  if dev.is_laptop and opts.show_icon ~= false and opts.show_percentage ~= false
+    and not customLaptop and not (charging and customCharging) then
+    return icons.batteryReadout(pct, charging)
+  end
+
+  local level = pct <= 10 and icons.battery or pct <= 33 and icons.battery_low
+    or pct <= 66 and icons.battery_mid or icons.battery_high
   local symbol
   if dev.is_laptop then
     if charging and type(customCharging) == "table" then
       symbol = customCharging
-    elseif custom.laptop and custom.laptop ~= "" then
+    elseif customLaptop then
       symbol = resolve(custom.laptop, level)
     elseif charging and not customCharging then
       symbol = icons.battery_charging
@@ -35,7 +42,7 @@ local function presentation(w, dev)
     and (type(symbol) == "string" or not dev.is_laptop or customCharging)
     and (customCharging or "+")
   if suffix and type(symbol) == "string" then symbol, suffix = symbol .. suffix, nil end
-  local value = (not w.opts or w.opts.show_percentage ~= false) and string.format("%d%%", pct) or ""
+  local value = opts.show_percentage ~= false and string.format("%d%%", pct) or ""
   if suffix then value = suffix .. (value ~= "" and (" " .. value) or "") end
   return symbol, value
 end
@@ -56,7 +63,7 @@ return {
     setup = function(w)
       local battery = w.shell.battery
       w.data = {}
-      w.data.lbl = w:iconLabel()
+      w.data.lbl = w:iconLabel({ icon_size = 24 })
       w:subscribe(battery, function(_, st)
         local dev = (st.laptop and st.laptop[1]) or (st.devices and st.devices[1])
         if not dev then

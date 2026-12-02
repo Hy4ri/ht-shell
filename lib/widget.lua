@@ -227,7 +227,7 @@ function Widget:icon(icon, o)
   if not svg then return self:text("", o) end
   return ht.ImageBuilder.begin()
     :data(svg)
-    :size(size)
+    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, icons.svgWidth(icon, px), px))
     :commence()
 end
 
@@ -415,6 +415,9 @@ local function fixedIconLabel(self, o)
       local contentW = 0
       if not empty then
         local gW = (glyph and glyph.size and glyph:size().x > 0) and math.ceil(glyph:size().x) or iconPx
+        if hasIcon and type(lastGlyphIcon) == "table" and lastGlyphIcon.view_width then
+          gW = icons.svgWidth(lastGlyphIcon, iconPx)
+        end
         if hasIcon and hasText then
           contentW = gW + gap + math.ceil(w)
         elseif hasIcon then
