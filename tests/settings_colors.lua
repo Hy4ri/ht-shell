@@ -34,6 +34,7 @@ local function makeView()
   function view:scroll() return makeView() end
   function view:text(label) texts[#texts + 1] = label end
   function view:button(label, opts) buttons[label] = opts end
+  function view:select() end
   function view:input(opts) inputs[#inputs + 1] = opts end
   function view:swatch(value, opts)
     local swatch = Controls.view({}):swatch(value, opts)
@@ -169,15 +170,18 @@ assert(tGood.colors.selected ~= nil)
 -- Settings UI: shows active color var with swatch, no hex inputs, and lets user pick another var.
 local uiModel = badModel
 local uiCfg = badCfg
-local uiButtons, uiInputs, uiSwatches = {}, {}, {}
+local uiButtons, uiInputs, uiSwatches, uiSelects = {}, {}, {}, {}
 local function makeUiView()
   local view = {}
-  function view:clear() end
+  function view:clear() uiSelects = {} end
   function view:separator() end
   function view:scroll() return makeUiView() end
   function view:text() end
   function view:button(label, opts) uiButtons[label] = opts end
   function view:input(opts) uiInputs[#uiInputs + 1] = opts end
+  function view:select(items, opts)
+    uiSelects[#uiSelects + 1] = { items = items, opts = opts }
+  end
   function view:swatch(value, opts)
     local sw = Controls.view({}):swatch(value, opts)
     uiSwatches[#uiSwatches + 1] = sw
@@ -210,40 +214,43 @@ uiButtons.Widgets.onClick()
 local clockBtn = assert(uiButtons.Clock, "Clock widget button missing")
 uiButtons, uiInputs, uiSwatches = {}, {}, {}
 clockBtn.onClick()
-assert(uiButtons["Raised controls  ▾"], "Clock Background must show active color var 'Raised controls'")
-assert(uiButtons["Primary text  ▾"], "Clock Text color must show active color var 'Primary text'")
-assert(uiButtons["Default · Selected background  ▾"], "Clock Hover color must show inherited active var (accent_bg)")
--- Expand Background picker, verify active var is marked selected, pick Accent.
-local bgBtn = uiButtons["Raised controls  ▾"]
-uiButtons, uiSwatches = {}, {}
-bgBtn.onClick()
-assert(uiButtons["Raised controls"] and uiButtons["Raised controls"].selected == true,
-  "active color var must be marked selected in picker")
-assert(uiButtons["Accent"] and not uiButtons["Accent"].selected)
-uiButtons.Accent.onClick()
-assert(uiButtons["Accent  ▾"], "picking Accent must update displayed active var")
+local function picker(label)
+  for _, select in ipairs(uiSelects) do
+    for _, item in ipairs(select.items) do
+      if item.label == label and item.value == select.opts.value then return select end
+    end
+  end
+  error("Missing picker with selected label: " .. label)
+end
+local function choose(select, label)
+  for _, item in ipairs(select.items) do
+    if item.label == label then select.opts.onChange(item.value); return end
+  end
+  error("Missing color option: " .. label)
+end
+local background = picker("Raised controls")
+picker("Primary text")
+picker("Default · Selected background")
+assert(not uiButtons.Accent, "color options must not be form buttons")
+choose(background, "Accent")
+picker("Accent")
 uiButtons.Save.onClick()
 assert(Settings.read(prefsPath)["widget.clock.1.options.style.bg"] == "accent")
 
--- Navigate to Battery (no mod.style) and verify Default + picking + reverting.
 uiButtons.Battery.onClick()
-assert(uiButtons["Default · Primary text  ▾"], "Battery Text color must show inherited active var")
-local fgBtn = uiButtons["Default · Primary text  ▾"]
-uiButtons = {}
-fgBtn.onClick()
-assert(uiButtons["Default (Primary text)"] and uiButtons["Default (Primary text)"].selected == true)
-uiButtons["Warning text"].onClick()
-assert(uiButtons["Warning text  ▾"])
+choose(picker("Default · Primary text"), "Warning text")
+choose(picker("Warning text"), "Default · Primary text")
+choose(picker("Default · Primary text"), "Warning text")
 uiButtons.Save.onClick()
 assert(Settings.read(prefsPath)["widget.battery.1.options.style.fg"] == "warning")
 
--- Verify Bar -> Widget defaults also uses color var picker (no hex input).
 uiButtons.Bar.onClick()
 local defaultsBtn = assert(uiButtons["Widget defaults"], "Widget defaults button missing")
 uiButtons, uiInputs, uiSwatches = {}, {}, {}
 defaultsBtn.onClick()
 assert(#uiInputs == 1, "Widget defaults should only have 1 text input (Padding), zero hex inputs")
-assert(uiButtons["Primary text  ▾"] and uiButtons["Transparent  ▾"])
+picker("Primary text")
+picker("Transparent")
 
 -- Legacy hex style entries in saved settings must be dropped from preferences.saved
 -- so they do not block saving new color_var choices (e.g. Workspaces -> Selected color = accent).

@@ -1552,12 +1552,13 @@ local function make(ctx, parent, root, extra)
     opts = opts or {}
     local toolkit = ht()
     local current
-    return indexed("select", items, opts, function(index, fromSet, labels, values)
+    return indexed("select", items, opts, function(index, fromSet, labels, values, handle)
       if fromSet then
         if current and current.set_current then pcall(function() current:set_current(index) end) end
         return
       end
       if toolkit and toolkit.ComboboxBuilder then
+        local props = handle.props
         local ok, box = pcall(function()
           local builder = toolkit.ComboboxBuilder.begin()
             :items(labels)
@@ -1565,6 +1566,7 @@ local function make(ctx, parent, root, extra)
             :size(absSize(opts.width or 360, opts.height or 32))
           builder:on_changed(function(_, picked)
             if type(picked) ~= "number" or not labels[picked] then return end
+            props.value, props.index = values[picked], picked
             if opts.onChange then opts.onChange(values[picked], picked, labels[picked]) end
           end)
           return builder:commence()
@@ -1576,15 +1578,12 @@ local function make(ctx, parent, root, extra)
           return
         end
       end
-      for i, label in ipairs(labels) do
-        local mark = i == index and "● " or ""
-        self:button(mark .. label, {
-          width = opts.width or 360,
-          onClick = function()
-            if opts.onChange then opts.onChange(values[i], i, label) end
-          end,
-        })
-      end
+      -- If native popups aren't available, keep the value readable without
+      -- turning the option list into extra rows in the parent layout.
+      self:button(labels[index], {
+        width = opts.width or 360, height = opts.height or 32,
+        enabled = false, alignLeft = true,
+      })
     end)
   end
 
