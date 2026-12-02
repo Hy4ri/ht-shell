@@ -49,8 +49,8 @@ return {
         st = st or {}
         if st.ready and st.next_prayer then
           local left = prayers.formatRemaining and prayers.formatRemaining(st.next_prayer.remaining_sec) or ""
-          v:text(tostring(st.next_prayer.name or "Next Prayer"), { font_pt = 27, clamp = width, clampHeight = 37, color = colors.active })
-          v:text(left ~= "" and ("in " .. left .. (st.next_prayer.tomorrow and "  ·  Tomorrow" or "")) or "", { color = colors.active, clamp = width })
+          v:text(tostring(st.next_prayer.name or "Next Prayer"), { font_pt = 27, clamp = width, clampHeight = 37, color = colors.accent })
+          v:text(left ~= "" and ("in " .. left .. (st.next_prayer.tomorrow and "  ·  Tomorrow" or "")) or "", { color = colors.accent, clamp = width })
         elseif st.loading then
           v:heading("Prayer Times", { clamp = width })
           v:text("Loading prayer times...", { role = "caption", color = colors.muted, clamp = width })
@@ -69,7 +69,7 @@ return {
             local formatted = (prayers.formatClock and entry.time)
               and prayers.formatClock(entry.time, st.format_24h)
               or tostring(entry.time or "--:--")
-            local color = entry.is_next and colors.active
+            local color = entry.is_next and colors.accent
               or (entry.passed and colors.muted or colors.fg)
             local row = schedule:row(8)
             row:text(tostring(entry.name or entry.key or ""), { width = width // 2, role = "caption", color = color })

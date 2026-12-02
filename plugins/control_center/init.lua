@@ -856,7 +856,7 @@ local function usageCard(kind)
     toggle = { key = "graph", title = "Graph", default = false },
     setup = function(view, shell, opts, bounds)
       local width = bounds.content_width
-      local ink = cpu and colors.active or colors.sec_fg
+      local ink = cpu and colors.accent or colors.sec_fg
       local stack = view:column({ gap = 1 })
       stack:text(kind == "CPU" and "PROCESSOR" or "MEMORY", { role = "caption", color = ink, clamp = width })
       local small = bounds.height < 140

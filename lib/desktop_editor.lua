@@ -65,7 +65,7 @@ end
 function Editor:icon(parent, name, x, y, px)
   local icon = Icons[name]
   if not icon or not self.ht.ImageBuilder then return false end
-  local el = self.ht.ImageBuilder.begin():data(Icons.svg(icon, colors.active, px)):size(self:size(px, px)):commence()
+  local el = self.ht.ImageBuilder.begin():data(Icons.svg(icon, colors.accent, px)):size(self:size(px, px)):commence()
   self:put(parent, el, x, y)
   return true
 end

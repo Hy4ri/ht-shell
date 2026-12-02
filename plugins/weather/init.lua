@@ -51,7 +51,7 @@ return {
       view:bind(weather, function(v, st)
         local stack = v:column({ gap = 3 })
         local loc = (st.location and st.location ~= "") and st.location or "WEATHER"
-        stack:text(loc, { role = "caption", color = colors.active, clamp = width })
+        stack:text(loc, { role = "caption", color = colors.accent, clamp = width })
         local cur = st.current
         if cur then
           local compact = bounds.height < 202

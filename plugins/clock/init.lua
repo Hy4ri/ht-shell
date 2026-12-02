@@ -68,7 +68,7 @@ local function monthGrid(view, year, month, today, weekStart, compact, drill, te
         local weekday = (weekStart - 1 + col) % 7 + 1
         local weekend = weekday == 1 or weekday == 7
         local mark = current and day == today.day
-        cell(week, tostring(day), mark and (textOnly and colors.active or colors.fg) or (weekend and colors.sec_fg or colors.fg), mark)
+        cell(week, tostring(day), mark and (textOnly and colors.accent or colors.fg) or (weekend and colors.sec_fg or colors.fg), mark)
       elseif not compact then
         cell(week, tostring(day < 1 and prevLast + day or day - last), colors.muted)
       else
@@ -186,7 +186,7 @@ return {
       local maxLine = math.min(57, bounds.height - 47)
       local font = math.max(18, math.min(42, maxLine - 10, width // 6))
       local dial = view:column({ gap = 1 })
-      local time = dial:text("", { font_pt = font, clamp = width, clampHeight = maxLine, color = colors.active })
+      local time = dial:text("", { font_pt = font, clamp = width, clampHeight = maxLine, color = colors.accent })
       local date = dial:text("", { role = "caption", clamp = width, color = colors.fg })
       view:every(1000, function()
         local now = os.time()
@@ -235,7 +235,7 @@ return {
             width = contentWidth,
             height = 24,
             font_pt = 17,
-            color = colors.active,
+            color = colors.accent,
             clamp = contentWidth,
           })
           monthGrid(view, now.year, now.month, now, ws, false, nil, true)
