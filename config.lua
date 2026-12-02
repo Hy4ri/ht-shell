@@ -58,7 +58,7 @@ return {
       "media",
     },
     center = {
-      "title",
+      "title", -- or { "title", show_app_icon = true }
     },
     ["end"] = {
       "tray",

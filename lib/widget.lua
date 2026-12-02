@@ -202,6 +202,12 @@ function Widget:icon(icon, o)
   local ht = self.ctx.ht
   local px = o.icon_size or 16
   local size = ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
+  if icon.image then
+    local b = ht.ImageBuilder.begin():size(size)
+    if icon.image.desc then b:icon(icon.image.desc) else b:path(icon.image.path) end
+    if ht.IMAGE_FIT_MODE_CONTAIN and b.fit_mode then b:fit_mode(ht.IMAGE_FIT_MODE_CONTAIN) end
+    return b:commence()
+  end
   if icon.file then
     if icon.is_svg then
       local svg = icons.svgFile(icon.file, o.color or self.style.fg) or icons.svgFile(icon.file, colors.fg)

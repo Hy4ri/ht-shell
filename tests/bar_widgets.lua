@@ -224,6 +224,11 @@ local fixedHt = {
   NullBuilder = { begin = function()
     local el = { kind = "null", children = {} }
     function el:add_child(child) table.insert(self.children, child) end
+    function el:remove_child(child)
+      for i, item in ipairs(self.children) do
+        if item == child then table.remove(self.children, i); return end
+      end
+    end
     local function makeBuilder()
       local b = {}
       function b:size(sz) el.sizeSpec = sz; return b end
@@ -240,7 +245,10 @@ local fixedHt = {
     function el:set_absolute_position(p) self.absPos = p end
     function el:set_opacity(o) self.opacity = o end
     local b = {}
-    for _, k in ipairs({ "data", "size", "fit_mode" }) do b[k] = function() return b end end
+    for _, k in ipairs({ "data", "fit_mode", "icon", "path" }) do
+      b[k] = function(_, value) el[k] = value; return b end
+    end
+    function b:size(value) el.sizeSpec = value; return b end
     function b:commence() return el end
     return b
   end },
@@ -395,7 +403,9 @@ assert(titleMod.style.active == nil)
 local titleIconLabelOpts
 local titleCalls = 0
 local titleW = {
-  shell = { icons = icons, hypr = {} },
+  shell = { icons = icons, hypr = {}, launcher = {
+    resolveWindowIcon = function() error("default title must not resolve app icons") end,
+  } },
   opts = require("lib.util").merge(titleMod.defaults),
   iconLabel = function(_, o)
     titleIconLabelOpts = o
@@ -412,6 +422,49 @@ titleW.update({ title = "Steam" })
 assert(titleCalls == 1)
 titleW.update({ title = "Luna - Vivaldi" })
 assert(titleCalls == 2)
+
+-- App icons replace the normal title icon, even when the new window shares its title.
+local desc = {}
+local resolved, lookups = {}, 0
+local appTitleW = setmetatable({
+  ctx = { ht = fixedHt }, style = { fg = colors.fg }, padding = 6,
+  opts = require("lib.util").merge(titleMod.defaults, { show_app_icon = true, icon = "svg:sun" }),
+  shell = { icons = icons, hypr = {}, launcher = {
+    resolveWindowIcon = function(class)
+      lookups = lookups + 1
+      local icon = resolved[class]
+      if icon then return icon.desc, icon.path end
+    end,
+    subscribe = true,
+  } },
+  setContent = function(self, content) self.content = content end,
+  relayout = function() end,
+}, { __index = Widget })
+appTitleW.subscribe = function(self, service, fn)
+  if service == self.shell.hypr then
+    self.update = function(st) fn(self, st) end
+  else
+    self.rescan = function() fn(self) end
+  end
+end
+titleMod.setup(appTitleW)
+local stage = appTitleW.content.children[1]
+resolved.first = { desc = desc }
+resolved.second = { path = "/icons/app.svg" }
+appTitleW.update({ title = "Same title", class = "first" })
+assert(stage.children[2].icon == desc and stage.children[2].sizeSpec[3] == 14)
+local firstGlyph = stage.children[2]
+appTitleW.update({ title = "New title", class = "first" })
+assert(stage.children[2] == firstGlyph and lookups == 1)
+appTitleW.update({ title = "New title", class = "second" })
+assert(#stage.children == 2 and stage.children[2].path == "/icons/app.svg")
+appTitleW.update({ title = "New title", class = "unknown" })
+assert(stage.children[2].data == icons.svg(icons.sun, colors.fg, 14))
+resolved.unknown = { desc = desc }
+appTitleW.rescan()
+assert(stage.children[2].icon == desc)
+appTitleW.update({ title = "", class = "" })
+assert(stage.children[2].opacity == 0 and appTitleW.content.sizeSpec[3] == 0)
 
 -- Icon catalog, svg:<name>, custom SVG file with currentColor, and Nerd glyphs.
 local svgList = icons.svgList()

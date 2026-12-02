@@ -15,6 +15,7 @@ local backend = nil
 local sysIcons = nil
 local apps = {}
 local appsById = {}
+local appsByClass, appsByDesktopName = {}, {}
 local usage = {}        -- [desktop_id] = { count = N, last = epoch }
 local iconCache = {}    -- [icon_name] = { desc = ..., path = ... }
 local listeners = {}
@@ -167,9 +168,9 @@ local function parseDesktopFile(path, desktopId, deskSet)
 
   if fields.Hidden == "true" then return nil, true end
   if fields.Type ~= "Application" then return nil, false end
-  if not cfg.show_hidden and fields.NoDisplay == "true" then return nil, true end
-  if fields.NotShowIn and matchesDesktopList(fields.NotShowIn, deskSet) then return nil, true end
-  if fields.OnlyShowIn and not matchesDesktopList(fields.OnlyShowIn, deskSet) then return nil, true end
+  local suppressed = (not cfg.show_hidden and fields.NoDisplay == "true")
+    or matchesDesktopList(fields.NotShowIn, deskSet)
+    or (fields.OnlyShowIn and not matchesDesktopList(fields.OnlyShowIn, deskSet))
 
   local name = fields.Name
   local execRaw = fields.Exec
@@ -206,6 +207,7 @@ local function parseDesktopFile(path, desktopId, deskSet)
     exec_raw = execRaw,
     exec = execCmd,
     icon = fields.Icon or "",
+    startup_wm_class = fields.StartupWMClass or "",
     path = fields.Path or "",
     terminal = fields.Terminal == "true",
     category = primaryCat,
@@ -213,7 +215,7 @@ local function parseDesktopFile(path, desktopId, deskSet)
     keywords = keywords,
     desktop_path = path,
     search = table.concat(searchParts, " "),
-  }, false
+  }, suppressed
 end
 
 local function applicationDirs()
@@ -287,6 +289,7 @@ function M.scan()
   local seenSignature = {}
   local list = {}
   local byId = {}
+  local byClass, byDesktopName = {}, {}
 
   -- Single shell pass over existing application directories in exact XDG priority order.
   local parts = {}
@@ -309,12 +312,19 @@ function M.scan()
         if not seenId[desktopId] then
           seenId[desktopId] = true
           local entry, suppressed = parseDesktopFile(full, desktopId, deskSet)
-          if entry and not suppressed then
-            local sig = entry.name_lower .. "\0" .. entry.exec
-            if not seenSignature[sig] then
-              seenSignature[sig] = true
-              list[#list + 1] = entry
-              byId[entry.id] = entry
+          if entry then
+            -- Window icons also use entries that are not shown in the launcher.
+            local name = desktopId:gsub("%.desktop$", ""):lower()
+            local class = entry.startup_wm_class:lower()
+            byDesktopName[name] = byDesktopName[name] or entry
+            if class ~= "" then byClass[class] = byClass[class] or entry end
+            if not suppressed then
+              local sig = entry.name_lower .. "\0" .. entry.exec
+              if not seenSignature[sig] then
+                seenSignature[sig] = true
+                list[#list + 1] = entry
+                byId[entry.id] = entry
+              end
             end
           end
         end
@@ -324,6 +334,8 @@ function M.scan()
 
   apps = list
   appsById = byId
+  appsByClass, appsByDesktopName = byClass, byDesktopName
+  iconCache = {}
   sortApps()
   notifyListeners()
   return apps
@@ -407,6 +419,22 @@ function M.resolveIcon(app)
 
   iconCache[name] = false
   return nil, nil
+end
+
+-- Hyprland reports a Wayland app ID or X11 class. Prefer the desktop entry's
+-- Icon field; some apps only have a theme icon named after their class.
+function M.resolveWindowIcon(class)
+  if type(class) ~= "string" or class == "" then return nil, nil end
+  local key = class:lower()
+  local desc, path = M.resolveIcon(appsByDesktopName[key])
+  if desc or path then return desc, path end
+  desc, path = M.resolveIcon(appsByClass[key])
+  if desc or path then return desc, path end
+  -- A window-provided class is not a file path.
+  if not class:match("^[%w_.-]+$") or class:match("^%.+$") then return nil, nil end
+  desc = M.resolveIcon({ icon = class })
+  if not desc and key ~= class then desc = M.resolveIcon({ icon = key }) end
+  return desc, nil
 end
 
 -- Search & rank apps.

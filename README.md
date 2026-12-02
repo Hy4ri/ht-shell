@@ -78,6 +78,12 @@ The label and its actions stay available while there is text to show. States
 that only show an icon may become blank. The setting does not affect icon-only
 buttons, system tray icons, or media playback controls.
 
+To show the focused app's icon next to its title, enable **Show app icon** in
+**Settings → Widgets → Window title**, or use `{ "title", show_app_icon = true }`
+in your layout. If no app icon is found, the widget keeps its configured icon
+(or the default window icon). The option is off by default and has no effect
+when **Show icon** is off.
+
 Set `rounding` once at the top of `config.lua` (or use the Corner radius field in Settings).
 It is the single corner radius for the bar, widget targets, panels, toasts, menus and inputs.
 Full-bleed surfaces (wallpaper, lock-screen backgrounds) stay square.

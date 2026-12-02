@@ -1468,6 +1468,12 @@ local function testIconPicker()
   assert(ok2 == true)
   local ok3 = prefs.validate({ ["widget.title.1.options.icon"] = "~/icons/custom.svg" })
   assert(ok3 == true)
+  local showAppIcon = "widget.title.1.options.show_app_icon"
+  local appIconField = assert(prefs.fieldById[showAppIcon])
+  eq(appIconField.rule, "boolean")
+  eq(appIconField.base, "false")
+  local enabled = prefs.build({ ["widget.title.1.section"] = "center", [showAppIcon] = "true" })
+  eq(enabled.layout.center[1].show_app_icon, true)
   local ok4 = prefs.validate({ ["widget.launcher.1.options.label"] = "svg:definitely_not_real_icon" })
   assert(not ok4, "unknown svg:<name> must fail validation")
 

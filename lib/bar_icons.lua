@@ -259,6 +259,7 @@ end
 -- Resolve a saved icon string or icon table into:
 --   { path = "..." }               built-in vector icon
 --   { file = "...", is_svg = bool } custom SVG/image file
+--   { image = { desc or path } }    native app image (no recoloring)
 --   string                         Nerd Font glyph, emoji, or literal text
 function M.resolve(spec, fallback)
   if spec == nil or spec == "" then return fallback end

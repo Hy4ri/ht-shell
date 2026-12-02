@@ -16,7 +16,10 @@ return {
   -- hyprtoolkit-lua#1 unblocks newer hyprtoolkit) while taking only the width
   -- the title needs up to max_width/max_chars. async=false is safe since
   -- ea94c9fd fixed synchronous text blank-frame drops.
-  defaults = { show_icon = true, max_chars = 60, max_width = 440, empty = "", async = false, animate = false },
+  defaults = {
+    show_icon = true, show_app_icon = false, max_chars = 60, max_width = 440,
+    empty = "", async = false, animate = false,
+  },
   style = { fg = colors.sec_fg },
   setup = function(w)
     local icons = w.shell.icons
@@ -27,13 +30,43 @@ return {
       align = w.opts.align,
     })
     local symbol = (icons.resolve and icons.resolve(w.opts.icon, icons.window)) or (w.opts.icon or icons.window)
-    local lastTitle
+    local launcher = w.opts.show_icon ~= false and w.opts.show_app_icon and w.shell.launcher
+    local lastTitle, lastClass, appIcon
+
+    local function refreshIcon()
+      local desc, path
+      if launcher and launcher.resolveWindowIcon then
+        desc, path = launcher.resolveWindowIcon(lastClass)
+      end
+      if not desc and not path then
+        appIcon = nil
+      elseif not appIcon or appIcon.image.desc ~= desc or appIcon.image.path ~= path then
+        appIcon = { image = { desc = desc, path = path } }
+      end
+    end
+
+    local function render()
+      local t = truncate(lastTitle ~= "" and lastTitle or w.opts.empty, w.opts.max_chars)
+      lbl:set(t ~= "" and (appIcon or symbol) or nil, t)
+    end
+
     w:subscribe(w.shell.hypr, function(_, st)
-      if st.title == lastTitle then return end
+      local class = launcher and st.class or ""
+      if st.title == lastTitle and class == lastClass then return end
       lastTitle = st.title
-      local t = st.title ~= "" and st.title or w.opts.empty
-      t = truncate(t, w.opts.max_chars)
-      lbl:set(t ~= "" and symbol or nil, t)
+      if class ~= lastClass then
+        lastClass = class
+        refreshIcon()
+      end
+      render()
     end)
+    if launcher and launcher.subscribe then
+      w:subscribe(launcher, function()
+        if lastTitle == nil then return end
+        local previous = appIcon
+        refreshIcon()
+        if appIcon ~= previous then render() end
+      end)
+    end
   end,
 }
