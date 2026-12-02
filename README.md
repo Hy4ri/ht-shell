@@ -12,8 +12,11 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 ## System feedback
 
 - Speaker volume/mute and display brightness changes show a short-lived level indicator,
-  not a notification. Set `osd = { enabled = false }` to turn it off, or set
-  `osd.timeout_ms` to change how long it stays visible.
+  not a notification. Set `osd = { enabled = false }` to turn it off, `osd.timeout_ms`
+  to change how long it stays visible, or `osd.position` (and `notifications.toast_position`
+  for pop-ups) to place them on any of the 9 screen positions (`top-left`, `top-center`,
+  `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`,
+  `bottom-right`; also editable under **Settings → Shell**).
 - Network connection, Wi-Fi radio, and Bluetooth power changes use regular
   notifications, including history and Do Not Disturb. Set
   `notifications = { system_alerts = false }` to turn these alerts off.

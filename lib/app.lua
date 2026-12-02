@@ -282,7 +282,7 @@ function M.start(ht, backend, config, trace, preferences)
     end
 
     app.config, app.preferences = nextConfig, model
-    if nextConfig.osd.enabled == false then app.levelOsd:close() end
+    if nextConfig.osd.enabled == false or changed(old.osd, nextConfig.osd) then app.levelOsd:close() end
     ctx.style, ctx.events = nextConfig.style, nextConfig.events
     ctx.rounding = theme.from(nextConfig)
     applyPalette(ctx.palette, ht, ctx.rounding)

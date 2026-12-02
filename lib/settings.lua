@@ -3,6 +3,7 @@ local util = require("lib.util")
 local barIcons = require("lib.bar_icons")
 local Rotation = require("lib.wallpaper_rotation")
 local Palette = require("lib.palette")
+local ScreenPosition = require("lib.screen_position")
 local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
@@ -46,6 +47,7 @@ local function typedChoices(kind, ...) return {choices = {...}, special = kind} 
 local function choices(...) return typedChoices("text", ...) end
 local inherit = typedChoices("boolean?", {"", "Inherit shell clock"}, {"false", "12-hour"}, {"true", "24-hour"})
 local align = typedChoices("text?", "left", "center", "right")
+local screenPosition = choices(table.unpack(ScreenPosition.CHOICES))
 local inheritHidden = typedChoices("boolean?", {"", "Inherit hide when full"}, {"false", "Off"}, {"true", "On"})
 
 local shell = {
@@ -94,11 +96,17 @@ local shell = {
     field("panel_poll_ms", number(100, 60000), "Panel refresh (ms)"),
   }, "Allow zero brightness lets display backlight go down to 0%, overriding the minimum backlight floor.", "toggleBrightness", "Brightness panel"},
   {"Notifications", "notifications", {
-    field("show_toasts", "boolean", "Show pop-ups"), field("dnd_allow_critical", "boolean", "Allow critical in DND"),
+    field("show_toasts", "boolean", "Show pop-ups"), field("toast_position", screenPosition, "Pop-up position"),
+    field("dnd_allow_critical", "boolean", "Allow critical in DND"),
     field("max_items", number(1, 1000), "History limit"), field("max_toasts", number(1, 20), "Visible pop-up limit"),
     field("toast_width", number(160, 960), "Pop-up width (px)"), field("default_timeout_ms", number(0, 600000)),
     field("critical_timeout_ms", number(0, 600000)),
   }, nil, "toggleNotifications", "Notification center"},
+  {"Level OSD", "osd", {
+    field("enabled", "boolean", "Show level OSD"),
+    field("position", screenPosition, "Position"),
+    field("timeout_ms", number(100, 10000), "Duration (ms)"),
+  }, "Volume, mute, and brightness indicator."},
   {"Screenshot", "screenshot", {
     field("dir", "text?", "Save folder (blank = XDG Pictures)"),
     field("brush_size", number(1, 32), "Default brush size (px)"),

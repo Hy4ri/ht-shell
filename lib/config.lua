@@ -5,6 +5,7 @@ local theme = require("lib.theme")
 local Settings = require("lib.settings")
 local Plugin = require("lib.plugin")
 local Rotation = require("lib.wallpaper_rotation")
+local ScreenPosition = require("lib.screen_position")
 
 local M = {}
 
@@ -64,7 +65,7 @@ local function defaults()
       step = 5,
       max_volume = 1.5,
     },
-    osd = { enabled = true, timeout_ms = 1400 },
+    osd = { enabled = true, timeout_ms = 1400, position = "bottom-center" },
     brightness = {
       poll_ms = 2000,
       panel_poll_ms = 500,
@@ -125,6 +126,7 @@ local function defaults()
       critical_timeout_ms = 0,
       max_toasts = 4,
       toast_width = 360,
+      toast_position = "top-right",
       dnd_allow_critical = false,
       show_toasts = true,
       system_alerts = true,
@@ -239,6 +241,16 @@ local function load(configPath, settingsPath, activatePalette)
     util.log("warn", "wallpaper.rotation_seconds invalid, disabling rotation")
     config.wallpaper.rotation_seconds = 0
   end
+  local osdPos, osdPosOk = ScreenPosition.normalize(config.osd.position, base.osd.position)
+  if not osdPosOk then
+    util.log("warn", "osd.position %q invalid, using %s", tostring(config.osd.position), base.osd.position)
+  end
+  config.osd.position = osdPos
+  local toastPos, toastPosOk = ScreenPosition.normalize(config.notifications.toast_position, base.notifications.toast_position)
+  if not toastPosOk then
+    util.log("warn", "notifications.toast_position %q invalid, using %s", tostring(config.notifications.toast_position), base.notifications.toast_position)
+  end
+  config.notifications.toast_position = toastPos
 
   local plugins = Plugin.load(config, { configPath = configPath })
 

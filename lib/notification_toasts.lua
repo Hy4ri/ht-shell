@@ -1,17 +1,17 @@
--- Notification Toasts: floating top-right layer-shell popup stack for incoming notifications.
+-- Notification Toasts: floating layer-shell popup stack for incoming notifications.
 -- Automatically opens when active toasts exist and closes when empty so it never intercepts clicks.
 local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local notifications = require("lib.notifications")
 local hypr = require("lib.hypr")
+local ScreenPosition = require("lib.screen_position")
 local hasTextLayout, fitText = pcall(require, "text_layout")
 
 local NotificationToasts = {}
 NotificationToasts.__index = NotificationToasts
 
 local LAYER_OVERLAY = 3
-local A_TOP, A_RIGHT = 1, 8
 local TOAST_GAP = 8
 local TOAST_PAD = 12
 local ROW_GAP = 4
@@ -20,8 +20,8 @@ local FONT_PT = 12
 local SUMMARY_LINES, BODY_LINES = 2, 8
 local MAX_PREVIEW_BYTES = 8192
 local STACK_H_LIMIT = 560
-local MARGIN_RIGHT = 12
-local MARGIN_TOP_FALLBACK = 12
+local MARGIN_X = 12
+local MARGIN_Y = 12
 
 function NotificationToasts.new(app)
   local self = setmetatable({
@@ -43,6 +43,7 @@ function NotificationToasts:configure()
   self.displayed = {}
   local cfg = self.app.config.notifications
   self.enabled, self.width = cfg.show_toasts ~= false, cfg.toast_width or 360
+  self.position = ScreenPosition.normalize(cfg.toast_position, "top-right")
   if self.enabled then
     self.unsub = notifications.subscribe(function(st)
       self:sync(st)
@@ -301,12 +302,12 @@ function NotificationToasts:sync(st)
 
   local output = self:pickOutput()
   if not output then return end
-  local monitor = hypr.state and hypr.state.output_sizes[output:port()]
+  local monitor = hypr.state and hypr.state.output_sizes and hypr.state.output_sizes[output:port()]
   local bar = self.app.config.bar or {}
   local barMargin = bar.margin or {}
   local verticalReserve = (bar.size or 32) + (barMargin.top or 0) + (barMargin.bottom or 0)
   local stackLimit = monitor and math.min(STACK_H_LIMIT, monitor.h - verticalReserve - 24) or 420
-  local width = monitor and math.min(self.width, monitor.w - 2 * MARGIN_RIGHT) or self.width
+  local width = monitor and math.min(self.width, monitor.w - 2 * MARGIN_X) or self.width
   if width < 100 then return end
   local font = self.ctx.palette:var("font_family") or self.ctx.defaultFont or "Sans Serif"
 
@@ -322,6 +323,7 @@ function NotificationToasts:sync(st)
   end
   if #layouts == 0 then return end
 
+  local pos = ScreenPosition.layout(self.position, MARGIN_X, MARGIN_Y, "top-right")
   local ht = self.ctx.ht
   local win = assert(ht.WindowBuilder.begin()
     :type(ht.HT_WINDOW_LAYER)
@@ -330,10 +332,10 @@ function NotificationToasts:sync(st)
     :preferred_output(output)
     :preferred_size(ht.vec2(width, totalH))
     :layer(LAYER_OVERLAY)
-    :anchor(A_TOP | A_RIGHT)
+    :anchor(pos.anchor)
     :exclusive_zone(0)
-    :margin_top_left(ht.vec2(0, MARGIN_TOP_FALLBACK))
-    :margin_bottom_right(ht.vec2(MARGIN_RIGHT, 0))
+    :margin_top_left(ht.vec2(pos.left, pos.top))
+    :margin_bottom_right(ht.vec2(pos.right, pos.bottom))
     :kb_interactive(0)
     :commence())
 
@@ -343,8 +345,14 @@ function NotificationToasts:sync(st)
     :commence()
   win:root():add_child(stack)
 
-  for i, layout in ipairs(layouts) do
-    stack:add_child(self:buildCard(toasts[i], layout, width, font))
+  if pos.bottom_up then
+    for i = #layouts, 1, -1 do
+      stack:add_child(self:buildCard(toasts[i], layouts[i], width, font))
+    end
+  else
+    for i, layout in ipairs(layouts) do
+      stack:add_child(self:buildCard(toasts[i], layout, width, font))
+    end
   end
   for i, item in ipairs(toasts) do self.displayed[i] = item end
 

@@ -102,9 +102,12 @@ local rendererApp = {
   },
 }
 local out = {port = function() return "eDP-1" end}
+local openedPositions = {}
 local osd = Osd.new(rendererApp, function() return out end)
-function osd:open(output)
+function osd:open(output, pos)
   self.port = output:port()
+  self.position = pos and pos.name
+  openedPositions[#openedPositions + 1] = pos
   self.win = {open = function() opened = opened + 1 end, close = function() closed = closed + 1 end}
   self.label = {set_text = function() end}
   self.value = {set_text = function(_, value) text = value end}
@@ -119,23 +122,156 @@ end
 osd:show("Volume", 140, false)
 local full = width
 assert(text == "140%" and #timers == 1 and timers[1].timeout == 1400)
+assert(openedPositions[1].name == "bottom-center" and openedPositions[1].anchor == 2)
 osd:show("Volume", 60, false)
 assert(opened == 1 and width < full and timers[1].cancelled)
+rendererApp.config.osd.position = "top-left"
+osd:show("Volume", 55, false)
+assert(opened == 2 and closed == 1 and openedPositions[2].name == "top-left" and openedPositions[2].anchor == (1 | 4))
 osd:show("Volume", 60, true)
-assert(opened == 1 and width == 1 and text == "Muted" and timers[2].cancelled)
-timers[3].run()
-assert(closed == 1 and not osd.win and not osd.timer)
+assert(opened == 2 and width == 1 and text == "Muted" and timers[3].cancelled)
+timers[4].run()
+assert(closed == 2 and not osd.win and not osd.timer)
 out = nil
 osd:show("Volume", 10, false)
-assert(opened == 1)
+assert(opened == 2)
 out = {port = function() return "second" end}
 rendererApp.config.osd.enabled = false
 osd:show("Volume", 10, false)
-assert(opened == 1)
+assert(opened == 2)
 
+-- Screen position normalization, anchors, margins, and config/settings wiring.
+local ScreenPosition = require("lib.screen_position")
+assert(#ScreenPosition.CHOICES == 9)
+local expectedAnchors = {
+  ["top-left"]      = { anchor = 1 | 4, left = 12, top = 12, right = 0,  bottom = 0,  bottom_up = false },
+  ["top-center"]    = { anchor = 1,     left = 0,  top = 12, right = 0,  bottom = 0,  bottom_up = false },
+  ["top-right"]     = { anchor = 1 | 8, left = 0,  top = 12, right = 12, bottom = 0,  bottom_up = false },
+  ["center-left"]   = { anchor = 4,     left = 12, top = 0,  right = 0,  bottom = 0,  bottom_up = false },
+  ["center"]        = { anchor = 0,     left = 0,  top = 0,  right = 0,  bottom = 0,  bottom_up = false },
+  ["center-right"]  = { anchor = 8,     left = 0,  top = 0,  right = 12, bottom = 0,  bottom_up = false },
+  ["bottom-left"]   = { anchor = 2 | 4, left = 12, top = 0,  right = 0,  bottom = 12, bottom_up = true },
+  ["bottom-center"] = { anchor = 2,     left = 0,  top = 0,  right = 0,  bottom = 12, bottom_up = true },
+  ["bottom-right"]  = { anchor = 2 | 8, left = 0,  top = 0,  right = 12, bottom = 12, bottom_up = true },
+}
+for name, exp in pairs(expectedAnchors) do
+  local got = ScreenPosition.layout(name, 12, 12)
+  assert(got.name == name and got.anchor == exp.anchor
+    and got.left == exp.left and got.top == exp.top
+    and got.right == exp.right and got.bottom == exp.bottom
+    and got.bottom_up == exp.bottom_up, "layout mismatch for " .. name)
+end
+local aliasChecks = {
+  { "top", "top-center" }, { "bottom", "bottom-center" }, { "down", "bottom-center" },
+  { "left", "center-left" }, { "right", "center-right" }, { "middle", "center" },
+  { "Top Center", "top-center" }, { "down_left", "bottom-left" }, { "right-down", "bottom-right" },
+}
+for _, pair in ipairs(aliasChecks) do
+  local norm, ok = ScreenPosition.normalize(pair[1], "center")
+  assert(ok and norm == pair[2], "alias failed: " .. pair[1])
+end
+local fallback, badOk = ScreenPosition.normalize("diagonal", "top-right")
+assert(not badOk and fallback == "top-right")
+
+local Config, Settings = require("lib.config"), require("lib.settings")
+local tmpCfg = os.tmpname()
+local f = assert(io.open(tmpCfg, "w"))
+f:write('return { osd = { position = "top center" }, notifications = { toast_position = "down" } }\n')
+f:close()
+local loadedCfg, loadedPrefs = Config.load(tmpCfg, "/nonexistent/settings.tsv")
+os.remove(tmpCfg)
+assert(loadedCfg.osd.position == "top-center", "config normalizes osd.position alias")
+assert(loadedCfg.notifications.toast_position == "bottom-center", "config normalizes toast_position alias")
+assert(loadedPrefs.fieldById["osd.position"], "Settings exposes osd.position")
+assert(loadedPrefs.fieldById["notifications.toast_position"], "Settings exposes notifications.toast_position")
+loadedPrefs.apply({ ["osd.position"] = "center-right", ["notifications.toast_position"] = "bottom-left" })
+assert(loadedCfg.osd.position == "center-right")
+assert(loadedCfg.notifications.toast_position == "bottom-left")
+
+-- NotificationToasts anchor, margin, and bottom-up stack order.
 local previousNotifications, previousDbus = package.loaded["lib.notifications"], package.loaded["lib.dbus"]
-package.loaded["lib.notifications"], package.loaded["lib.dbus"] = nil, {}
+local previousToasts = package.loaded["lib.notification_toasts"]
+package.loaded["lib.notifications"], package.loaded["lib.dbus"], package.loaded["lib.notification_toasts"] = nil, {}, nil
 local notifications = require("lib.notifications")
+notifications.clearAll()
+notifications.setDnd(false)
+
+local NotificationToasts = require("lib.notification_toasts")
+local toastWinProps, stackedIds = nil, {}
+local function makeBuilder(capture)
+  local b = {}
+  local mt = {
+    __index = function(_, key)
+      return function(self, ...)
+        if capture then capture[key] = { ... } end
+        return self
+      end
+    end,
+  }
+  return setmetatable(b, mt)
+end
+local toastApp = {
+  config = {
+    bar = { size = 32, margin = {} },
+    notifications = { show_toasts = true, toast_width = 360, toast_position = "bottom-right" },
+  },
+  ctx = {
+    defaultFont = "Sans Serif",
+    palette = { var = function() return "Sans Serif" end },
+    backend = { get_outputs = function() return { { port = function() return "eDP-1" end } } end },
+    ht = {
+      HT_WINDOW_LAYER = 1, HT_SIZE_PERCENT = 1, HT_SIZE_ABSOLUTE = 0,
+      vec2 = function(x, y) return { x = x, y = y } end,
+      dynamic_size = function(_, _, w, h) return { w = w, h = h } end,
+      WindowBuilder = {
+        begin = function()
+          toastWinProps = {}
+          local b = makeBuilder(toastWinProps)
+          function b:commence()
+            local root = { add_child = function(_, child) toastWinProps.stack = child end }
+            return {
+              root = function() return root end,
+              on_layer_closed = function() return { disconnect = function() end } end,
+              open = function() toastWinProps.opened = true end,
+              close = function() toastWinProps.closed = true end,
+            }
+          end
+          return b
+        end,
+      },
+      ColumnLayoutBuilder = {
+        begin = function()
+          stackedIds = {}
+          local b = makeBuilder()
+          function b:commence()
+            return { add_child = function(_, child) stackedIds[#stackedIds + 1] = child.id end }
+          end
+          return b
+        end,
+      },
+    },
+  },
+}
+local toasts = NotificationToasts.new(toastApp)
+function toasts:buildCard(item) return { id = item.id } end
+local firstId = notifications.push({ summary = "First" })
+local secondId = notifications.push({ summary = "Second" })
+assert(toastWinProps and toastWinProps.opened)
+assert(toastWinProps.anchor[1] == (2 | 8), "bottom-right anchor")
+assert(toastWinProps.margin_top_left[1].x == 0 and toastWinProps.margin_top_left[1].y == 0)
+assert(toastWinProps.margin_bottom_right[1].x == 12 and toastWinProps.margin_bottom_right[1].y == 12)
+assert(stackedIds[1] == firstId and stackedIds[2] == secondId, "bottom-anchored toasts stack newest at the bottom")
+
+stackedIds = {}
+toastApp.config.notifications.toast_position = "center"
+toasts:configure()
+assert(toastWinProps.anchor[1] == 0, "center anchor")
+assert(toastWinProps.margin_top_left[1].x == 0 and toastWinProps.margin_top_left[1].y == 0)
+assert(toastWinProps.margin_bottom_right[1].x == 0 and toastWinProps.margin_bottom_right[1].y == 0)
+assert(stackedIds[1] == secondId and stackedIds[2] == firstId, "non-bottom toasts stack newest at the top")
+toasts:closeWindow()
+if toasts.unsub then toasts.unsub() end
+
 notifications.clearAll()
 notifications.setDnd(true)
 local id = notifications.push({ summary = "Network connected", body = "Home <5G> & work" })
@@ -147,5 +283,5 @@ id = notifications.push({ summary = "Bluetooth on" })
 assert(notifications.get().active_toasts[1].id == id, "local alerts use regular toasts")
 notifications.clearAll()
 
-package.loaded["lib.notifications"], package.loaded["lib.dbus"] = previousNotifications, previousDbus
+package.loaded["lib.notifications"], package.loaded["lib.dbus"], package.loaded["lib.notification_toasts"] = previousNotifications, previousDbus, previousToasts
 print("system feedback tests passed")
