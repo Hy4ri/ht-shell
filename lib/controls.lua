@@ -236,6 +236,7 @@ end
 
 local function textHeight(str, opts)
   opts = opts or {}
+  if opts.width and opts.height then return opts.height end
   local role = opts.role or "body"
   local lineH = role == "title" and 26 or (role == "caption" and 18 or 21)
   if opts.clamp then return lineH end
@@ -519,7 +520,7 @@ local function make(ctx, parent, root, extra)
     return view:measureContentHeight()
   end
 
-  function view:fit()
+  function view:fit(width)
     for i = 1, #view._nodes do
       local n = view._nodes[i]
       if type(n) == "table" and n.fit then n:fit() end
@@ -545,13 +546,18 @@ local function make(ctx, parent, root, extra)
     local inner = view:measureHeight()
     if view == owner and modal and modal.setContentHeight then
       local pad = modal.padding or Modal.THEME.pad or 14
-      pcall(function() modal:setContentHeight(inner + pad * 2 + 6) end)
+      local height = inner + pad * 2 + 6
+      if width and modal.setContentSize then
+        pcall(function() modal:setContentSize(width, height) end)
+      else
+        pcall(function() modal:setContentHeight(height) end)
+      end
     end
     return inner
   end
 
-  function view:relayout()
-    if owner and owner.fit then pcall(function() owner:fit() end) end
+  function view:relayout(width)
+    if owner and owner.fit then pcall(function() owner:fit(width) end) end
     if modal and modal.relayout then pcall(function() modal:relayout() end) end
   end
 
@@ -632,19 +638,21 @@ local function make(ctx, parent, root, extra)
     local el = nil
     if toolkit then
       local renderOpts = opts
-      if type(opts.clamp) == "number" or (inSplit and opts.fill == nil) then
+      if opts.width or type(opts.clamp) == "number" or (inSplit and opts.fill == nil) then
         renderOpts = {}
         for k, v in pairs(opts) do renderOpts[k] = v end
         if type(opts.clamp) == "number" then
           renderOpts.clamp = toolkit.vec2(math.max(24, opts.clamp), opts.clampHeight or 28)
         end
+        if opts.width then renderOpts.height = textHeight(str, opts) end
         if inSplit and renderOpts.fill == nil then
           renderOpts.fill = false
           if renderOpts.vcenter == nil then renderOpts.vcenter = true end
         end
       end
-      el = Modal.text(toolkit, tostring(str or ""), renderOpts)
-      add(el)
+      local element, label = Modal.text(toolkit, tostring(str or ""), renderOpts)
+      add(element)
+      el = label or element
     end
     addNode(textHeight(str, opts))
     local item = remember(plain("text", { text = str, role = opts.role, color = opts.color }))
@@ -707,6 +715,7 @@ local function make(ctx, parent, root, extra)
         icon_desc = opts.icon_desc,
         icon_path = opts.icon_path,
         icon_size = opts.icon_size,
+        font_pt = opts.font_pt,
         preview = opts.preview,
         onHover = opts.onHover,
       })
