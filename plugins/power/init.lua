@@ -44,6 +44,8 @@ return {
             width = BUTTON,
             height = BUTTON,
             variant = "default",
+            focus_bg = colors.accent_bg,
+            focus_color = colors.accent_bg,
             onClick = function()
               if power.needsConfirm(id) and pending ~= id then
                 pending = id
