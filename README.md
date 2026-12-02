@@ -17,6 +17,12 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
   for pop-ups) to place them on any of the 9 screen positions (`top-left`, `top-center`,
   `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`,
   `bottom-right`; also editable under **Settings → Shell**).
+- Pick a **Monitor** under **Notifications** and **Level OSD** in Settings. Each can use
+  the active monitor (default), all monitors, or one named monitor. In Lua, set
+  `notifications.toast_output` or `osd.output` to `"active"`, `"all"`, or a connector
+  such as `"DP-1"`. A named monitor that is disconnected shows nothing; notifications
+  still go to history. The OSD setting changes where brightness feedback appears, not
+  which display's brightness is adjusted.
 - Network connection, Wi-Fi radio, and Bluetooth power changes use regular
   notifications, including history and Do Not Disturb. Set
   `notifications = { system_alerts = false }` to turn these alerts off.

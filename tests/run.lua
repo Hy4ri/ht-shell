@@ -391,6 +391,7 @@ local function testApp()
   local hypr = require("lib.hypr")
   hypr.state = { focused = "second" }
   require("lib.nightlight").reapply = function() note("reapply") end
+  require("lib.notifications").get = function() return {} end
   require("lib.brightness").rescan = function(inc) note("rescan", inc) end
   local views = { "tray_menu", "notification_toasts", "lockscreen" }
   local legacy = { "picker", "network_panel", "battery_panel", "bluetooth_panel", "idle_panel",
@@ -405,6 +406,7 @@ local function testApp()
           toggleItemMenu = function(_, output, item) note(name, output:port(), item) end,
           close = function() end,
           configure = function() note("configure " .. name) end,
+          sync = function() end,
           lock = function() return "locked" end,
           isLocked = function() return true end,
         }

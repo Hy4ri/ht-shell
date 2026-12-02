@@ -9,6 +9,7 @@ local Plugin = require("lib.plugin")
 local IdleSchedule = require("lib.idle_schedule")
 local Rotation = require("lib.wallpaper_rotation")
 local ScreenPosition = require("lib.screen_position")
+local OverlayOutputs = require("lib.overlay_outputs")
 
 local M = {}
 
@@ -75,7 +76,7 @@ local function defaults()
       step = 5,
       max_volume = 1.5,
     },
-    osd = { enabled = true, timeout_ms = 1400, position = "bottom-center" },
+    osd = { enabled = true, timeout_ms = 1400, position = "bottom-center", output = "active" },
     brightness = {
       poll_ms = 2000,
       panel_poll_ms = 500,
@@ -138,6 +139,7 @@ local function defaults()
       max_toasts = 4,
       toast_width = 360,
       toast_position = "top-right",
+      toast_output = "active",
       dnd_allow_critical = false,
       show_toasts = true,
       system_alerts = true,
@@ -275,6 +277,13 @@ local function load(configPath, settingsPath, activatePalette)
     util.log("warn", "notifications.toast_position %q invalid, using %s", tostring(config.notifications.toast_position), base.notifications.toast_position)
   end
   config.notifications.toast_position = toastPos
+  for _, field in ipairs({{"notifications", "toast_output"}, {"osd", "output"}}) do
+    local group, key = table.unpack(field)
+    if not OverlayOutputs.valid(config[group][key]) then
+      util.log("warn", "%s.%s invalid, using %s", group, key, base[group][key])
+      config[group][key] = base[group][key]
+    end
+  end
 
   local triggers, triggerErr = IdleSchedule.normalize(config.idle.triggers)
   if not triggers then util.log("warn", "idle triggers disabled: %s", triggerErr) end

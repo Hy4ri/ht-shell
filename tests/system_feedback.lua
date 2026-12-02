@@ -80,7 +80,7 @@ services.brightness.emit({displays = {external, display}})
 assert(#levels == 2, "display discovery is silent")
 external.percent, display.percent = 20, 60
 services.brightness.emit({displays = {external, display}})
-assert(levels[3][1] == "Brightness" and levels[3][2] == 60 and levels[3][4] == "eDP-1")
+assert(levels[3][1] == "Brightness" and levels[3][2] == 60 and levels[3][4] == nil)
 locked, display.percent = true, 65
 services.brightness.emit({displays = {external, display}})
 locked = false
@@ -90,38 +90,50 @@ assert(#levels == 3, "level changes while locked are not replayed")
 -- Exercise the window/timeout lifecycle independent of the Wayland backend.
 local Osd = require("lib.level_osd")
 local timers, opened, closed, text, width = {}, 0, 0, nil, nil
+local hypr = require("lib.hypr")
+local originalHyprState = hypr.state
+local primary = {port = function() return "eDP-1" end}
+local secondary = {port = function() return "DP-1" end}
+local outputs = {primary, secondary}
 local rendererApp = {
   config = {osd = {timeout_ms = 1400}},
   ctx = {
     ht = {color = function() end, dynamic_size = function(_, _, w) return w end},
-    backend = {add_timer = function(_, timeout, callback)
+    backend = {get_outputs = function() return outputs end, add_timer = function(_, timeout, callback)
       local timer = {timeout = timeout, run = callback, cancel = function(t) t.cancelled = true end}
       timers[#timers + 1] = timer
       return timer
     end},
   },
 }
-local out = {port = function() return "eDP-1" end}
 local openedPositions = {}
-local osd = Osd.new(rendererApp, function() return out end)
-function osd:open(output, pos)
-  self.port = output:port()
-  self.position = pos and pos.name
+local osd = Osd.new(rendererApp)
+function osd:build(output, pos)
   openedPositions[#openedPositions + 1] = pos
-  self.win = {open = function() opened = opened + 1 end, close = function() closed = closed + 1 end}
-  self.label = {set_text = function() end}
-  self.value = {set_text = function(_, value) text = value end}
+  local surface = {position = pos.name}
+  surface.win = {
+    open = function() opened = opened + 1 end,
+    close = function() closed = closed + 1 end,
+    on_layer_closed = function(_, cb)
+      surface.layerClosed = cb
+      return {disconnect = function() end}
+    end,
+  }
+  surface.label = {set_text = function(_, label) surface.labelText = label end}
+  surface.value = {set_text = function(_, value) text = value; surface.valueText = value end}
   local builder = {
     size = function(b, w) width = w; return b end,
     color = function(b) return b end,
     commence = function() end,
   }
-  self.fill = {rebuild = function() return builder end}
-  return self.win
+  surface.fill = {rebuild = function() return builder end}
+  return surface
 end
+hypr.state = {focused = "DP-1"}
 osd:show("Volume", 140, false)
 local full = width
 assert(text == "140%" and #timers == 1 and timers[1].timeout == 1400)
+assert(osd.windows["DP-1"] and not osd.windows["eDP-1"])
 assert(openedPositions[1].name == "bottom-center" and openedPositions[1].anchor == 2)
 osd:show("Volume", 60, false)
 assert(opened == 1 and width < full and timers[1].cancelled)
@@ -131,14 +143,38 @@ assert(opened == 2 and closed == 1 and openedPositions[2].name == "top-left" and
 osd:show("Volume", 60, true)
 assert(opened == 2 and width == 1 and text == "Muted" and timers[3].cancelled)
 timers[4].run()
-assert(closed == 2 and not osd.win and not osd.timer)
-out = nil
+assert(closed == 2 and not next(osd.windows) and not osd.timer)
+outputs = {}
 osd:show("Volume", 10, false)
 assert(opened == 2)
-out = {port = function() return "second" end}
+outputs = {primary, secondary}
 rendererApp.config.osd.enabled = false
 osd:show("Volume", 10, false)
 assert(opened == 2)
+
+rendererApp.config.osd.enabled = true
+rendererApp.config.osd.output = "all"
+osd:show("Brightness", 25, false)
+local first, second = osd.windows["eDP-1"], osd.windows["DP-1"]
+assert(first.labelText == "Brightness" and second.valueText == "25%" and opened == 4)
+local timer = timers[#timers]
+osd:show("Volume", 50, false)
+assert(first.valueText == "50%" and second.valueText == "50%" and opened == 4 and timer.cancelled)
+second.layerClosed()
+assert(osd.windows["eDP-1"] == first and not osd.windows["DP-1"])
+timers[#timers].run()
+assert(not next(osd.windows) and not osd.timer)
+rendererApp.config.osd.output = "eDP-1"
+osd:show("Volume", 15, false)
+assert(osd.windows["eDP-1"] and not osd.windows["DP-1"], "named target overrides focus")
+outputs = {secondary}
+osd:show("Volume", 20, false)
+assert(not next(osd.windows) and not osd.timer, "a disconnected named output never falls back")
+rendererApp.config.osd.output = "active"
+hypr.state = {focused = "eDP-1"}
+osd:show("Volume", 30, false)
+assert(osd.windows["DP-1"], "stale focus falls back to an available output")
+osd:close()
 
 -- Screen position normalization, anchors, margins, and config/settings wiring.
 local ScreenPosition = require("lib.screen_position")
@@ -183,6 +219,11 @@ os.remove(tmpCfg)
 assert(loadedCfg.osd.position == "top-center", "config normalizes osd.position alias")
 assert(loadedCfg.notifications.toast_position == "bottom-center", "config normalizes toast_position alias")
 assert(loadedPrefs.fieldById["osd.position"], "Settings exposes osd.position")
+assert(loadedCfg.notifications.toast_output == "active" and loadedCfg.osd.output == "active")
+assert(loadedPrefs.fieldById["notifications.toast_output"].rule == "monitor-target"
+  and loadedPrefs.fieldById["osd.output"].rule == "monitor-target")
+loadedPrefs.apply({["notifications.toast_output"] = "DP-1", ["osd.output"] = "all"})
+assert(loadedCfg.notifications.toast_output == "DP-1" and loadedCfg.osd.output == "all")
 assert(loadedPrefs.fieldById["notifications.toast_position"], "Settings exposes notifications.toast_position")
 loadedPrefs.apply({ ["osd.position"] = "center-right", ["notifications.toast_position"] = "bottom-left" })
 assert(loadedCfg.osd.position == "center-right")
@@ -197,7 +238,9 @@ notifications.clearAll()
 notifications.setDnd(false)
 
 local NotificationToasts = require("lib.notification_toasts")
-local toastWinProps, stackedIds = nil, {}
+local toastWinProps, stackedIds, propsByPort = nil, {}, {}
+outputs = {primary, secondary}
+hypr.state = {focused = "DP-1"}
 local function makeBuilder(capture)
   local b = {}
   local mt = {
@@ -218,7 +261,7 @@ local toastApp = {
   ctx = {
     defaultFont = "Sans Serif",
     palette = { var = function() return "Sans Serif" end },
-    backend = { get_outputs = function() return { { port = function() return "eDP-1" end } } end },
+    backend = { get_outputs = function() return outputs end },
     ht = {
       HT_WINDOW_LAYER = 1, HT_SIZE_PERCENT = 1, HT_SIZE_ABSOLUTE = 0,
       vec2 = function(x, y) return { x = x, y = y } end,
@@ -226,14 +269,19 @@ local toastApp = {
       WindowBuilder = {
         begin = function()
           toastWinProps = {}
-          local b = makeBuilder(toastWinProps)
+          local props = toastWinProps
+          local b = makeBuilder(props)
           function b:commence()
-            local root = { add_child = function(_, child) toastWinProps.stack = child end }
+            local root = { add_child = function(_, child) props.stack = child end }
+            propsByPort[props.preferred_output[1]:port()] = props
             return {
               root = function() return root end,
-              on_layer_closed = function() return { disconnect = function() end } end,
-              open = function() toastWinProps.opened = true end,
-              close = function() toastWinProps.closed = true end,
+              on_layer_closed = function(_, cb)
+                props.layerClosed = cb
+                return { disconnect = function() end }
+              end,
+              open = function() props.opened = true end,
+              close = function() props.closed = true end,
             }
           end
           return b
@@ -256,7 +304,7 @@ local toasts = NotificationToasts.new(toastApp)
 function toasts:buildCard(item) return { id = item.id } end
 local firstId = notifications.push({ summary = "First" })
 local secondId = notifications.push({ summary = "Second" })
-assert(toastWinProps and toastWinProps.opened)
+assert(toastWinProps and toastWinProps.opened and toasts.windows["DP-1"] and not toasts.windows["eDP-1"])
 assert(toastWinProps.anchor[1] == (2 | 8), "bottom-right anchor")
 assert(toastWinProps.margin_top_left[1].x == 0 and toastWinProps.margin_top_left[1].y == 0)
 assert(toastWinProps.margin_bottom_right[1].x == 12 and toastWinProps.margin_bottom_right[1].y == 12)
@@ -269,8 +317,33 @@ assert(toastWinProps.anchor[1] == 0, "center anchor")
 assert(toastWinProps.margin_top_left[1].x == 0 and toastWinProps.margin_top_left[1].y == 0)
 assert(toastWinProps.margin_bottom_right[1].x == 0 and toastWinProps.margin_bottom_right[1].y == 0)
 assert(stackedIds[1] == secondId and stackedIds[2] == firstId, "non-bottom toasts stack newest at the top")
-toasts:closeWindow()
-if toasts.unsub then toasts.unsub() end
+toastApp.config.notifications.toast_output = "all"
+toasts:configure()
+assert(toasts.windows["eDP-1"] and toasts.windows["DP-1"])
+propsByPort["DP-1"].layerClosed()
+assert(toasts.windows["eDP-1"] and not toasts.windows["DP-1"], "a layer closure is local")
+outputs = {primary}
+toasts:sync(notifications.get())
+outputs = {primary, secondary}
+toasts:sync(notifications.get())
+assert(toasts.windows["DP-1"], "hotplug reopens an active stack")
+notifications.dismissToast(secondId)
+assert(#notifications.get().active_toasts == 1 and #notifications.get().items == 2)
+assert(toasts.windows["eDP-1"] and toasts.windows["DP-1"] and stackedIds[1] == firstId)
+toastApp.config.notifications.toast_output = "eDP-1"
+toasts:configure()
+assert(toasts.windows["eDP-1"] and not toasts.windows["DP-1"], "named target overrides focus")
+outputs = {secondary}
+toasts:sync(notifications.get())
+assert(not next(toasts.windows) and #notifications.get().items == 2, "missing named output hides only pop-ups")
+toastApp.config.notifications.toast_output = "all"
+outputs = {primary, secondary}
+toasts:configure()
+notifications.setDnd(true)
+assert(not next(toasts.windows), "DND closes every copy")
+toastApp.config.notifications.show_toasts = false
+toasts:configure()
+hypr.state = originalHyprState
 
 notifications.clearAll()
 notifications.setDnd(true)

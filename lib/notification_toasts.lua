@@ -5,6 +5,7 @@ local util = require("lib.util")
 local theme = require("lib.theme")
 local notifications = require("lib.notifications")
 local hypr = require("lib.hypr")
+local OverlayOutputs = require("lib.overlay_outputs")
 local ScreenPosition = require("lib.screen_position")
 local hasTextLayout, fitText = pcall(require, "text_layout")
 
@@ -27,8 +28,7 @@ function NotificationToasts.new(app)
   local self = setmetatable({
     app = app,
     ctx = app.ctx,
-    win = nil,
-    conns = {},
+    windows = {},
     unsub = nil,
     displayed = {},
   }, NotificationToasts)
@@ -39,7 +39,7 @@ end
 
 function NotificationToasts:configure()
   if self.unsub then self.unsub(); self.unsub = nil end
-  self:closeWindow()
+  self:closeWindows()
   self.displayed = {}
   local cfg = self.app.config.notifications
   self.enabled, self.width = cfg.show_toasts ~= false, cfg.toast_width or 360
@@ -51,12 +51,16 @@ function NotificationToasts:configure()
   end
 end
 
-function NotificationToasts:closeWindow()
-  for _, c in ipairs(self.conns) do pcall(function() c:disconnect() end) end
-  self.conns = {}
-  local win = self.win
-  self.win = nil
-  if win then pcall(function() win:close() end) end
+function NotificationToasts:closeWindow(port)
+  local surface = self.windows[port]
+  if not surface then return end
+  self.windows[port] = nil
+  if surface.closed then pcall(function() surface.closed:disconnect() end) end
+  pcall(function() surface.win:close() end)
+end
+
+function NotificationToasts:closeWindows()
+  for port in pairs(self.windows) do self:closeWindow(port) end
 end
 
 local function escapeText(text)
@@ -94,11 +98,6 @@ local function sameItems(shown, toasts)
     if shown[i] ~= item then return false end
   end
   return true
-end
-
-function NotificationToasts:pickOutput()
-  local outputs = self.ctx.backend:get_outputs()
-  return outputs and outputs[1] or nil
 end
 
 function NotificationToasts:buildCard(item, layout, w, font)
@@ -294,14 +293,24 @@ end
 function NotificationToasts:sync(st)
   if not self.enabled then return end
   local toasts = st.active_toasts or {}
-  if sameItems(self.displayed, toasts) then return end
-
-  self:closeWindow()
-  self.displayed = {}
+  if not sameItems(self.displayed, toasts) then
+    self:closeWindows()
+    self.displayed = {}
+    for i, item in ipairs(toasts) do self.displayed[i] = item end
+  end
   if #toasts == 0 then return end
 
-  local output = self:pickOutput()
-  if not output then return end
+  local targets = OverlayOutputs.resolve(self.ctx.backend:get_outputs(),
+    self.app.config.notifications.toast_output, hypr.state and hypr.state.focused)
+  for port in pairs(self.windows) do
+    if not targets[port] then self:closeWindow(port) end
+  end
+  for port, output in pairs(targets) do
+    if not self.windows[port] then self:openStack(port, output, toasts) end
+  end
+end
+
+function NotificationToasts:openStack(port, output, toasts)
   local monitor = hypr.state and hypr.state.output_sizes and hypr.state.output_sizes[output:port()]
   local bar = self.app.config.bar or {}
   local barMargin = bar.margin or {}
@@ -354,14 +363,11 @@ function NotificationToasts:sync(st)
       stack:add_child(self:buildCard(toasts[i], layout, width, font))
     end
   end
-  for i, item in ipairs(toasts) do self.displayed[i] = item end
-
-  self.win = win
-  local c1 = win:on_layer_closed(function()
-    self.displayed = {}
-    self:closeWindow()
+  local surface = {win = win}
+  self.windows[port] = surface
+  surface.closed = win:on_layer_closed(function()
+    if self.windows[port] == surface then self:closeWindow(port) end
   end)
-  if c1 then self.conns[#self.conns + 1] = c1 end
   win:open()
 end
 

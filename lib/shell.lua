@@ -91,6 +91,12 @@ function M.bind(shell, app)
   }
   shell.log = function(fmt, ...) require("lib.util").log("plugin", fmt, ...) end
   shell.plugins = function() return app.plugins end
+  shell.outputNames = function()
+    local names = {}
+    for _, output in ipairs(app.ctx.backend:get_outputs()) do names[#names + 1] = output:port() end
+    table.sort(names)
+    return names
+  end
   shell.preferences = function() return app.preferences end
   shell.saveSettings = function(values)
     local Settings = require("lib.settings")
