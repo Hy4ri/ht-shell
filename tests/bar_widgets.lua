@@ -73,12 +73,18 @@ local function pluginWidget(name)
 end
 local function reactive(name, service, api, override)
   local mod = pluginWidget(name)
+  local util = require("lib.util")
   local w = {
-    shell = { icons = icons, [service] = api or {} },
-    opts = require("lib.util").merge(mod.defaults, override),
+    shell = {
+      icons = icons,
+      text = { truncate = util.truncate, formatClock = util.formatClock },
+      [service] = api or {},
+    },
+    opts = util.merge(mod.defaults, override),
     iconLabel = function(self) return { set = function(_, ...)
       self.presentation = table.pack(...)
     end } end,
+    bindIconLabel = Widget.bindIconLabel,
     subscribe = function(self, _, fn) self.update = function(st) fn(self, st) end end,
     setSelected = function(self, selected) self.selected = selected end,
   }

@@ -45,7 +45,6 @@ return {
     item_padding = 5,
     padding = 0,
   },
-  style = { selected = colors.accent_bg },
   setup = function(w)
     w.data = {}
     w:subscribe(w.shell.tray, render)
@@ -77,16 +76,10 @@ return {
       if it then w.shell.tray.secondaryActivate(it) end
     end,
   },
-  actions = {
-    toggle = function(shell, output)
-      shell.panel.toggle("tray", output)
-    end,
-  },
   panel = {
     title = "Tray",
     width = 320,
     height = 360,
-    placement = "bar",
     open = function(view, shell)
       local tray = shell.tray or {}
       view:bind(tray, function(v, st)

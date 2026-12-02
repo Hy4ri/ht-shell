@@ -176,7 +176,7 @@ function Panel:toggle(id, output)
       end,
     }
     local placements = self.app.config and self.app.config.panels
-    local mode = placements and placements[id] or plugin.panel.placement
+    local mode = placements and placements[id] or plugin.panel.placement or "bar"
     if mode == "bar" and click and output and output:port() == click.bar.port then
       local anchor = click.bar:panelAnchor(click)
       if anchor then

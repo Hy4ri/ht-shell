@@ -28,7 +28,7 @@ function Widget.new(bar, spec, mod)
   local self = Target.new(bar.ctx, {
     name = spec.name,
     handlers = handlers,
-    style = util.merge(mod.style, spec.style),
+    style = util.merge({ selected = colors.accent_bg }, mod.style, spec.style),
     vertical = bar.vertical,
     padding = opts.padding,
     length = opts.width,
@@ -107,6 +107,14 @@ function Widget:action(name, ...)
     end
   end
   local fn = plugin and plugin.actions and plugin.actions[actName]
+  if type(fn) ~= "function" and actName == "toggle" and plugin and type(plugin.panel) == "table" then
+    local panelId = plugin.id or self.name
+    fn = function(shell, output)
+      if shell and shell.panel and shell.panel.toggle then
+        shell.panel.toggle(panelId, output)
+      end
+    end
+  end
   if type(fn) ~= "function" then
     util.log("warn", "%s: unknown action %q", self.name, tostring(name))
     return false
@@ -529,6 +537,21 @@ function Widget:iconLabel(o)
       end
     end,
   }
+end
+
+-- Create an iconLabel and subscribe it to a service.
+-- render(w, st) returns icon, value, color, selected, tip (all optional after icon).
+function Widget:bindIconLabel(service, render, o)
+  self.data = self.data or {}
+  local lbl = self:iconLabel(o)
+  self.data.lbl = lbl
+  self:subscribe(service, function(w, st)
+    local icon, value, color, selected, tip = render(w, st)
+    lbl:set(icon, value, color)
+    if selected ~= nil and w.setSelected then w:setSelected(selected == true) end
+    if tip ~= nil and w.tip then w:tip(tip) end
+  end)
+  return lbl
 end
 
 -- Sub-target with its own hover/click/scroll state (e.g. one workspace).

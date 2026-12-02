@@ -1765,6 +1765,46 @@ local function make(ctx, parent, root, extra)
     end
   end
 
+  function view:searchable(opts, render)
+    if type(opts) == "function" then opts, render = {}, opts end
+    opts = opts or {}
+    local results
+    local painting = false
+    local lastQuery = opts.value or ""
+    local function paint(query)
+      if painting then return end
+      if not results or results:clear() == false then return end
+      painting = true
+      lastQuery = tostring(query or "")
+      local ok, err = pcall(render, results, lastQuery, paint)
+      if not ok then results:text(tostring(err)) end
+      if opts.relayoutParent then
+        self:relayout()
+      else
+        results:relayout()
+      end
+      painting = false
+    end
+    local input = self:input({
+      placeholder = opts.placeholder,
+      value = opts.value,
+      autofocus = opts.autofocus ~= false,
+      height = opts.height,
+      onSubmit = opts.onSubmit,
+      onChange = function(txt) paint(txt) end,
+    })
+    local colOpts = {}
+    if opts.columnWidth then colOpts.width = opts.columnWidth end
+    if opts.gap then colOpts.gap = opts.gap end
+    results = self:column(next(colOpts) and colOpts or nil)
+    paint(lastQuery)
+    return {
+      input = input,
+      results = results,
+      refresh = function(q) paint(q ~= nil and q or lastQuery) end,
+    }
+  end
+
   return view
 end
 

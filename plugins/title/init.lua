@@ -1,14 +1,6 @@
 -- Active window title.
 local colors = require("colors")
 
-local function truncate(s, maxChars)
-  if not s then return "" end
-  if not maxChars or maxChars <= 0 then return s end
-  local count = utf8.len(s)
-  if count and count > maxChars then return s:sub(1, utf8.offset(s, maxChars) - 1) .. "…" end
-  return s
-end
-
 return {
   api = 1,
   -- Clamped shrink-to-fit slot avoids pinned hyprtoolkit 9b4e630's AUTO
@@ -46,7 +38,9 @@ return {
     end
 
     local function render()
-      local t = truncate(lastTitle ~= "" and lastTitle or w.opts.empty, w.opts.max_chars)
+      local raw = lastTitle ~= "" and lastTitle or (w.opts.empty or "")
+      local trunc = w.shell.text and w.shell.text.truncate
+      local t = trunc and trunc(raw, w.opts.max_chars) or raw
       lbl:set(t ~= "" and (appIcon or symbol) or nil, t)
     end
 

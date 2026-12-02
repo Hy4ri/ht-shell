@@ -170,7 +170,7 @@ return {
     volume_step = 0.05,
     tooltip = "Media",
   },
-  style = { selected = colors.accent_bg },
+
   setup = function(w)
     w.data = { key = nil }
     w:subscribe(w.shell.media, render)
@@ -231,9 +231,6 @@ return {
     end,
   },
   actions = {
-    toggle = function(shell, output)
-      shell.panel.toggle("media", output)
-    end,
     play_pause = function(shell)
       if shell.media and shell.media.playPause then shell.media.playPause() end
     end,
@@ -259,7 +256,6 @@ return {
     title = "Media",
     width = 420,
     height = 360,
-    placement = "bar",
     open = function(view, shell)
       local media = shell.media or {}
       view:bind(media, function(v, st)

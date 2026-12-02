@@ -16,28 +16,18 @@ return {
   provides = { "toast" },
   widget = {
     defaults = { show_icon = true, tooltip = "Notifications", show_total = false },
-    style = { selected = colors.accent_bg },
     setup = function(w)
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(w.shell.notifications, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-        if w.setSelected then
-          w:setSelected(st.dnd == true or (st.unread or 0) > 0)
-        end
+      w:bindIconLabel(w.shell.notifications, function(widget, st)
+        local icon, val, col = presentation(widget, st)
+        return icon, val, col, st.dnd == true or (st.unread or 0) > 0
       end)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
-      right_click = function(w) w.shell.notifications.toggleDnd() end,
-      middle_click = function(w)
-        local n = w.shell.notifications
-        if not n.dismissAllToasts() then n.markAllRead() end
-      end,
+      right_click = function(w) w:action("toggle_dnd") end,
+      middle_click = function(w) w:action("dismiss_all") end,
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("notifications", output) end,
     toggle_dnd = function(shell)
       if shell.notifications and shell.notifications.toggleDnd then shell.notifications.toggleDnd() end
     end,
@@ -51,7 +41,6 @@ return {
     title = "Notifications",
     width = 420,
     height = 520,
-    placement = "bar",
     open = function(view, shell)
       local notes = shell.notifications or {}
       view:bind(notes, function(v, st)

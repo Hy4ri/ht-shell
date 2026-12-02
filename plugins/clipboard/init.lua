@@ -121,23 +121,13 @@ return {
   widget = {
     defaults = { show_icon = true, tooltip = "Clipboard history", show_count = true },
     setup = function(w)
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(w.shell.clipboard, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-      end)
+      w:bindIconLabel(w.shell.clipboard, presentation)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
-      right_click = function(w)
-        local st = w.shell.clipboard.get() or {}
-        local top = st.items and st.items[1]
-        if top and w.shell.clipboard.copy then w.shell.clipboard.copy(top.id) end
-      end,
+      right_click = function(w) w:action("copy_latest") end,
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("clipboard", output) end,
     copy_latest = function(shell)
       local st = shell.clipboard and shell.clipboard.get and shell.clipboard.get() or {}
       local top = st.items and st.items[1]

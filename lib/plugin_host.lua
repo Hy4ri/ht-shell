@@ -63,30 +63,31 @@ function M.start(app, configPath)
     return ok
   end
 
+  local BLOCK_WHEN_LOCKED = { settings = true, power = true }
   local function toggle(id, blockWhenLocked)
     return function(output)
       if blockWhenLocked and app.isLocked and app.isLocked() then return end
       app.panel:toggle(id, output)
     end
   end
-  app.toggleAudio = toggle("volume")
-  app.toggleBrightness = toggle("brightness")
-  app.toggleSettings = toggle("settings", true)
-  app.togglePower = toggle("power", true)
-  app.toggleNightLight = toggle("nightlight")
-  app.toggleEmoji = toggle("emoji")
-  app.toggleLauncher = toggle("launcher")
-  app.toggleMedia = toggle("media")
-  app.toggleNotifications = toggle("notifications")
-  app.toggleNetwork = toggle("network")
-  app.toggleBluetooth = toggle("bluetooth")
-  app.toggleBattery = toggle("battery")
-  app.toggleIdle = toggle("idle")
-  app.toggleNightlight = toggle("nightlight")
-  app.toggleClipboard = toggle("clipboard")
-  app.toggleWeather = toggle("weather")
-  app.togglePicker = toggle("wallpaper")
-  app.togglePrayers = toggle("prayers")
+  local function pascal(id)
+    return (id:gsub("^%l", string.upper):gsub("_(%l)", string.upper))
+  end
+  for _, id in ipairs(app.plugins.order or {}) do
+    local mod = app.plugins.byId[id]
+    if mod and type(mod.panel) == "table" then
+      app["toggle" .. pascal(id)] = toggle(id, BLOCK_WHEN_LOCKED[id])
+    end
+  end
+  -- Legacy alias names kept for existing keybinds and settings links.
+  app.toggleAudio = app.toggleAudio or toggle("volume")
+  app.toggleNightLight = app.toggleNightLight or toggle("nightlight")
+  app.togglePicker = app.togglePicker or toggle("wallpaper")
+  app.toggleSettings = app.toggleSettings or toggle("settings", true)
+  app.togglePower = app.togglePower or toggle("power", true)
+  app.toggleEmoji = app.toggleEmoji or toggle("emoji")
+  app.toggleLauncher = app.toggleLauncher or toggle("launcher")
+  app.toggleBrightness = app.toggleBrightness or toggle("brightness")
   app.lock = function() return app:requestLock() end
   return app
 end

@@ -1,10 +1,5 @@
 local colors = require("colors")
 
-local function truncate(s, n)
-  if not s or not n or #s <= n then return s end
-  return s:sub(1, math.max(0, n - 1)) .. "…"
-end
-
 local function presentation(w, st)
   local icons = w.shell.icons
   local network = w.shell.network
@@ -21,7 +16,8 @@ local function presentation(w, st)
   if p.type == "wifi" then
     local parts = {}
     if opts.show_ssid ~= false and p.ssid and p.ssid ~= "" then
-      parts[#parts + 1] = truncate(p.ssid, opts.max_ssid or 14)
+      local trunc = w.shell.text and w.shell.text.truncate
+      parts[#parts + 1] = trunc and trunc(p.ssid, opts.max_ssid or 14) or p.ssid
     end
     if opts.show_signal ~= false and p.signal then parts[#parts + 1] = string.format("%d%%", p.signal) end
     return icons.pick(custom, "wifi", "wifi"), table.concat(parts, " ")
@@ -47,15 +43,10 @@ return {
       max_ssid = 14,
     },
     setup = function(w)
-      local network = w.shell.network
       w.data = { showSpeed = w.opts and w.opts.show_speed == true }
-      w.data.lbl = w:iconLabel()
-      w:subscribe(network, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-      end)
+      w:bindIconLabel(w.shell.network, presentation)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
       right_click = function(w)
         w.data.showSpeed = not w.data.showSpeed
         if w.data.lbl then w.data.lbl:set(presentation(w, w.shell.network.get() or {})) end
@@ -72,14 +63,10 @@ return {
       end,
     },
   },
-  actions = {
-    toggle = function(shell, output) shell.panel.toggle("network", output) end,
-  },
   panel = {
     title = "Network",
     width = 420,
     height = 480,
-    placement = "bar",
     open = function(view, shell)
       local net = shell.network or {}
       if net.refresh then net.refresh(true) end

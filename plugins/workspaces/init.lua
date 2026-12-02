@@ -65,7 +65,6 @@ end
 return {
   api = 1,
   defaults = { gap = 2, item_padding = 9, active_extra_padding = 0, padding = 0, tooltips = false, animate = false },
-  style = { selected = colors.accent_bg },
   setup = function(w)
     w.data = {}
     w:subscribe(w.shell.hypr, render)
@@ -74,8 +73,8 @@ return {
     left_click = function(w, ev)
       if ev.item and not ev.item.selected then w.shell.hypr.focusWorkspace(ev.item.data.id) end
     end,
-    scroll_up = function(w) w.shell.hypr.focusWorkspace("m-1") end,
-    scroll_down = function(w) w.shell.hypr.focusWorkspace("m+1") end,
+    scroll_up = function(w) w:action("prev") end,
+    scroll_down = function(w) w:action("next") end,
   },
   actions = {
     prev = function(shell)

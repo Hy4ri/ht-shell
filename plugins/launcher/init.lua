@@ -25,13 +25,7 @@ return {
     w:setContent(w:icon(w.opts.label or w.shell.icons.apps))
   end,
   on = {
-    left_click = function(w)
-      w:action("toggle")
-    end,
-    right_click = function(w)
-      local list = w.shell.launcher.scan()
-      w.shell.hypr.notify(string.format("Launcher rescanned: %d apps", #list))
-    end,
+    right_click = function(w) w:action("rescan") end,
     middle_click = function(w)
       local top = w.shell.launcher.topUsed(5)
       if #top == 0 then
@@ -46,9 +40,6 @@ return {
     end,
   },
   actions = {
-    toggle = function(shell, output)
-      shell.panel.toggle("launcher", output)
-    end,
     rescan = function(shell)
       if not (shell.launcher and shell.launcher.scan) then return end
       local list = shell.launcher.scan()
@@ -67,45 +58,37 @@ return {
     placement = "center",
     open = function(view, shell)
       local launcher = shell.launcher
-      local results
-      local function paint(query)
+      view:searchable({
+        placeholder = "Search apps",
+        height = SEARCH_HEIGHT,
+        columnWidth = LIST_WIDTH,
+        relayoutParent = true,
+      }, function(results, query)
         local apps = launcher.search(query)
-        -- Replace only the results. The textbox keeps its focus and the
-        -- new viewport starts at the top of the filtered list.
-        results:clear()
         if #apps == 0 then
           results:text(query:match("%S") and "No matching applications" or "No applications found",
             { role = "caption" })
-        else
-          local list = results:scroll({ width = LIST_WIDTH, height = LIST_HEIGHT, gap = 6, fixed = true, nav = true })
-          for _, app in ipairs(apps) do
-            local desc, path = launcher.resolveIcon(app)
-            list:button(app.name or app.id or "App", {
-              width = ROW_WIDTH,
-              height = 44,
-              bg = rowFill(colors.surface),
-              hover = rowFill(colors.hover),
-              active = rowFill(colors.pressed),
-              icon_size = 28,
-              icon_desc = desc,
-              icon_path = path,
-              icon = "svg:apps",
-              onClick = function()
-                if launcher.launch(app) then shell.panel.close() end
-              end,
-            })
-          end
+          return
         end
-        view:relayout()
-      end
-      view:input({
-        placeholder = "Search apps",
-        autofocus = true,
-        height = SEARCH_HEIGHT,
-        onChange = function(query) if results then paint(query) end end,
-      })
-      results = view:column({ width = LIST_WIDTH })
-      paint("")
+        local list = results:scroll({ width = LIST_WIDTH, height = LIST_HEIGHT, gap = 6, fixed = true, nav = true })
+        for _, app in ipairs(apps) do
+          local desc, path = launcher.resolveIcon(app)
+          list:button(app.name or app.id or "App", {
+            width = ROW_WIDTH,
+            height = 44,
+            bg = rowFill(colors.surface),
+            hover = rowFill(colors.hover),
+            active = rowFill(colors.pressed),
+            icon_size = 28,
+            icon_desc = desc,
+            icon_path = path,
+            icon = "svg:apps",
+            onClick = function()
+              if launcher.launch(app) then shell.panel.close() end
+            end,
+          })
+        end
+      end)
     end,
   },
 }

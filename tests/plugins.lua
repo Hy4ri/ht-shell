@@ -1602,5 +1602,94 @@ do
   assert(trayActivated == "b" and trayClosed == 1, "tray activates selected item and closes")
 end
 
+-- 14. Built-in plugin defaults & helpers: auto toggle/left_click/placement, bindIconLabel, shell.text, searchable, trigger_cli.
+do
+  local colors = require("colors")
+  local Controls = require("lib.controls")
+  local Widget = require("lib.widget")
+  local TriggerCli = require("lib.trigger_cli")
+
+  -- Auto-synthesized panel toggle action, left_click, and placement = "bar"
+  local minimal = Plugin.validate("mini", {
+    api = 1,
+    widget = { setup = function() end },
+    panel = { title = "Mini", open = function() end },
+  })
+  assertEq(minimal.panel.placement, "bar", "overlay panel defaults to bar placement")
+  assertEq(type(minimal.actions.toggle), "function", "panel plugin gets auto actions.toggle")
+  assertEq(type(minimal.widget.on.left_click), "function", "panel widget gets auto left_click")
+  local toggledId, toggledOut
+  minimal.actions.toggle({ panel = { toggle = function(id, out) toggledId, toggledOut = id, out end } }, "DP-1")
+  assertEq(toggledId, "mini", "auto toggle passes plugin id")
+  assertEq(toggledOut, "DP-1", "auto toggle forwards output")
+  local clickedAct
+  minimal.widget.on.left_click({ action = function(_, name) clickedAct = name end })
+  assertEq(clickedAct, "toggle", "auto left_click invokes toggle action")
+
+  -- Explicit overrides and window panels are respected
+  local custom = Plugin.validate("custom", {
+    api = 1,
+    widget = { setup = function() end, on = { left_click = false } },
+    actions = { toggle = function() return "custom" end },
+    panel = { title = "Custom", window = true, open = function() end },
+  })
+  assertEq(custom.panel.placement, nil, "window panel does not force bar placement")
+  assertEq(custom.actions.toggle(), "custom", "custom toggle action is preserved")
+  assertEq(custom.widget.on.left_click, false, "explicit left_click = false is preserved")
+
+  -- Widget:bindIconLabel updates label, color, selected, and tip
+  local lastSet, lastSelected, lastTip
+  local cb
+  local fakeW = {
+    iconLabel = function() return { set = function(_, icon, val, col) lastSet = { icon, val, col } end } end,
+    subscribe = function(self, _, fn) cb = function(st) fn(self, st) end end,
+    setSelected = function(_, s) lastSelected = s end,
+    tip = function(_, t) lastTip = t end,
+    bindIconLabel = Widget.bindIconLabel,
+  }
+  fakeW:bindIconLabel({}, function(_, st)
+    return st.icon, st.val, st.col, st.sel, st.tip
+  end)
+  assert(fakeW.data and fakeW.data.lbl, "bindIconLabel stores handle on w.data.lbl")
+  cb({ icon = "I", val = "42%", col = colors.warning, sel = true, tip = "Hello" })
+  assertEq(lastSet[1], "I", "bindIconLabel sets icon")
+  assertEq(lastSet[2], "42%", "bindIconLabel sets text")
+  assertEq(lastSet[3], colors.warning, "bindIconLabel sets color")
+  assertEq(lastSelected, true, "bindIconLabel updates selected")
+  assertEq(lastTip, "Hello", "bindIconLabel updates tooltip")
+
+  -- shell.text.truncate handles ASCII, UTF-8, and non-strings
+  local sh = Shell.open()
+  assertEq(sh.text.truncate("hello world", 5), "hell…", "shell.text.truncate ASCII")
+  assertEq(sh.text.truncate("أبجد", 3), "أب…", "shell.text.truncate UTF-8")
+  assertEq(sh.text.truncate(nil, 5), "", "shell.text.truncate nil safe")
+
+  -- view:searchable renders initial query, updates on input, and guards re-entrancy
+  local sView = Controls.view({}, nil)
+  local queries = {}
+  local handle = sView:searchable({ placeholder = "Find..." }, function(results, q)
+    queries[#queries + 1] = q
+    results:text("q=" .. q)
+  end)
+  assertEq(#queries, 1, "searchable renders initial empty query")
+  assertEq(queries[1], "", "initial query is empty")
+  handle.input.props.onChange("abc")
+  assertEq(queries[2], "abc", "onChange re-renders with new query")
+  handle.refresh()
+  assertEq(queries[3], "abc", "refresh re-renders last query")
+
+  -- lib/trigger_cli path resolution and trigger file creation
+  local env = { XDG_RUNTIME_DIR = root, HYPRLAND_INSTANCE_SIGNATURE = "sig1" }
+  assertEq(TriggerCli.resolvePath("settings", nil, env), root .. "/ht-bar-sig1.settings", "legacy alias path")
+  assertEq(TriggerCli.resolvePath("volume", "toggle_mute", env), root .. "/ht-bar-sig1.volume.toggle_mute", "plugin+action path")
+  assertEq(TriggerCli.resolvePath("weather.refresh", nil, env), root .. "/ht-bar-sig1.weather.refresh", "dotted target path")
+  assertEq(TriggerCli.resolvePath("weather", nil, env), root .. "/ht-bar-sig1.weather.toggle", "default toggle action path")
+  local created = assert(TriggerCli.trigger("weather", "refresh", { skipRunningCheck = true, env = env }))
+  local f = io.open(created, "r")
+  assert(f, "trigger file created on disk")
+  f:close()
+  os.remove(created)
+end
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

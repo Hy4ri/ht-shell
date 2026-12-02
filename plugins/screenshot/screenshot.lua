@@ -16,15 +16,7 @@ local regionStr = os.getenv("HT_SCREENSHOT_REGION")
 local copy = os.getenv("HT_SCREENSHOT_COPY") == "1"
 
 if not mode and not out and not output and not regionStr then
-  local runtime = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
-  local sig = os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "default"
-  local trigger = runtime .. "/ht-bar-" .. sig .. ".screenshot"
-  local f, err = io.open(trigger, "w")
-  if not f then
-    io.stderr:write("failed to write trigger " .. trigger .. ": " .. tostring(err) .. "\n")
-    os.exit(1)
-  end
-  f:close()
+  require("lib.trigger_cli").run("screenshot", nil, { skipRunningCheck = true })
   os.exit(0)
 end
 

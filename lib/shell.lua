@@ -28,6 +28,11 @@ function M.open()
   shell.icons = iconsOk and icons or {}
   local colorsOk, colors = pcall(require, "colors")
   shell.colors = colorsOk and colors or {}
+  local utilOk, util = pcall(require, "lib.util")
+  shell.text = utilOk and {
+    truncate = util.truncate,
+    formatClock = util.formatClock,
+  } or {}
   return shell
 end
 

@@ -29,29 +29,14 @@ return {
   widget = {
     defaults = { show_icon = true, step = 5, dim_percent = 20, tooltip = "Brightness" },
     setup = function(w)
-      local brightness = w.shell.brightness
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(brightness, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-      end)
+      w:bindIconLabel(w.shell.brightness, presentation)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
       right_click = function(w)
         local d = targetDisplay(w, w.shell.brightness.get())
         if d then w.shell.brightness.toggleDim(d, w.opts and w.opts.dim_percent or 20) end
       end,
-      middle_click = function(w)
-        local st = w.shell.brightness.get()
-        if st and st.keyboard then
-          w.shell.brightness.cycleKeyboard()
-          local k = w.shell.brightness.get().keyboard
-          if k and w.shell.notify then
-            w.shell.notify(string.format("Keyboard backlight: %d/%d", k.current or 0, k.max or 0))
-          end
-        end
-      end,
+      middle_click = function(w) w:action("cycle_keyboard") end,
       scroll_up = function(w, ev)
         local d = targetDisplay(w, w.shell.brightness.get())
         if not d then return end
@@ -67,7 +52,6 @@ return {
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("brightness", output) end,
     toggle_dim = function(shell, output)
       local bri = shell.brightness
       if not (bri and bri.get and bri.toggleDim) then return end
@@ -109,7 +93,6 @@ return {
     title = "Brightness",
     width = 420,
     height = 420,
-    placement = "bar",
     open = function(view, shell)
       local bri = shell.brightness or {}
       view:bind(bri, function(v, st)

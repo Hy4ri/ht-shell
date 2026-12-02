@@ -1386,9 +1386,6 @@ end
 return {
   api = 1,
   id = "settings",
-  actions = {
-    toggle = function(shell, output) shell.panel.toggle("settings", output) end,
-  },
   panel = {
     window = true,
     title = "Settings",

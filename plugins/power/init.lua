@@ -16,17 +16,11 @@ return {
     w:setContent(w:icon(w.opts.label or w.shell.icons.power))
   end,
   on = {
-    left_click = function(w)
-      w:action("toggle")
-    end,
     right_click = function(w)
       w:action("lock")
     end,
   },
   actions = {
-    toggle = function(shell, output)
-      shell.panel.toggle("power", output)
-    end,
     lock = function(shell)
       shell.lock()
     end,

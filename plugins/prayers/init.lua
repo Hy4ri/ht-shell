@@ -21,24 +21,14 @@ return {
   id = "prayers",
   widget = {
     defaults = { show_icon = true, show_name = false, tooltip = "Prayer times" },
-    style = { selected = colors.accent_bg },
     setup = function(w)
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(w.shell.prayers, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-      end)
+      w:bindIconLabel(w.shell.prayers, presentation)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
-      right_click = function(w)
-        w.shell.prayers.refresh(true)
-        if w.shell.notify then w.shell.notify("Prayers: refreshing...") end
-      end,
+      right_click = function(w) w:action("refresh") end,
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("prayers", output) end,
     refresh = function(shell)
       if shell.prayers and shell.prayers.refresh then shell.prayers.refresh(true) end
       if shell.notify then shell.notify("Prayers: refreshing...") end
@@ -48,7 +38,6 @@ return {
     title = "Prayers",
     width = 380,
     height = 420,
-    placement = "bar",
     open = function(view, shell)
       local prayers = shell.prayers or {}
       view:bind(prayers, function(v, st)

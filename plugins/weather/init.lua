@@ -37,24 +37,14 @@ return {
       show_condition = false,
       show_location = false,
     },
-    style = { selected = colors.accent_bg },
     setup = function(w)
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(w.shell.weather, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-      end)
+      w:bindIconLabel(w.shell.weather, presentation)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
-      right_click = function(w)
-        w.shell.weather.refresh(true)
-        if w.shell.notify then w.shell.notify("Weather: refreshing...") end
-      end,
+      right_click = function(w) w:action("refresh") end,
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("weather", output) end,
     refresh = function(shell)
       if shell.weather and shell.weather.refresh then shell.weather.refresh(true) end
       if shell.notify then shell.notify("Weather: refreshing...") end
@@ -67,7 +57,6 @@ return {
     title = "Weather",
     width = 420,
     height = 520,
-    placement = "bar",
     open = function(view, shell)
       local weather = shell.weather or {}
       local function fmtTemp(c, units)

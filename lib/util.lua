@@ -46,9 +46,14 @@ end
 
 -- Limit user/device labels without cutting a UTF-8 code point in half.
 function M.truncate(s, maxChars)
+  if type(s) ~= "string" then return "" end
   if not maxChars or maxChars <= 0 then return s end
   local count = utf8.len(s)
-  if count and count > maxChars then return s:sub(1, utf8.offset(s, maxChars) - 1) .. "…" end
+  if count then
+    if count > maxChars then return s:sub(1, utf8.offset(s, maxChars) - 1) .. "…" end
+    return s
+  end
+  if #s > maxChars then return s:sub(1, math.max(0, maxChars - 1)) .. "…" end
   return s
 end
 

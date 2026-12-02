@@ -14,10 +14,14 @@ local PANE_W = INNER_W - RAIL_W - 1 - 28
 local HEADER_H = 34
 local BODY_H = INNER_H - HEADER_H - 1 - 18
 
+local shellTrunc
 local function truncate(s, n)
+  if shellTrunc then return shellTrunc(s, n) end
   if type(s) ~= "string" then return "" end
-  if not n or #s <= n then return s end
-  return s:sub(1, math.max(1, n - 1)) .. "…"
+  if not n or n <= 0 then return s end
+  local count = utf8.len(s)
+  if count and count > n then return s:sub(1, utf8.offset(s, n) - 1) .. "…" end
+  return s
 end
 
 local function safeGet(svc)
@@ -708,6 +712,8 @@ local function openPanel(view, shell)
     paint()
   end
 
+  shellTrunc = shell and shell.text and shell.text.truncate or nil
+
   paint = function()
     if closed then return end
     if shell.panel and shell.panel.openId and shell.panel.openId() ~= "control_center" then
@@ -837,13 +843,9 @@ return {
   id = "control_center",
   widget = {
     defaults = { tooltip = "Control Center" },
-    style = { selected = colors.accent_bg },
     setup = function(w)
       w:setContent(w:icon(w.opts.label or w.shell.icons.sliders))
     end,
-    on = {
-      left_click = function(w) w:action("toggle") end,
-    },
   },
   actions = {
     toggle = function(shell, output)
@@ -865,7 +867,6 @@ return {
     height = HEIGHT,
     padding = PAD,
     gap = GAP,
-    placement = "bar",
     open = openPanel,
   },
 }

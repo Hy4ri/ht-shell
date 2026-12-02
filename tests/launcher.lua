@@ -8,6 +8,7 @@ local rows, viewport, message, onChange, launched
 local closed, inputCount = 0, 0
 local results = {}
 function results:clear() rows, viewport, message = nil, nil, nil end
+function results:relayout() end
 function results:text(text) message = text end
 function results:scroll(opts)
   viewport, rows = opts, {}
@@ -20,6 +21,15 @@ local view = {
   input = function(_, opts) inputCount, onChange = inputCount + 1, opts.onChange end,
   column = function() return results end,
   relayout = function() end,
+  searchable = function(self, opts, render)
+    local function paint(query)
+      results:clear()
+      render(results, tostring(query or ""))
+      self:relayout()
+    end
+    self:input({ placeholder = opts.placeholder, height = opts.height, onChange = paint })
+    paint(opts.value or "")
+  end,
 }
 local shell = {
   launcher = {

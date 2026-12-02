@@ -59,34 +59,20 @@ return {
       show_status = true,
       tooltip = "Battery and devices",
     },
-    style = { selected = colors.accent_bg },
     setup = function(w)
-      local battery = w.shell.battery
-      w.data = {}
-      w.data.lbl = w:iconLabel({ icon_size = 24 })
-      w:subscribe(battery, function(_, st)
+      w:bindIconLabel(w.shell.battery, function(widget, st)
         local dev = (st.laptop and st.laptop[1]) or (st.devices and st.devices[1])
-        if not dev then
-          w.data.lbl:set(w.shell.icons.battery, nil, colors.muted)
-          return
-        end
-        local symbol, value = presentation(w, dev)
+        if not dev then return widget.shell.icons.battery, nil, colors.muted end
+        local symbol, value = presentation(widget, dev)
         local low = dev.state ~= "charging" and (dev.percentage or 0) <= 20
-        w.data.lbl:set(symbol, value, low and colors.warning or nil)
-      end)
+        return symbol, value, low and colors.warning or nil
+      end, { icon_size = 24 })
     end,
-    on = {
-      left_click = function(w) w:action("toggle") end,
-    },
-  },
-  actions = {
-    toggle = function(shell, output) shell.panel.toggle("battery", output) end,
   },
   panel = {
     title = "Battery",
     width = 380,
     height = 380,
-    placement = "bar",
     open = function(view, shell)
       local bat = shell.battery or {}
       view:bind(bat, function(v, st)

@@ -1,10 +1,5 @@
 local colors = require("colors")
 
-local function truncate(s, n)
-  if not s or not n or #s <= n then return s end
-  return s:sub(1, math.max(0, n - 1)) .. "…"
-end
-
 local function presentation(w, st)
   local icons = w.shell.icons
   local custom = w.opts and w.opts.icons
@@ -20,7 +15,8 @@ local function presentation(w, st)
   if #connected == 1 then
     local dev, parts = connected[1], {}
     if opts.show_name ~= false and dev.name and dev.name ~= "" then
-      parts[#parts + 1] = truncate(dev.name, opts.max_name or 14)
+      local trunc = w.shell.text and w.shell.text.truncate
+      parts[#parts + 1] = trunc and trunc(dev.name, opts.max_name or 14) or dev.name
     end
     if opts.show_battery ~= false and dev.battery then
       parts[#parts + 1] = string.format("%d%%", dev.battery)
@@ -46,22 +42,13 @@ return {
       hide_when_off = false,
     },
     setup = function(w)
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(w.shell.bluetooth, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-      end)
+      w:bindIconLabel(w.shell.bluetooth, presentation)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
-      right_click = function(w)
-        local st = w.shell.bluetooth.get() or {}
-        if st.available then w.shell.bluetooth.setPowered(not st.powered) end
-      end,
+      right_click = function(w) w:action("toggle_power") end,
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("bluetooth", output) end,
     toggle_power = function(shell)
       local bt = shell.bluetooth
       local st = bt and bt.get and bt.get() or {}
@@ -72,7 +59,6 @@ return {
     title = "Bluetooth",
     width = 420,
     height = 480,
-    placement = "bar",
     open = function(view, shell)
       local bt = shell.bluetooth or {}
       view:bind(bt, function(v, st)

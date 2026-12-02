@@ -19,18 +19,12 @@ return {
       end
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
-      right_click = function(w)
-        local list = w.shell.wallpaper.list and w.shell.wallpaper.list() or {}
-        if #list == 0 then return end
-        w.shell.wallpaper.set(list[math.random(#list)].path)
-      end,
+      right_click = function(w) w:action("random") end,
       scroll_up = function(w) w:action("cycle", -1) end,
       scroll_down = function(w) w:action("cycle", 1) end,
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("wallpaper", output) end,
     random = function(shell)
       local list = shell.wallpaper and shell.wallpaper.list and shell.wallpaper.list() or {}
       if #list == 0 then return end
@@ -57,14 +51,12 @@ return {
     placement = "center",
     open = function(view, shell)
       local files = shell.wallpaper and shell.wallpaper.list and shell.wallpaper.list() or {}
-      local results
       local function apply(path)
         if not (shell.wallpaper and shell.wallpaper.set and shell.wallpaper.set(path)) then return false end
         if shell.panel and shell.panel.close then shell.panel.close() end
         return true
       end
-      local function paint(query)
-        if not results:clear() then return end
+      view:searchable({ placeholder = "Search wallpapers or enter an image path" }, function(results, query)
         local path = query:match("^%s*(.-)%s*$")
         local terms = {}
         for term in path:lower():gmatch("%S+") do terms[#terms + 1] = term end
@@ -90,42 +82,34 @@ return {
               end,
             })
           end
-        else
-          results:scrollRows(math.ceil(#matches / COLS), {
-            width = GRID_W,
-            height = 3 * TILE_H + 2 * GAP + 4,
-            rowHeight = TILE_H,
-            gap = GAP,
-            nav = {
-              cols = COLS,
-              count = #matches,
-              onActivate = function(index)
-                local item = matches[index]
-                if item then apply(item.path) end
-              end,
-            },
-          }, function(row, index)
-            for i = (index - 1) * COLS + 1, math.min(index * COLS, #matches) do
-              local item = matches[i]
-              row:button(item.label or item.name or item.path, {
-                width = TILE_W,
-                height = TILE_H,
-                preview = item.path,
-                navIndex = i,
-                onClick = function() apply(item.path) end,
-              })
-            end
-          end)
+          return
         end
-        results:relayout()
-      end
-      view:input({
-        placeholder = "Search wallpapers or enter an image path",
-        autofocus = true,
-        onChange = paint,
-      })
-      results = view:column()
-      paint("")
+        results:scrollRows(math.ceil(#matches / COLS), {
+          width = GRID_W,
+          height = 3 * TILE_H + 2 * GAP + 4,
+          rowHeight = TILE_H,
+          gap = GAP,
+          nav = {
+            cols = COLS,
+            count = #matches,
+            onActivate = function(index)
+              local item = matches[index]
+              if item then apply(item.path) end
+            end,
+          },
+        }, function(row, index)
+          for i = (index - 1) * COLS + 1, math.min(index * COLS, #matches) do
+            local item = matches[i]
+            row:button(item.label or item.name or item.path, {
+              width = TILE_W,
+              height = TILE_H,
+              preview = item.path,
+              navIndex = i,
+              onClick = function() apply(item.path) end,
+            })
+          end
+        end)
+      end)
     end,
   },
 }

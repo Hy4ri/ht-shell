@@ -90,7 +90,15 @@ function M.widgetOf(mod)
       style = mod.style,
     }
   end
-  if type(mod.widget) == "table" then mod.widget.plugin = mod end
+  if type(mod.widget) == "table" then
+    mod.widget.plugin = mod
+    if type(mod.panel) == "table" then
+      mod.widget.on = mod.widget.on or {}
+      if mod.widget.on.left_click == nil then
+        mod.widget.on.left_click = function(w) w:action("toggle") end
+      end
+    end
+  end
   return mod.widget
 end
 
@@ -118,8 +126,18 @@ function M.validate(id, mod)
     if not SEATS[seat] then return nil, "unknown seat " .. tostring(seat) end
   end
   -- "near" was the documented spelling for widget-adjacent placement.
-  if type(mod.panel) == "table" and mod.panel.placement == "near" then
-    mod.panel.placement = "bar"
+  if type(mod.panel) == "table" then
+    if mod.panel.placement == "near" or (mod.panel.placement == nil and not mod.panel.window) then
+      mod.panel.placement = "bar"
+    end
+    mod.actions = mod.actions or {}
+    if mod.actions.toggle == nil then
+      mod.actions.toggle = function(shell, output)
+        if shell and shell.panel and shell.panel.toggle then
+          shell.panel.toggle(id, output)
+        end
+      end
+    end
   end
   M.widgetOf(mod)
   return mod

@@ -35,36 +35,16 @@ return {
       show_percent_when_muted = false,
       show_mic_muted = false,
     },
-    style = { selected = colors.accent_bg },
     setup = function(w)
-      local audio = w.shell.audio
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(audio, function(_, st)
-        w.data.lbl:set(presentation(w, st))
+      w:bindIconLabel(w.shell.audio, function(widget, st)
+        local icon, val, col = presentation(widget, st)
         local muted = st.sink and st.sink.muted == true or false
-        if w.setSelected then w:setSelected(muted) end
+        return icon, val, col, muted
       end)
     end,
     on = {
-      left_click = function(w) w:action("toggle") end,
-      right_click = function(w)
-        w.shell.audio.toggleMute("@DEFAULT_AUDIO_SINK@")
-      end,
-      middle_click = function(w)
-        local audio = w.shell.audio
-        audio.toggleMute("@DEFAULT_AUDIO_SOURCE@")
-        local st = audio.get()
-        if st and st.source and w.shell.notify then
-          local name = st.source.name or "mic"
-          if audio.truncate then name = audio.truncate(name, 28) end
-          w.shell.notify(string.format(
-            "Mic (%s): %s",
-            name,
-            st.source.muted and "MUTED" or string.format("%d%%", st.source.percent or 0)
-          ))
-        end
-      end,
+      right_click = function(w) w:action("toggle_mute") end,
+      middle_click = function(w) w:action("toggle_mic_mute") end,
       scroll_up = function(w, ev)
         local n = w.shell.config and w.shell.config("volume", "step")
         if type(n) ~= "number" then n = 5 end
@@ -78,7 +58,6 @@ return {
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("volume", output) end,
     toggle_mute = function(shell)
       if shell.audio and shell.audio.toggleMute then shell.audio.toggleMute("@DEFAULT_AUDIO_SINK@") end
     end,
@@ -111,7 +90,6 @@ return {
     title = "Volume",
     width = 420,
     height = 480,
-    placement = "bar",
     open = function(view, shell)
       local audio = shell.audio or {}
       local MAX_LABEL = 40

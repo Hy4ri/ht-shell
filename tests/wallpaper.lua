@@ -173,6 +173,15 @@ local results = {
 local view = {
   column = function() return results end,
   input = function(_, props) input, inputCount = props, inputCount + 1 end,
+  searchable = function(self, opts, render)
+    local function paint(query)
+      if results:clear() == false then return end
+      render(results, tostring(query or ""))
+      results:relayout()
+    end
+    self:input({ placeholder = opts.placeholder, autofocus = opts.autofocus ~= false, onChange = paint })
+    paint(opts.value or "")
+  end,
 }
 local accepts = false
 local shell = {

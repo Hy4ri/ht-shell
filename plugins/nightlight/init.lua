@@ -31,21 +31,15 @@ return {
   id = "nightlight",
   widget = {
     defaults = { show_icon = true, step = 250, show_temp = true, tooltip = "Night Light", show_gamma = false },
-    style = { selected = colors.accent_bg },
     setup = function(w)
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(w.shell.nightlight, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-        if w.setSelected and w.shell.nightlight.isFiltering then
-          w:setSelected(w.shell.nightlight.isFiltering())
-        end
+      w:bindIconLabel(w.shell.nightlight, function(widget, st)
+        local icon, val, col = presentation(widget, st)
+        local nl = widget.shell.nightlight
+        return icon, val, col, nl and nl.isFiltering and nl.isFiltering() or false
       end)
     end,
     on = {
-      left_click = function(w)
-        if w.shell.nightlight.toggle then w.shell.nightlight.toggle() end
-      end,
+      left_click = function(w) w:action("toggle_enabled") end,
       right_click = function(w) w:action("toggle") end,
       scroll_up = function(w, ev)
         local step = ((w.opts and w.opts.step) or 250) * math.max(1, ev and ev.steps or 1)
@@ -58,7 +52,6 @@ return {
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("nightlight", output) end,
     toggle_enabled = function(shell)
       if shell.nightlight and shell.nightlight.toggle then shell.nightlight.toggle() end
     end,
@@ -67,7 +60,6 @@ return {
     title = "Night light",
     width = 420,
     height = 420,
-    placement = "bar",
     open = function(view, shell)
       local nl = shell.nightlight or {}
       view:bind(nl, function(v, st)

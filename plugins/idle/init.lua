@@ -21,22 +21,18 @@ return {
   id = "idle",
   widget = {
     defaults = { show_icon = true, show_remaining = true, show_count = false, tooltip = "Keep awake" },
-    style = { selected = colors.accent_bg },
     setup = function(w)
-      w.data = {}
-      w.data.lbl = w:iconLabel()
-      w:subscribe(w.shell.idle, function(_, st)
-        w.data.lbl:set(presentation(w, st))
-        if w.setSelected then w:setSelected(st.manual == true) end
+      w:bindIconLabel(w.shell.idle, function(widget, st)
+        local icon, val, col = presentation(widget, st)
+        return icon, val, col, st.manual == true
       end)
     end,
     on = {
-      left_click = function(w) w.shell.idle.toggle() end,
+      left_click = function(w) w:action("toggle_inhibit") end,
       right_click = function(w) w:action("toggle") end,
     },
   },
   actions = {
-    toggle = function(shell, output) shell.panel.toggle("idle", output) end,
     toggle_inhibit = function(shell)
       if shell.idle and shell.idle.toggle then shell.idle.toggle() end
     end,
@@ -45,7 +41,6 @@ return {
     title = "Idle",
     width = 380,
     height = 280,
-    placement = "bar",
     open = function(view, shell)
       local idle = shell.idle or {}
       view:bind(idle, function(v, st)
