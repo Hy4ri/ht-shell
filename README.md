@@ -15,11 +15,14 @@ Place **GitHub notifications** under **Settings → Bar → Widget positions**, 
 `"github"` to a section of `layout` in `config.lua`. If you maintain an explicit
 `plugins` list, include `"github"` there too. Install the GitHub CLI and sign in with
 `gh auth login --hostname github.com`. The widget uses the CLI's active credentials
-and only reads unread notifications.
+and hides when there are no unread notifications.
 
-Left-click to open the GitHub inbox in your browser. Right-click to refresh (at
-most once a minute). The widget updates automatically every two minutes while
-visible, or retries after five minutes if a request fails. `!` means the count is
+Left-click the badge to open the inbox under the bar. Use the check icon to
+mark one thread as read, or **Mark all read** to clear the unread inbox. Threads
+stay visible until GitHub confirms the change. Reading the last unread thread
+closes the panel. Right-click the badge to refresh (at most once a minute). The widget
+checks every two minutes while placed on the bar, even when the badge is hidden,
+or retries after five minutes if a request fails. `!` means the count is
 unavailable, not zero. Hover over `99+` to see the full count.
 
 ## System feedback

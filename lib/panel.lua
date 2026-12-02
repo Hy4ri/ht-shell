@@ -150,6 +150,8 @@ end
 
 function Panel:toggle(id, output)
   local plugin = self.app.plugins and self.app.plugins.byId[id]
+  local canOpen = plugin and plugin.panel and plugin.panel.can_open
+  if type(canOpen) == "function" and not self:isOpen(id) and not canOpen(self.app.shell) then return end
   if plugin and plugin.panel and plugin.panel.window then
     if self.windows[id] then
       self:close(id)
