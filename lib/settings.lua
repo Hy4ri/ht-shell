@@ -69,7 +69,8 @@ local shell = {
   }, "Rotation picks from the image folder without changing your saved picks.", "togglePicker", "Wallpaper picker"},
   {"Weather", "weather", {
     field("location", "text?", "City (blank = auto)"), field("lat", number(-90, 90, "decimal?"), "Latitude"),
-    field("lon", number(-180, 180, "decimal?"), "Longitude"), field("units", choices("metric", "imperial")),
+    field("lon", number(-180, 180, "decimal?"), "Longitude"),
+    field("units", choices({"metric", "Celsius (°C)"}, {"imperial", "Fahrenheit (°F)"}), "Temperature units"),
     field("interval_ms", number(1000, 86400000), "Refresh interval (ms)"), field("format_24h", inherit, "Clock format"),
   }, "Set both coordinates to use them. Otherwise, location is resolved by city or IP."},
   {"Prayer times", "prayers", {

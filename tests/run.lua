@@ -188,6 +188,11 @@ local function testSettings()
   local base, model = Config.load(configPath, prefsPath)
   eq(next(base.bar.outputs), nil)
   eq(base.weather.format_24h, false)
+  local unitsField = model.fieldById["weather.units"]
+  eq(unitsField.category, "Shell"); eq(unitsField.group, "Weather")
+  eq(unitsField.title, "Temperature units")
+  eq(unitsField.rule.choices[1][1], "metric"); eq(unitsField.rule.choices[1][2], "Celsius (°C)")
+  eq(unitsField.rule.choices[2][1], "imperial"); eq(unitsField.rule.choices[2][2], "Fahrenheit (°F)")
   eq(base.font.family, "Source Sans")
   local showIconKey = "widget.clock.1.options.show_icon"
   eq(model.fieldById[showIconKey].rule, "boolean")
