@@ -59,8 +59,10 @@ local function buildSnapshot()
     local w, h, scale = m.width or 0, m.height or 0, m.scale or 1
     if scale <= 0 then scale = 1 end
     if (m.transform or 0) % 2 == 1 then w, h = h, w end
-    lines[#lines + 1] = string.format("MON\t%s\t%d\t%s\t%d\t%d", clean(m.name), tonumber(wsId) or 0,
-      m.focused and "true" or "false", math.floor(w / scale), math.floor(h / scale))
+    local r = m.reserved or {}
+    lines[#lines + 1] = string.format("MON\t%s\t%d\t%s\t%d\t%d\t%.3f\t%.3f\t%.3f\t%.3f", clean(m.name),
+      tonumber(wsId) or 0, m.focused and "true" or "false", math.floor(w / scale), math.floor(h / scale),
+      r.top or 0, r.right or 0, r.bottom or 0, r.left or 0)
   end
 
   local wss = {}
@@ -117,6 +119,11 @@ return function(statePath)
   if not _G.__ht_bar_urgent_hooked then
     _G.__ht_bar_urgent_hooked = true
     onStateChange("window.urgent")
+  end
+  if not _G.__ht_bar_layer_hooked then
+    _G.__ht_bar_layer_hooked = true
+    onStateChange("layer.opened")
+    onStateChange("layer.closed")
   end
   if not _G.__ht_bar_hooked then
     _G.__ht_bar_hooked = true

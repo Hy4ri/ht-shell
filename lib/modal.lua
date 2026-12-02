@@ -305,7 +305,7 @@ function Modal.text(ht, str, opts)
     :text(str or "")
     :color(function() return col end)
     :align(opts.align or ht.HT_FONT_ALIGN_LEFT)
-    :font_size(ht.font_size(font))
+    :font_size(opts.font_pt and ht.font_size(ht.HT_FONT_ABSOLUTE, opts.font_pt) or ht.font_size(font))
   if opts.fill ~= false then
     b:size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0))
   end

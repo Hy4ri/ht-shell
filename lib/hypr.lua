@@ -76,7 +76,12 @@ local function parse(raw)
     elseif kind == "MON" then
       st.active[f[2]] = tonumber(f[3])
       local w, h = tonumber(f[5]), tonumber(f[6])
-      if w and h and w > 0 and h > 0 then st.output_sizes[f[2]] = { w = w, h = h } end
+      if w and h and w > 0 and h > 0 then
+        st.output_sizes[f[2]] = { w = w, h = h, reserved = {
+          top = tonumber(f[7]) or 0, right = tonumber(f[8]) or 0,
+          bottom = tonumber(f[9]) or 0, left = tonumber(f[10]) or 0,
+        } }
+      end
       if f[4] == "true" then st.focused = f[2] end
     elseif kind == "WS" then
       local id = tonumber(f[2])

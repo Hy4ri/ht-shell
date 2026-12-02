@@ -740,10 +740,16 @@ local function openPanel(view, shell)
 
     -- Push Power & Settings buttons to bottom of sidebar
     local usedH = #SECTIONS * 38 + (#SECTIONS - 1) * 6
-    local bottomH = 1 + 34 + 18
+    local bottomH = 1 + 34 + 40 + 18
     local fillGap = math.max(8, INNER_H - usedH - bottomH)
     rail:spacer(fillGap)
     rail:separator()
+    if shell.desktop then
+      rail:button("Edit desktop", {
+        width = RAIL_W, height = 34, variant = "secondary",
+        onClick = function() shell.desktop.edit() end,
+      })
+    end
 
     local footBtnW = math.floor((RAIL_W - 8) / 2)
     local footRow = rail:row({ gap = 8, width = RAIL_W, height = 34 })
@@ -841,6 +847,25 @@ end
 return {
   api = 1,
   id = "control_center",
+  desktop = {
+    title = "CPU and RAM",
+    height = 132,
+    min_width = 180,
+    min_height = 128,
+    setup = function(view, shell, _, bounds)
+      local width = bounds.content_width
+      view:text("SYSTEM USAGE", { role = "caption", clamp = width })
+      local cpu = view:text("", { clamp = width })
+      local memory = view:text("", { clamp = width })
+      local detail = view:text("", { role = "caption", clamp = width })
+      view:subscribe(shell.system, function(st)
+        cpu:set(st.cpu_percent and ("CPU   %.0f%%"):format(st.cpu_percent) or "CPU   No sample")
+        memory:set(st.memory_percent and ("RAM   %.0f%%"):format(st.memory_percent) or "RAM   Unavailable")
+        detail:set(st.memory_percent and ("%.1f / %.1f GiB used"):format(
+          st.memory_used_kib / 1048576, st.memory_total_kib / 1048576) or "")
+      end)
+    end,
+  },
   widget = {
     defaults = { tooltip = "Control Center" },
     setup = function(w)

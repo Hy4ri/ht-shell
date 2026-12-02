@@ -4,6 +4,24 @@ local colors = require("colors")
 
 return {
   api = 1,
+  desktop = {
+    title = "Clock",
+    height = 104,
+    min_width = 172,
+    min_height = 92,
+    setup = function(view, shell, opts, bounds)
+      local width = bounds.content_width
+      local font = math.max(16, math.min(30, math.floor(width / 6.6)))
+      local time = view:text("", { font_pt = font, clamp = width, clampHeight = 50 })
+      local date = view:text("", { role = "caption", clamp = width })
+      view:every(1000, function()
+        local now = os.time()
+        time:set(opts.format and os.date(opts.format, now)
+          or shell.text.formatClock(os.date("%H:%M", now), opts.format_24h))
+        date:set(os.date(opts.date_format or "%A, %d %B", now))
+      end, true)
+    end,
+  },
   style = { bg = "surface", fg = "fg" },
   defaults = {
     show_icon = true,

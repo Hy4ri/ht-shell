@@ -21,6 +21,7 @@ local brightness = require("lib.brightness")
 local media = require("lib.media")
 local power = require("lib.power")
 local Bar = require("lib.bar")
+local Desktop = require("lib.desktop")
 local LevelOsd = require("lib.level_osd")
 local SystemFeedback = require("lib.system_feedback")
 local Wallpaper = require("lib.wallpaper")
@@ -89,6 +90,7 @@ local function attachOutput(app, output)
       end
     end
   end
+  app.desktop:attach(output)
   if app.barsHidden or not wanted(port) or app.bars[port] then return end
   local ok, bar = pcall(Bar.new, app, output)
   if ok then
@@ -269,6 +271,8 @@ function M.start(ht, backend, config, trace, preferences)
       or changed(old.bar, nextConfig.bar) or changed(old.style, nextConfig.style)
       or changed(old.events, nextConfig.events) or changed(old.layout, nextConfig.layout)
       or fontChanged
+    local rebuildDesktop = fontChanged or old.rounding ~= nextConfig.rounding
+      or old.format_24h ~= nextConfig.format_24h or changed(old.desktop, nextConfig.desktop)
     local rebuildWallpaper = false
     for _, key in ipairs({"enabled", "path", "fit", "background", "namespace", "outputs", "persist"}) do
       if changed(old.wallpaper[key], nextConfig.wallpaper[key]) then rebuildWallpaper = true; break end
@@ -308,7 +312,8 @@ function M.start(ht, backend, config, trace, preferences)
       app.notificationToasts:configure()
     end
 
-    if rebuildBar or rebuildWallpaper or startRotation then
+    if rebuildDesktop then app.desktop:reconfigure() end
+    if rebuildBar or rebuildWallpaper or rebuildDesktop or startRotation then
       for _, output in ipairs(backend:get_outputs()) do attachOutput(app, output) end
     end
     app.wallpaperRotation:sync()
@@ -319,6 +324,8 @@ function M.start(ht, backend, config, trace, preferences)
   end
 
   require("lib.plugin_host").start(app)
+  app.desktop = Desktop.new(app)
+  app.desktop:observe(hypr)
   SystemFeedback.start(app, { audio = audio, brightness = brightness, network = network, bluetooth = bluetooth },
     function() return hypr.state and hypr.state.focused end)
   mountOutputs(app)

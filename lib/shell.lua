@@ -37,6 +37,7 @@ function M.open()
 end
 
 function M.bind(shell, app)
+  shell.system = require("lib.system_metrics").new(app.ctx and app.ctx.backend)
   shell.panel = {
     toggle = function(id, output) return app.panel:toggle(id, output) end,
     close = function(id) return app.panel:close(id) end,
@@ -50,6 +51,9 @@ function M.bind(shell, app)
     capture_window = function(opts) return require("lib.screenshot").captureHeadless(opts or { mode = "window" }) end,
     cancel = function() return app.screenshot:cancel() end,
     active = function() return app.screenshot:isActive() end,
+  }
+  shell.desktop = {
+    edit = function(output) if app.desktop then app.desktop:toggleEdit(output) end end,
   }
   shell.bar = {
     toggle = function() return app.toggleBar() end,

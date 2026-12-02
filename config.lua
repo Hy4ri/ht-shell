@@ -25,6 +25,10 @@ local colors = require("colors")
 
 return {
   rounding = 8,
+  -- Optional desktop cards from enabled plugins, independent of bar layout.
+  -- desktop = { widgets = {
+  --   "clock", "control_center", "media",
+  -- } },
   -- font = { family = "Sans Serif", weight = 600 }, -- omit weight to keep the description's weight
   -- panels = { volume = "bar", launcher = "center" }, -- override placement per panel
   -- Opt in if no other daemon owns these actions. Seconds since last input.

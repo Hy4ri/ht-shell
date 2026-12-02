@@ -109,6 +109,24 @@ end
 function M.validate(id, mod)
   if mod.api ~= 1 then return nil, "api must be 1" end
   if mod.id ~= nil and mod.id ~= id then return nil, "id does not match folder" end
+  local desktop = mod.desktop
+  if desktop ~= nil then
+    if type(desktop) ~= "table" or type(desktop.setup) ~= "function" then
+      return nil, "desktop needs a setup function"
+    end
+    if desktop.title ~= nil and (type(desktop.title) ~= "string" or desktop.title == "") then
+      return nil, "desktop.title must be a nonempty string"
+    end
+    for _, key in ipairs({ "width", "height", "min_width", "min_height" }) do
+      local n = desktop[key]
+      if n ~= nil and (type(n) ~= "number" or not math.tointeger(n) or n < 48 or n > 2048) then
+        return nil, "desktop." .. key .. " must be an integer from 48 to 2048"
+      end
+    end
+    if (desktop.min_width or 0) > (desktop.width or 248) or (desktop.min_height or 0) > (desktop.height or 120) then
+      return nil, "desktop minimum size cannot exceed its default size"
+    end
+  end
   mod.id = id
   local scopeOf = {}
   for _, field in ipairs(mod.settings or {}) do

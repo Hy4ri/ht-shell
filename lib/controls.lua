@@ -453,6 +453,32 @@ local function make(ctx, parent, root, extra)
     stopInteraction()
   end
 
+  -- A recurring callback scoped to this subtree, not to the process.
+  function view:every(interval, fn, immediate)
+    assert(type(fn) == "function" and math.tointeger(interval) and interval >= 1, "invalid view timer")
+    local backend = ctx and ctx.backend
+    local timer, active = nil, true
+    local function stop()
+      active = false
+      if timer then timer:cancel(); timer = nil end
+    end
+    local function tick()
+      timer = nil
+      if not active then return end
+      local ok, err = pcall(fn)
+      if not ok then
+        resources[stop] = nil
+        stop()
+        util.log("error", "view timer: %s", tostring(err))
+      elseif active then
+        timer = backend:add_timer(interval, tick)
+      end
+    end
+    resources[stop] = scope
+    if immediate then fn() end
+    if active and backend then timer = backend:add_timer(interval, tick) end
+  end
+
   function view:redraw()
     stopInteraction()
     view._items = {}
@@ -1753,6 +1779,25 @@ local function make(ctx, parent, root, extra)
     end
     paintWell()
     return remember(item)
+  end
+
+  -- A live data callback without rebuilding existing controls.
+  function view:subscribe(service, render)
+    if service and service.subscribe then
+      local unsubscribe
+      local active = true
+      local function stop()
+        active = false
+        if type(unsubscribe) == "function" then unsubscribe() end
+      end
+      resources[stop] = scope
+      unsubscribe = service.subscribe(function(st)
+        if active then render(st or {}) end
+      end)
+      if not active and type(unsubscribe) == "function" then unsubscribe() end
+    else
+      render(service and service.get and service.get() or {})
+    end
   end
 
   function view:bind(service, render)

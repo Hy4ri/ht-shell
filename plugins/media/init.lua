@@ -152,8 +152,47 @@ local function shouldShowControls(shell)
   return true
 end
 
+local function desktopMedia(view, shell, _, bounds)
+  local media = shell.media
+  local width = bounds.content_width
+  local transportWidth = math.min(width, 300)
+  local sideWidth = (transportWidth - 28) // 3
+  view:text("MEDIA", { role = "caption" })
+  local body = view:column({ gap = 8 })
+  body:bind(media, function(v, st)
+    local p = st.active
+    if not p then
+      v:text(st.available and "Nothing playing" or "Media unavailable")
+      return
+    end
+    v:text(p.title ~= "" and p.title or p.identity, {
+      role = "title", clamp = width, clampHeight = 30,
+    })
+    v:text(p.artist ~= "" and p.artist or p.identity, { role = "caption", clamp = width })
+
+    if transportWidth < 168 then return end
+    local transport = v:row(8)
+    local playing = p.status == "Playing"
+    local function button(label, width, allowed, run)
+      transport:button(label, {
+        variant = "default", width = width, height = 36,
+        enabled = p.can_control == true and allowed == true,
+        onClick = function()
+          local current = media.get().active
+          if current and current.bus == p.bus then run(current.bus) end
+        end,
+      })
+    end
+    button("Prev", sideWidth, p.can_go_previous, media.previous)
+    local canToggle = (playing and p.can_pause) or (not playing and p.can_play)
+    button(playing and "Pause" or "Play", transportWidth - 16 - sideWidth * 2, canToggle, media.playPause)
+    button("Next", sideWidth, p.can_go_next, media.next)
+  end)
+end
+
 return {
   api = 1,
+  desktop = { title = "Media", height = 156, min_width = 214, min_height = 148, setup = desktopMedia },
   defaults = {
     show_icon = true,
     show_controls = true,
