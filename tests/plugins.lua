@@ -1597,6 +1597,7 @@ do
   assertEq(#row._items, #names, "unavailable power actions are omitted")
   for i, name in ipairs(names) do
     assertEq(row._items[i].props.label, "", "power buttons have no visible label")
+    assertEq(row._items[i].props.variant, "default", "all power buttons use the neutral background")
     assertEq(icons.resolve(row._items[i].props.icon), icons[name], "power action resolves to a vector icon")
   end
   assert(not press(powerView, Modal.KEY.DOWN), "vertical arrows do not navigate the power row")

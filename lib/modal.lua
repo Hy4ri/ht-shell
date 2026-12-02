@@ -120,7 +120,6 @@ function Modal.button(ht, label, opts)
   local bgNorm = util.hex(ht, not enabled and colors.bg or (selected and colors.accent_bg or (opts.bg or variant.bg)))
   local bgHov = util.hex(ht, opts.hover or variant.hover)
   local bgAct = util.hex(ht, opts.active or variant.active)
-  local bgFocus = opts.focus_bg and util.hex(ht, opts.focus_bg) or bgHov
   local fgRest = util.hex(ht, not enabled and colors.muted or (selected and colors.fg or (opts.fg or variant.fg)))
   local fgHov = util.hex(ht, opts.hover_fg or variant.hover_fg or (selected and colors.fg or (opts.fg or variant.fg)))
   local borderCol = util.hex(ht, not enabled and colors.border or (selected and colors.accent or (opts.border or variant.border)))
@@ -138,8 +137,7 @@ function Modal.button(ht, label, opts)
     :color(function()
       if not enabled then return bgNorm end
       if pressed then return bgAct end
-      if isFocused() then return bgFocus end
-      return hovered and bgHov or bgNorm
+      return (hovered or isFocused()) and bgHov or bgNorm
     end)
     :border_color(function()
       if isFocused() then return focusCol end
