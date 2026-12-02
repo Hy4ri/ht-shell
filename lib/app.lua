@@ -1,6 +1,7 @@
 -- Compose the shared services, panels and surfaces for one shell instance.
 local colors = require("colors")
 local util = require("lib.util")
+local Font = require("lib.font")
 local theme = require("lib.theme")
 local hypr = require("lib.hypr")
 local tray = require("lib.tray")
@@ -122,9 +123,10 @@ local function paletteDefaultFont(palette)
   return "Sans Serif"
 end
 
-local function applyFont(palette, defaultFamily, family)
+local function applyFont(palette, defaultFamily, font)
   if not palette or not palette.set_var then return end
-  pcall(function() palette:set_var("font_family", family or defaultFamily) end)
+  local description = Font.description(defaultFamily, font)
+  pcall(function() palette:set_var("font_family", description) end)
 end
 
 local function applyPalette(palette, ht, radius)
@@ -158,7 +160,7 @@ function M.start(ht, backend, config, trace, preferences)
   local palette = backend:get_palette()
   local defaultFont = paletteDefaultFont(palette)
   applyPalette(palette, ht, theme.from(config))
-  applyFont(palette, defaultFont, config.font and config.font.family)
+  applyFont(palette, defaultFont, config.font)
   local ctx = {
     ht = ht,
     backend = backend,
@@ -293,7 +295,7 @@ function M.start(ht, backend, config, trace, preferences)
     ctx.format24h = nextConfig.format_24h == true
     ctx.nativeTooltips = nextConfig.bar.native_tooltips == true
     if fontChanged then
-      applyFont(ctx.palette, ctx.defaultFont, nextConfig.font and nextConfig.font.family)
+      applyFont(ctx.palette, ctx.defaultFont, nextConfig.font)
     end
 
     -- Update existing services instead of reconnecting buses or duplicating watches.
@@ -301,7 +303,7 @@ function M.start(ht, backend, config, trace, preferences)
     for _, entry in ipairs({
       {"weather", weather}, {"prayers", prayers}, {"nightlight", nightlight},
       {"clipboard", clipboard}, {"emoji", emoji}, {"launcher", launcher},
-      {"notifications", notifications}, {"audio", audio}, {"brightness", brightness},
+      {"notifications", notifications}, {"audio", audio}, {"brightness", brightness}, {"idle", idle},
     }) do
       local name, service = table.unpack(entry)
       if changed(old[name], nextConfig[name]) then service.configure(nextConfig[name], old[name]) end
@@ -327,6 +329,17 @@ function M.start(ht, backend, config, trace, preferences)
   SystemFeedback.start(app, { audio = audio, brightness = brightness, network = network, bluetooth = bluetooth },
     function() return hypr.state and hypr.state.focused end)
   mountOutputs(app)
+  idle.startActions(backend, config.idle, {
+    lock = function()
+      if not app.lockScreen:canAuthenticate() then
+        util.log("warn", "idle: skipping automatic lock: authentication helper unavailable")
+      elseif not app.lock() then
+        util.log("warn", "idle: automatic lock request failed")
+      end
+    end,
+    dim = brightness.beginIdleDim,
+    restore = brightness.endIdleDim,
+  })
   return app
 end
 

@@ -2,9 +2,11 @@
 local colors = require("colors")
 local Palette = require("lib.palette")
 local util = require("lib.util")
+local Font = require("lib.font")
 local theme = require("lib.theme")
 local Settings = require("lib.settings")
 local Plugin = require("lib.plugin")
+local IdleSchedule = require("lib.idle_schedule")
 local Rotation = require("lib.wallpaper_rotation")
 local ScreenPosition = require("lib.screen_position")
 
@@ -58,9 +60,15 @@ local function defaults()
     format_24h = false,      -- false = 12-hour clock across bar and panels, true = 24-hour
     font = {
       family = nil,          -- nil = toolkit palette default (Sans Serif); any Pango font description
+      weight = nil,          -- nil = use the description's weight; otherwise 100 to 900 in steps of 100
     },
     panels = {},              -- [plugin id] = "bar" | "center"
     hypr = { poll_ms = 100 },
+    idle = {
+      enabled = false,    -- opt in after disabling any overlapping idle daemon
+      triggers = IdleSchedule.defaults(),
+      dim_percent = 20,
+    },
     audio = {
       poll_ms = 2000,
       panel_poll_ms = 1000,
@@ -242,6 +250,10 @@ local function load(configPath, settingsPath, activatePalette)
     util.log("warn", "config.font.family invalid, using the palette default")
     config.font.family = nil
   end
+  if config.font.weight ~= nil and not Font.validWeight(config.font.weight) then
+    util.log("warn", "config.font.weight invalid, using the font description's weight")
+    config.font.weight = nil
+  end
 
   if not Rotation.validInterval(config.wallpaper.rotation_seconds) then
     util.log("warn", "wallpaper.rotation_seconds invalid, disabling rotation")
@@ -258,6 +270,10 @@ local function load(configPath, settingsPath, activatePalette)
   end
   config.notifications.toast_position = toastPos
 
+  local triggers, triggerErr = IdleSchedule.normalize(config.idle.triggers)
+  if not triggers then util.log("warn", "idle triggers disabled: %s", triggerErr) end
+  config.idle = util.merge(config.idle, {triggers = IdleSchedule.ordered(triggers or {}, true)})
+
   local plugins = Plugin.load(config, { configPath = configPath })
 
   -- Each apply starts from the Lua baseline, including widget instance IDs.
@@ -268,6 +284,14 @@ local function load(configPath, settingsPath, activatePalette)
     preferences.plugins = plugins
     preferences.path, preferences.build = path, build
     preferences.saved = util.merge(values)
+    for _, f in ipairs(preferences.fields) do
+      if f.rule == "color_var" or f.rule == "color_var?" then
+        local raw = preferences.saved[f.id]
+        if raw ~= nil and not (raw == "" and f.rule == "color_var?") and not Palette.isVar(raw) then
+          preferences.saved[f.id] = nil
+        end
+      end
+    end
     preferences.apply(values)
     for _, name in ipairs({"weather", "prayers", "nightlight"}) do
       if effective[name].format_24h == nil then

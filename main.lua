@@ -24,6 +24,7 @@ end)
 local app = App.start(ht, backend, config, os.getenv("HT_BAR_TRACE") == "1", preferences)
 Triggers.start(backend, app)
 backend:enter_loop()
+require("lib.idle").shutdown()
 
 -- Skip lua_close: collecting window handles after the backend is gone
 -- segfaults inside libwayland (UPSTREAM.md #1).

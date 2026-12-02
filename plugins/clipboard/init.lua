@@ -54,14 +54,6 @@ local function previewMeta(clip, item)
   return table.concat(parts, " · ")
 end
 
-local function findItem(items, id)
-  if id == nil then return nil end
-  for _, item in ipairs(items) do
-    if item.id == id then return item end
-  end
-  return nil
-end
-
 local function renderPreview(pane, clip, item, clearFirst)
   if clearFirst and pane:clear() == false then return end
   if not item then
@@ -141,7 +133,6 @@ return {
     placement = "center",
     open = function(view, shell)
       local clip = shell.clipboard or {}
-      local activeId = nil
       view:bind(clip, function(v, st)
         local items = st.items or {}
         local topBar = v:split(36, 8)
@@ -157,7 +148,6 @@ return {
         end
         if st.last_error then v:text(st.last_error, { role = "caption" }) end
         if #items == 0 then
-          activeId = nil
           v:text(st.available and "No clips yet" or "Clipboard history unavailable", { role = "caption" })
           return
         end
@@ -166,14 +156,11 @@ return {
         mainRow:separator({ vertical = true, height = PANE_H })
         local previewPane = mainRow:column({ gap = 8, width = PREVIEW_W, height = PANE_H })
 
-        local selected = findItem(items, activeId) or items[1]
-        activeId = selected and selected.id or nil
-        local shownId = activeId
+        local shown = items[1]
 
         local function showPreview(item)
-          if not item or item.id == shownId then return end
-          activeId = item.id
-          shownId = item.id
+          if item == shown then return end
+          shown = item
           renderPreview(previewPane, clip, item, true)
         end
 
@@ -184,6 +171,7 @@ return {
             onHover = function(hovered)
               if hovered then showPreview(item) end
             end,
+            onNavigate = function() showPreview(item) end,
             onClick = function()
               showPreview(item)
               if clip.copy and item.id then clip.copy(item.id) end
@@ -192,7 +180,7 @@ return {
           })
         end
 
-        renderPreview(previewPane, clip, selected, false)
+        renderPreview(previewPane, clip, shown, false)
       end)
     end,
   },

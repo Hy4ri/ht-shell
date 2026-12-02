@@ -245,6 +245,44 @@ defaultsBtn.onClick()
 assert(#uiInputs == 1, "Widget defaults should only have 1 text input (Padding), zero hex inputs")
 assert(uiButtons["Primary text  ▾"] and uiButtons["Transparent  ▾"])
 
+-- Legacy hex style entries in saved settings must be dropped from preferences.saved
+-- so they do not block saving new color_var choices (e.g. Workspaces -> Selected color = accent).
+local legacyPrefsPath = os.tmpname()
+os.remove(legacyPrefsPath)
+assert(Settings.save(legacyPrefsPath, {
+  ["style.bg"] = "#222222",
+  ["widget.title.1.options.style.fg"] = "#ffffff",
+  ["widget.workspaces.1.options.style.selected"] = "#990000",
+}, false))
+local legCfg, legModel = Config.load(badConfigPath, legacyPrefsPath)
+assert(legModel.saved["style.bg"] == nil, "legacy hex style.bg must be dropped from saved")
+assert(legModel.saved["widget.title.1.options.style.fg"] == nil, "legacy hex title fg must be dropped from saved")
+assert(legModel.saved["widget.workspaces.1.options.style.selected"] == nil, "legacy hex workspaces selected must be dropped from saved")
+local nextDraft = {}
+for k, v in pairs(legModel.saved) do nextDraft[k] = v end
+nextDraft["widget.workspaces.1.options.style.selected"] = "accent"
+local _, legRev = Settings.read(legacyPrefsPath)
+assert(Settings.commit(legModel, nextDraft, legRev), "saving workspaces selected=accent must succeed despite prior legacy hexes")
+local savedAfter = Settings.read(legacyPrefsPath)
+assert(savedAfter["widget.workspaces.1.options.style.selected"] == "accent")
+assert(savedAfter["style.bg"] == nil and savedAfter["widget.title.1.options.style.fg"] == nil)
+os.remove(legacyPrefsPath)
+
+-- Widget.new must inherit bar.ctx.style.selected (e.g. "accent") instead of clobbering it with "accent_bg".
+local Widget = require("lib.widget")
+local fakeBar = {
+  ctx = { ht = fakeHt, style = { fg = "fg", bg = "transparent", hover = "hover", active = "pressed", selected = "accent" }, events = {} },
+  vertical = false,
+  port = "eDP-1",
+  relayout = function() end,
+}
+local wsWidget = Widget.new(fakeBar, { name = "workspaces", widget = "workspaces" }, { defaults = {}, setup = function() end })
+assert(wsWidget.style.selected == "accent", "widget must inherit ctx.style.selected instead of hardcoding accent_bg")
+local wsItem = wsWidget:item({ name = "1" })
+assert(wsItem.style.selected == "accent", "workspace item must inherit widget selected color")
+local wsOverride = Widget.new(fakeBar, { name = "workspaces", widget = "workspaces", style = { selected = "warning" } }, { defaults = {}, setup = function() end })
+assert(wsOverride.style.selected == "warning", "per-widget style.selected must override ctx.style.selected")
+
 os.remove(badConfigPath)
 os.remove(configPath)
 os.remove(prefsPath)

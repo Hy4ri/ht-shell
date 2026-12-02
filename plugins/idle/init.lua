@@ -7,13 +7,13 @@ local function presentation(w, st)
   local opts = w.opts or {}
   if st.manual then
     local remaining = opts.show_remaining ~= false and idle.formatRemaining and idle.formatRemaining(st.remaining_sec) or nil
-    return icons.pick(custom, "manual", "awake"), remaining
+    return icons.pick(custom, "manual", "coffee"), remaining, colors.active
   end
   if st.inhibited then
     local count = st.external_count or 0
-    return icons.pick(custom, "inhibited", "awake"), opts.show_count and count > 1 and tostring(count) or nil, colors.active
+    return icons.pick(custom, "inhibited", "coffee"), opts.show_count and count > 1 and tostring(count) or nil, colors.active
   end
-  return icons.pick(custom, "idle", "monitor"), nil, colors.muted
+  return icons.pick(custom, "idle", "coffee"), nil, colors.muted
 end
 
 return {

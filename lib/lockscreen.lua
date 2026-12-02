@@ -54,6 +54,10 @@ function LockScreen.new(app)
   return self
 end
 
+function LockScreen:canAuthenticate()
+  return auth ~= nil and auth.available() == true
+end
+
 function LockScreen:isLocked()
   return self.locked == true
 end
@@ -146,7 +150,7 @@ function LockScreen:submit()
   local pw = self.password or ""
   if pw == "" then return end
 
-  if not auth or not auth.available() then
+  if not self:canAuthenticate() then
     self.authFailed = true
     self:updateInputBorders()
     self:setStatus("Auth helper unavailable", true)

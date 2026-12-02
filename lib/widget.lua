@@ -35,7 +35,7 @@ function Widget.new(bar, spec, mod)
     name = spec.name,
     handlers = handlers,
     style = util.merge(
-      { selected = "accent_bg" },
+      (bar.ctx.style and bar.ctx.style.selected) and {} or { selected = "accent_bg" },
       Palette.sanitizeStyle(mod.style, spec.name or "widget"),
       Palette.sanitizeStyle(spec.style, spec.name or "widget")
     ),

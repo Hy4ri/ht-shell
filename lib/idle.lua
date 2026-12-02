@@ -6,10 +6,13 @@
 --   3. systemd-logind inhibitors via org.freedesktop.login1 on the system D-Bus
 local dbus = require("lib.dbus")
 local hypr = require("lib.hypr")
+local IdleActions = require("lib.idle_actions")
 local util = require("lib.util")
 
 local okNative, native = pcall(require, "idle_inhibit")
 if not okNative then native = nil end
+local okNotify, idleNotify = pcall(require, "idle_notify")
+if not okNotify then idleNotify = nil end
 
 local M = {}
 
@@ -25,6 +28,8 @@ local listeners = {}
 local countdownTimer = nil
 local refreshDebounce = nil
 local hyprUnsub = nil
+local policy = nil
+local preparingSleep = false
 
 local state = {
   inhibited = false,
@@ -51,10 +56,9 @@ local function notify()
   end
 end
 
-local function isIdleWhat(what)
-  if type(what) ~= "string" then return false end
+local function hasWhat(what, kind)
   for part in what:gmatch("[^:]+") do
-    if part == "idle" or part == "sleep" then return true end
+    if part == kind then return true end
   end
   return false
 end
@@ -130,6 +134,17 @@ local function recompute()
   else
     state.reason = "Idle allowed"
   end
+
+  if policy then
+    local pauseIdle, pauseSleep = state.manual, state.manual
+    for _, inh in ipairs(state.logind_inhibitors) do
+      if inh.blocks_idle and not inh.is_self then
+        pauseIdle = pauseIdle or hasWhat(inh.what, "idle")
+        pauseSleep = pauseSleep or hasWhat(inh.what, "sleep")
+      end
+    end
+    policy.inhibitors(pauseIdle, pauseSleep)
+  end
 end
 
 local function cancelCountdown()
@@ -174,7 +189,8 @@ local function fetchLogindInhibitors()
         local uid = tonumber(entry[5]) or 0
         local pid = tonumber(entry[6]) or 0
         local isSelf = (who == "ht-shell")
-        local blocksIdle = (mode == "block") and isIdleWhat(what)
+        local blocksIdle = (mode == "block" or mode == "block-weak")
+          and (hasWhat(what, "idle") or hasWhat(what, "sleep"))
         list[#list + 1] = {
           what = what,
           who = who,
@@ -218,10 +234,14 @@ local function connectSystemBus(backend)
   end
   conn = c
   conn:attach(backend, function(msg)
-    if msg.type == dbus.MSG_SIGNAL and msg.iface == PROPS_IF and msg.member == "PropertiesChanged" then
-      local iface = msg.body and msg.body[1]
-      if iface == LOGIN_IFACE then
-        scheduleLogindRefresh()
+    if msg.type ~= dbus.MSG_SIGNAL or msg.path ~= LOGIN_PATH then return end
+    if msg.interface == PROPS_IF and msg.member == "PropertiesChanged" then
+      if msg.body and msg.body[1] == LOGIN_IFACE then scheduleLogindRefresh() end
+    elseif msg.interface == LOGIN_IFACE and msg.member == "PrepareForSleep" then
+      local sleeping = msg.body and msg.body[1]
+      if type(sleeping) == "boolean" then
+        preparingSleep = sleeping
+        if policy then policy.prepareForSleep(sleeping) end
       end
     end
   end)
@@ -231,6 +251,9 @@ local function connectSystemBus(backend)
     LOGIN_BUS, LOGIN_PATH, PROPS_IF
   )
   conn:call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", "s", { rule })
+  local sleepRule = string.format("type='signal',sender='%s',path='%s',interface='%s',member='PrepareForSleep'",
+    LOGIN_BUS, LOGIN_PATH, LOGIN_IFACE)
+  conn:call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", "s", { sleepRule })
   fetchLogindInhibitors()
 end
 
@@ -331,7 +354,28 @@ function M.init(backend)
   recompute()
 end
 
+function M.startActions(backend, cfg, actions)
+  actions.warn = function(msg) util.log("warn", "idle: %s", tostring(msg)) end
+  actions.command = function(command) util.spawn("sh -c " .. util.shellQuote(command)) end
+  actions.power = function(method)
+    if not conn then actions.warn("skipping idle power action: logind unavailable"); return false end
+    -- Noninteractive and no fallback. logind makes the final inhibitor and permission checks.
+    conn:call(LOGIN_BUS, LOGIN_PATH, LOGIN_IFACE, method, "b", { false }, function(reply)
+      if reply.type == dbus.MSG_ERROR then actions.warn("idle " .. method .. " failed: " .. tostring(reply.error)) end
+    end)
+  end
+  policy = IdleActions.start(backend, idleNotify, actions)
+  policy.prepareForSleep(preparingSleep)
+  recompute()
+  policy.configure(cfg)
+end
+
+function M.configure(cfg)
+  if policy then policy.configure(cfg) end
+end
+
 function M.shutdown()
+  if policy then policy.shutdown(); policy = nil end
   cancelCountdown()
   if native then pcall(native.release) end
 end

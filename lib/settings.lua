@@ -1,7 +1,9 @@
 -- The settings window edits typed overrides, never the user's executable Lua.
 local util = require("lib.util")
+local Font = require("lib.font")
 local barIcons = require("lib.bar_icons")
 local Rotation = require("lib.wallpaper_rotation")
+local IdleSchedule = require("lib.idle_schedule")
 local Palette = require("lib.palette")
 local ScreenPosition = require("lib.screen_position")
 local M = {}
@@ -53,6 +55,7 @@ local inheritHidden = typedChoices("boolean?", {"", "Inherit hide when full"}, {
 local shell = {
   {"General", "", {
     field("font.family", "text?", "Font family (blank = default)"),
+    field("font.weight", typedChoices("number?", table.unpack(Font.weightChoices)), "Font weight"),
     field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
     field("rounding", number(0, 128), "Corner radius (px)"),
   }, "Pick a system font from the list or type any Pango font description. Blank uses the toolkit default."},
@@ -95,6 +98,10 @@ local shell = {
     field("poll_ms", number(100, 60000), "Background refresh (ms)"),
     field("panel_poll_ms", number(100, 60000), "Panel refresh (ms)"),
   }, "Allow zero brightness lets display backlight go down to 0%, overriding the minimum backlight floor.", "toggleBrightness", "Brightness panel"},
+  {"Idle actions", "idle", {
+    field("enabled", "boolean", "Automatic idle actions"),
+    field("dim_percent", number(1, 90), "Dim to (%)"),
+  }, "Seconds since last input. Avoid duplicate idle rules.", "toggleIdle", "Keep Awake controls"},
   {"Notifications", "notifications", {
     field("show_toasts", "boolean", "Show pop-ups"), field("toast_position", screenPosition, "Pop-up position"),
     field("dnd_allow_critical", "boolean", "Allow critical in DND"),
@@ -294,6 +301,12 @@ local function validText(raw)
 end
 
 local function parse(rule, raw)
+  if rule == "idle-triggers" then
+    local draft, err = IdleSchedule.decode(raw)
+    if not draft then return false, nil, err end
+    local rows, rowErr, index = IdleSchedule.normalize(draft)
+    return rows ~= nil, rows, rowErr, index
+  end
   if not validText(raw) then return false, nil, "Enter plain text (up to 1024 bytes)." end
   if type(rule) == "table" then
     if rule.choices then
@@ -381,8 +394,10 @@ end
 
 local function add(model, g, id, definition, value, apply)
   local title = definition[3]
+  local rule = definition[2]
+  local base = rule == "idle-triggers" and IdleSchedule.encode(value or {}) or encode(value)
   local f = {
-    id = id, title = title, rule = definition[2], base = encode(value), apply = apply,
+    id = id, title = title, rule = rule, base = base, apply = apply,
     category = g.category, group = g.title,
     where = g.category .. " / " .. g.title .. " / " .. title,
   }
@@ -490,8 +505,12 @@ function M.model(config, values, plugins)
   bindings(model, styling, config, styleDefaults, "", "style.")
   bindings(model, styling, config, {field("padding", number(0, 128), "Padding (px)")}, "", "style.")
   for _, g in ipairs(shell) do
-    bindings(model, group(model, "Shell", g[1], g[4], g[5], g[6]), config, g[3], "",
-      g[2] == "" and "" or g[2] .. ".")
+    local section = group(model, "Shell", g[1], g[4], g[5], g[6])
+    bindings(model, section, config, g[3], "", g[2] == "" and "" or g[2] .. ".")
+    if g[2] == "idle" then
+      section.idleEditor = true
+      bindings(model, section, config, {field("triggers", "idle-triggers", "Triggers")}, "", "idle.")
+    end
   end
 
   local palette = group(model, "Shell", "Colors",
@@ -726,22 +745,45 @@ function M.model(config, values, plugins)
 
   function model.validate(values)
     local problems = {}
+    local function problem(f, message, row)
+      problems[#problems + 1] = {
+        id = f.id, title = f.title, message = message, where = f.where,
+        category = f.category, group = f.group, row = row,
+      }
+    end
     for _, f in ipairs(model.fields) do
       local raw = values[f.id]
       if raw ~= nil then
-        local ok, _, err = parse(f.rule, raw)
-        if not ok then
-          problems[#problems + 1] = {
-            id = f.id, title = f.title, message = err, where = f.where,
-            category = f.category, group = f.group,
-          }
-        end
+        local ok, _, err, row = parse(f.rule, raw)
+        if not ok then problem(f, row and ("Trigger %d: %s"):format(row, err) or err, row) end
       end
     end
     if #problems == 0 then return true end
     local first = problems[1]
     return nil, first.where .. ": " .. first.message, first.id, problems
   end
+  local triggerField = model.fieldById["idle.triggers"]
+  local enableField = model.fieldById["idle.enabled"]
+  model.idleTriggers = {
+    limit = IdleSchedule.limit,
+    options = IdleSchedule.options,
+    decode = function(raw) return IdleSchedule.decode(raw or triggerField.base) end,
+    encode = IdleSchedule.encode,
+    sortDraft = function(raw)
+      local ok, rows = parse(triggerField.rule, raw)
+      return ok and IdleSchedule.encode(IdleSchedule.ordered(rows, true)) or raw
+    end,
+    confirmShutdown = function(draft, saved)
+      local nowEnabled = (draft[enableField.id] or enableField.base) == "true"
+      local wasEnabled = (saved[enableField.id] or enableField.base) == "true"
+      local raw = draft[triggerField.id] or triggerField.base
+      if not nowEnabled or (wasEnabled and raw == (saved[triggerField.id] or triggerField.base)) then return false end
+      for _, row in ipairs(IdleSchedule.decode(raw) or {}) do
+        if row.enabled and row.action == "shutdown" then return true end
+      end
+      return false
+    end,
+  }
   model.columns = M.columns
   model.columnLabel = M.columnLabel
   model.arrange = M.arrange
