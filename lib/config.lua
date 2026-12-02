@@ -267,6 +267,14 @@ local function load(configPath, settingsPath, activatePalette)
     preferences.plugins = plugins
     preferences.path, preferences.build = path, build
     preferences.saved = util.merge(values)
+    for _, f in ipairs(preferences.fields) do
+      if f.rule == "color_var" or f.rule == "color_var?" then
+        local raw = preferences.saved[f.id]
+        if raw ~= nil and not (raw == "" and f.rule == "color_var?") and not Palette.isVar(raw) then
+          preferences.saved[f.id] = nil
+        end
+      end
+    end
     preferences.apply(values)
     for _, name in ipairs({"weather", "prayers", "nightlight"}) do
       if effective[name].format_24h == nil then
