@@ -141,41 +141,77 @@ print("wallpaper rotation: settings, timer, path cache, and image reuse passed")
 -- original file (not a truncated label or the row index).
 local picker = assert(loadfile("plugins/wallpaper/init.lua"))().panel
 local entries = {}
-for i = 1, 43 do entries[i] = { path = "/walls/" .. i .. ".png", label = "Wall " .. i } end
-local tiles, selected, closed, input, empty = {}, nil, false, nil, false
-local view = {
-  scrollRows = function(_, count, opts, paint)
-    assert(count == 9 and opts.height > opts.rowHeight)
+for i = 1, 42 do entries[i] = { path = "/walls/" .. i .. ".png", label = "Wall " .. i } end
+entries[43] = {
+  path = "/walls/Forest_Snow-43.png", name = "Forest_Snow-43.png", label = "Forest Snow 43",
+  search = "forest_snow-43.png forest snow 43",
+}
+local tiles, count, selected, closed, input, message, pathButton
+local inputCount, scans = 0, 0
+local results = {
+  clear = function()
+    tiles, count, message, pathButton = {}, nil, nil, nil
+    return true
+  end,
+  scrollRows = function(_, n, opts, paint)
+    assert(opts.height > opts.rowHeight)
+    count = n
     local row = { button = function(_, label, props) tiles[#tiles + 1] = { label, props } end }
     paint(row, 1)
-    assert(#tiles == 5)
-    paint(row, count)
-    assert(#tiles == 8)
+    if n > 1 then paint(row, n) end
   end,
-  text = function(_, message) empty = message:find("No images", 1, true) ~= nil end,
-  input = function(_, props) input = props end,
+  text = function(_, value)
+    message = value
+    return { set = function(_, s) message = s end }
+  end,
+  button = function(_, label, props)
+    assert(label == "Apply image path")
+    pathButton = props.onClick
+  end,
+  relayout = function() end,
+}
+local view = {
+  column = function() return results end,
+  input = function(_, props) input, inputCount = props, inputCount + 1 end,
 }
 local accepts = false
 local shell = {
   wallpaper = {
-    list = function() return entries end,
+    list = function() scans = scans + 1; return entries end,
     set = function(path) selected = path; return accepts end,
   },
   panel = { close = function() closed = true end },
 }
 picker.open(view, shell)
-assert(tiles[8][1] == "Wall 43" and tiles[8][2].preview == entries[43].path)
-tiles[8][2].onClick()
+assert(input.autofocus and count == 9 and #tiles == 8)
+assert(tiles[8][1] == "Forest Snow 43" and tiles[8][2].preview == entries[43].path)
+
+input.onChange("  sNoW FOREST  ")
+assert(count == 1 and #tiles == 1 and tiles[1][2].preview == entries[43].path)
+input.onChange("forest_snow-43.png")
+assert(count == 1 and #tiles == 1 and selected == nil)
+tiles[1][2].onClick()
 assert(selected == entries[43].path and not closed)
+
+input.onChange("%")
+assert(#tiles == 0 and message == "No matching wallpapers")
+input.onChange("")
+assert(count == 9 and #tiles == 8 and scans == 1 and inputCount == 1)
+
+input.onChange("/elsewhere/Wall.png")
+assert(pathButton and selected == entries[43].path and not closed)
+pathButton()
+assert(message == "Couldn't apply that image path" and not closed)
 accepts = true
-tiles[8][2].onClick()
-assert(closed)
-entries = {}
+pathButton()
+assert(selected == "/elsewhere/Wall.png" and closed)
+
+entries, closed = {}, false
 picker.open(view, shell)
-assert(empty)
-input.onSubmit("/other/wall.png")
-assert(selected == "/other/wall.png")
-print("wallpaper picker: five columns, tail entries, selection and empty state passed")
+assert(message == "No images in the wallpaper folder")
+input.onChange("forest")
+assert(message == "No matching wallpapers")
+print("wallpaper picker: filtering, focus, selection, custom path and empty states passed")
 
 -- Scrolling past a row drops its queued request, and a late worker result is
 -- cached without trying to attach to a button that has been unmounted.

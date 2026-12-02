@@ -430,6 +430,72 @@ controls:separator()
 controls:spacer(12)
 controls:input({ value = "secret", password = true })
 assert(last("TextboxBuilder", "password"), "password input")
+
+do
+  local Modal = require("lib.modal")
+  local events = {}
+  local modal = setmetatable({
+    win = { open = function() events[#events + 1] = "open" end },
+  }, Modal)
+  local cancel = modal:focusOnOpen({ focus = function() error("removed input must not receive focus") end })
+  cancel()
+  modal:focusOnOpen({ focus = function(_, focused)
+    assert(focused)
+    events[#events + 1] = "focus"
+  end })
+  modal:focusOnOpen({ focus = function() error("later input must not steal focus") end })
+  assertEq(#events, 0, "initial focus waits for the native window to open")
+  modal:open()
+  modal:open()
+  assertEq(table.concat(events, ","), "open,focus", "open first, focus once")
+  assert(not modal:focusOnOpen({}), "an already-open modal must not be refocused")
+end
+
+do
+  local registered, cancelled = 0, 0
+  local view = Controls.view({ ht = toolkit }, element(), {
+    focusOnOpen = function(_, box)
+      assert(type(box.focus) == "function")
+      registered = registered + 1
+      return function() cancelled = cancelled + 1 end
+    end,
+  })
+  local search = view:column()
+  view:input({ placeholder = "No autofocus" })
+  search:input({ placeholder = "Search", autofocus = true })
+  assertEq(registered, 1, "only the marked input is forwarded to the modal")
+  view:column():clear()
+  assertEq(cancelled, 0, "clearing results must not cancel sibling focus")
+  view:clear()
+  assertEq(cancelled, 1, "clearing the parent cancels pending focus in its descendants")
+end
+
+do
+  local launcher = assert(loadfile("plugins/launcher/init.lua"))().panel
+  local view = Controls.view({ ht = toolkit }, element())
+  local query, launched, closed
+  local app = { name = "Editor" }
+  launcher.open(view, {
+    launcher = {
+      search = function(q)
+        query = q
+        return (q == "" or q == "edi") and { app } or {}
+      end,
+      resolveIcon = function() end,
+      launch = function(picked) launched = picked; return true end,
+    },
+    panel = { close = function() closed = true end },
+  })
+  local edited = last("TextboxBuilder", "on_text_edited")
+  edited.args[1](nil, "e")
+  assertEq(query, "e", "launcher searches on edit")
+  assertEq(view._items[1].props.text, "No matching applications", "launcher shows an empty result")
+  edited.args[1](nil, "edi")
+  assertEq(last("TextboxBuilder", "on_text_edited"), edited, "launcher does not rebuild the input")
+  view._items[1].props.onClick()
+  assert(launched == app and closed, "filtered result launches the original entry")
+end
+
 local pickedDate
 local when = controls:date({
   mode = "both",

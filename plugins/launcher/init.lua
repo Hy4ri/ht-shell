@@ -100,6 +100,7 @@ return {
       end
       view:input({
         placeholder = "Search apps",
+        autofocus = true,
         height = SEARCH_HEIGHT,
         onChange = function(query) if results then paint(query) end end,
       })

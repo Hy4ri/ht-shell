@@ -189,6 +189,9 @@ local function make(ctx, parent, root, extra)
   local body = parent
   extra = extra or {}
   local modal = extra.modal
+  local scope = { parent = extra.scope }
+  local resources = scope.parent and scope.parent.resources or {}
+  scope.resources = resources
   local view = {
     _items = {},
     _nodes = {},
@@ -268,9 +271,17 @@ local function make(ctx, parent, root, extra)
     owner._dragTimer = backend:add_timer(35, poll)
   end
 
-  local function stopScrollRows()
-    for _, stop in ipairs(view._scrollStops or {}) do stop() end
-    view._scrollStops = nil
+  -- Clearing a results subtree stops its workers without touching sibling
+  -- controls. Clearing or destroying the root also stops all descendants.
+  local function stopResources()
+    for stop, registeredScope in pairs(resources) do
+      local node = registeredScope
+      while node and node ~= scope do node = node.parent end
+      if node then
+        resources[stop] = nil
+        stop()
+      end
+    end
   end
 
   function view:clear(retryFn)
@@ -279,7 +290,7 @@ local function make(ctx, parent, root, extra)
       return false
     end
     owner._afterDrag = nil
-    stopScrollRows()
+    stopResources()
     view._items = {}
     view._nodes = {}
     if root and root ~= view then root._items = {} end
@@ -288,7 +299,7 @@ local function make(ctx, parent, root, extra)
   end
 
   local function stopInteraction()
-    stopScrollRows()
+    stopResources()
     stopDragWatch()
     owner._activeSlider = nil
     owner._dragging = false
@@ -475,6 +486,7 @@ local function make(ctx, parent, root, extra)
     local Builder = toolkit and (which == "row" and toolkit.RowLayoutBuilder or toolkit.ColumnLayoutBuilder)
     local child
     local childExtra = {
+      scope = scope,
       modal = modal,
       onWheel = onWheel,
       rowInputs = rowInputs,
@@ -516,7 +528,7 @@ local function make(ctx, parent, root, extra)
   function view:split(height, gap)
     local item = plain("split", { height = height, gap = gap })
     local toolkit = ht()
-    local splitExtra = { modal = modal, onWheel = onWheel, rowInputs = rowInputs, inSplit = true }
+    local splitExtra = { scope = scope, modal = modal, onWheel = onWheel, rowInputs = rowInputs, inSplit = true }
     if toolkit then
       local ok, row = pcall(Modal.splitRow, toolkit, height, gap)
       if ok and row and row.el then
@@ -540,7 +552,9 @@ local function make(ctx, parent, root, extra)
     local width = opts.width or 380
     local maxH = opts.height or 220
     local gap = opts.gap or 8
-    local childExtra = { modal = modal, onWheel = onWheel, rowInputs = rowInputs, gap = gap, kind = "scroll" }
+    local childExtra = {
+      scope = scope, modal = modal, onWheel = onWheel, rowInputs = rowInputs, gap = gap, kind = "scroll",
+    }
     local list = ht() and Modal.scrollList(ht(), body, {
       width = width,
       height = maxH,
@@ -605,11 +619,10 @@ local function make(ctx, parent, root, extra)
     end
     paint(0)
     local stop = count * stride - gap > height and Modal.watchScroll(ctx.backend, list, paint)
-    owner._scrollStops = owner._scrollStops or {}
-    table.insert(owner._scrollStops, function()
+    resources[function()
       if stop then stop() end
       thumbs:close()
-    end)
+    end] = scope
   end
 
   function view:spacer(px)
@@ -684,8 +697,8 @@ local function make(ctx, parent, root, extra)
       local stub = { width = contentW, height = height, rowHeight = rowH }
       function stub:row()
         return {
-          left = make(ctx, nil, owner, { modal = modal, inSplit = true }),
-          right = make(ctx, nil, owner, { modal = modal, inSplit = true }),
+          left = make(ctx, nil, owner, { scope = scope, modal = modal, inSplit = true }),
+          right = make(ctx, nil, owner, { scope = scope, modal = modal, inSplit = true }),
         }
       end
       function stub:finish() end
@@ -761,7 +774,7 @@ local function make(ctx, parent, root, extra)
       split.el:set_position_flag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
       local inputs = {}
       rows[#rows + 1] = { el = split.el, inputs = inputs }
-      local rowExtra = { modal = modal, onWheel = handleWheel, rowInputs = inputs, inSplit = true }
+      local rowExtra = { scope = scope, modal = modal, onWheel = handleWheel, rowInputs = inputs, inSplit = true }
       return {
         left = make(ctx, split.left, owner, rowExtra),
         right = make(ctx, split.right, owner, rowExtra),
@@ -791,11 +804,16 @@ local function make(ctx, parent, root, extra)
       if onWheel and box and box.set_mouse_axis then box:set_mouse_axis(onWheel) end
       if rowInputs and box then rowInputs[#rowInputs + 1] = box end
       add(well)
+      if opts.autofocus and box and modal and modal.focusOnOpen then
+        local cancel = modal:focusOnOpen(box)
+        if cancel then resources[cancel] = scope end
+      end
     end
     addNode(opts.height or Modal.THEME.control_h)
     return remember(plain("input", {
       value = opts.value,
       password = opts.password and true or false,
+      autofocus = opts.autofocus == true,
       onSubmit = opts.onSubmit,
       onChange = opts.onChange,
     }))

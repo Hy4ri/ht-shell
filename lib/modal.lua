@@ -746,16 +746,32 @@ function Modal:relayout()
   if self:isOpen() and self.card then self.card:force_reposition() end
 end
 
+-- Register one initial input while building the window. The caller can
+-- cancel the registration if its view is removed before the window opens.
+function Modal:focusOnOpen(box)
+  if self.opened or self.closed or self.initialInput then return end
+  local token = {}
+  self.initialInput = { box = box, token = token }
+  return function()
+    if self.initialInput and self.initialInput.token == token then self.initialInput = nil end
+  end
+end
+
 function Modal:open()
   if self.opened or self.closed then return end
   self.opened = true
   self.win:open()
+  local input = self.initialInput
+  self.initialInput = nil
+  -- The toolkit attaches the element tree to the window during open.
+  if input and self:isOpen() then input.box:focus(true) end
 end
 
 function Modal:close()
   if self.closed then return end
   self.closed = true
   self.opened = false
+  self.initialInput = nil
   for _, c in ipairs(self.conns) do pcall(function() c:disconnect() end) end
   self.conns = {}
   local win = self.win
