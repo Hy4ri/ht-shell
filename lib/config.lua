@@ -166,7 +166,7 @@ local function defaults()
     },
     layout = { start = {}, center = {}, ["end"] = {} },
     plugins = {
-      "bar", "battery", "bluetooth", "brightness", "clipboard", "clock", "control_center", "emoji", "events",
+      "bar", "battery", "bluetooth", "brightness", "clipboard", "clock", "control_center", "emoji", "events", "github",
       "idle", "launcher", "lock", "media", "network", "nightlight", "notifications",
       "power", "prayers", "screenshot", "settings", "title", "tray", "volume", "wallpaper", "weather",
       "workspaces",
