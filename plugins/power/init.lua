@@ -1,13 +1,11 @@
 -- Power menu bar widget: left-click opens the power menu, right-click locks.
 local colors = require("colors")
-local ACTIONS = {
-  { id = "lock", label = "Lock" },
-  { id = "suspend", label = "Sleep" },
-  { id = "hibernate", label = "Hibernate" },
-  { id = "logout", label = "Log Out" },
-  { id = "reboot", label = "Reboot" },
-  { id = "shutdown", label = "Shut Down" },
-}
+local ACTIONS = { "lock", "suspend", "hibernate", "logout", "reboot", "shutdown" }
+local BUTTON, GAP, PAD = 44, 8, 12
+
+local function panelWidth(count)
+  return count * BUTTON + math.max(0, count - 1) * GAP + PAD * 2
+end
 
 return {
   api = 1,
@@ -27,46 +25,44 @@ return {
   },
   panel = {
     title = "Power",
-    width = 420,
-    height = 420,
+    header = false,
+    padding = PAD,
+    width = panelWidth(#ACTIONS),
+    height = 108,
     placement = "center",
     open = function(view, shell)
-      local power = shell.power or {}
-      if power.formatUptime then
-        local up = power.formatUptime()
-        if up then view:text(up, { role = "caption" }) end
-      end
-      local actions = {
-        { id = "lock", label = "Lock" },
-        { id = "suspend", label = "Sleep" },
-        { id = "hibernate", label = "Hibernate" },
-        { id = "logout", label = "Log Out" },
-        { id = "reboot", label = "Reboot" },
-        { id = "shutdown", label = "Shut Down" },
-      }
-      local list = view:column({ nav = true })
-      local pending
-      for _, act in ipairs(actions) do
-        if not power.isAvailable or power.isAvailable(act.id) ~= false then
-          local destructive = act.id == "logout" or act.id == "reboot"
-            or act.id == "shutdown" or act.id == "hibernate"
-          list:button(act.label, { variant = destructive and "danger" or "row", onClick = function()
-            if act.id == "lock" then
-              if shell.panel and shell.panel.close then shell.panel.close() end
-              shell.lock()
-              return
-            end
-            if power.needsConfirm and power.needsConfirm(act.id) and pending ~= act.id then
-              pending = act.id
-              view:text(act.label .. "? Click again", { role = "caption", color = colors.warning })
-              view:relayout()
-              return
-            end
-            if shell.panel and shell.panel.close then shell.panel.close() end
-            if power.execute then power.execute(act.id) end
-          end })
+      local power = shell.power
+      local row = view:row({ gap = GAP, nav = true })
+      local count, pending, prompt = 0
+      for _, id in ipairs(ACTIONS) do
+        if power.isAvailable(id) then
+          local act = power.getAction(id)
+          count = count + 1
+          row:button("", {
+            icon = "svg:" .. act.icon,
+            icon_size = 22,
+            width = BUTTON,
+            height = BUTTON,
+            variant = act.danger and "danger" or "default",
+            onClick = function()
+              if power.needsConfirm(id) and pending ~= id then
+                pending = id
+                local message = act.label .. "? Select again to confirm"
+                if prompt then
+                  prompt:set(message)
+                else
+                  prompt = view:text(message, { role = "caption", color = colors.warning })
+                  view:relayout()
+                end
+                return
+              end
+              shell.panel.close()
+              if id == "lock" then shell.lock() else power.execute(id) end
+            end,
+          })
         end
       end
+      view:relayout(panelWidth(count))
     end,
   },
 }

@@ -1574,22 +1574,53 @@ do
   assert(press(emojiView, Modal.KEY.KP_ENTER), "emoji KP_ENTER copies selected item")
   assert(emojiCopied == emojis[9] and emojiClosed == 1, "emoji copies #9 and closes")
 
-  -- Power: arrow navigation + Enter runs action and closes.
+  -- Power: one icon-only row, horizontal navigation, and confirmation.
   local power = assert(loadfile("plugins/power/init.lua"))().panel
+  local catalog = require("lib.power")
   local powerView = Controls.view({}, nil)
   local executed, powerClosed = nil, 0
-  power.open(powerView, {
+  local powerShell = {
     power = {
-      isAvailable = function() return true end,
-      needsConfirm = function() return false end,
+      isAvailable = function(id) return id ~= "hibernate" end,
+      getAction = catalog.getAction,
+      needsConfirm = catalog.needsConfirm,
       execute = function(id) executed = id end,
     },
     panel = { close = function() powerClosed = powerClosed + 1 end },
     lock = function() executed = "lock" end,
-  })
-  assert(press(powerView, Modal.KEY.DOWN), "power DOWN selects Sleep")
+  }
+  power.open(powerView, powerShell)
+  local row = powerView._nodes[1]
+  assert(power.header == false and row.kind == "row" and #powerView._nodes == 1)
+  local icons = require("lib.bar_icons")
+  local names = { "lock", "moon", "logout", "reboot", "power" }
+  assertEq(#row._items, #names, "unavailable power actions are omitted")
+  for i, name in ipairs(names) do
+    assertEq(row._items[i].props.label, "", "power buttons have no visible label")
+    assertEq(icons.resolve(row._items[i].props.icon), icons[name], "power action resolves to a vector icon")
+  end
+  assert(not press(powerView, Modal.KEY.DOWN), "vertical arrows do not navigate the power row")
+  assert(press(powerView, Modal.KEY.RIGHT), "power RIGHT selects Sleep")
   assert(press(powerView, Modal.KEY.RETURN), "power RETURN executes Sleep")
   assert(executed == "suspend" and powerClosed == 1, "power executes selected action and closes")
+
+  powerView = Controls.view({}, nil)
+  executed, powerClosed = nil, 0
+  power.open(powerView, powerShell)
+  local buttons = powerView._nodes[1]._items
+  buttons[3].props.onClick()
+  assert(not executed and powerClosed == 0, "first click does not log out")
+  buttons[4].props.onClick()
+  assert(not executed and powerClosed == 0, "changing action requires a fresh confirmation")
+  assertEq(#powerView._nodes, 2, "only one confirmation prompt is shown")
+  assertEq(powerView._items[#powerView._items].props.text, "Reboot? Select again to confirm")
+  buttons[4].props.onClick()
+  assert(executed == "reboot" and powerClosed == 1, "second click executes the confirmed action")
+
+  powerView = Controls.view({}, nil)
+  power.open(powerView, powerShell)
+  assert(press(powerView, Modal.KEY.RIGHT) and press(powerView, Modal.KEY.LEFT))
+  assert(press(powerView, Modal.KEY.RETURN) and executed == "lock", "LEFT returns focus to Lock")
 
   -- Bluetooth & Network & Tray: arrow navigation + Enter selects and closes.
   local bt = assert(loadfile("plugins/bluetooth/init.lua"))().panel
@@ -1761,7 +1792,7 @@ do
   for _, id in ipairs(centeredIds) do
     local mod = assert(loaded.byId[id], "loaded " .. id)
     local opts = Panel.modalOptions(id, mod.panel, { anchor = topAnchor })
-    assertEq(opts.header, true, id .. " centered modal keeps title bar")
+    assertEq(opts.header, id ~= "power", id .. " centered modal header policy")
     assertEq(opts.backdrop, nil, id .. " centered modal keeps dimming backdrop")
     assertEq(opts.positioner, nil, id .. " centered modal does not anchor to bar")
   end

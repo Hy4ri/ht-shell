@@ -315,11 +315,14 @@ local function make(ctx, parent, root, extra)
       if newItem.onNavigate then newItem.onNavigate() end
       return true
     end
+    local horizontal = targetView._kind == "row"
+    local nextKey = horizontal and Modal.KEY.RIGHT or Modal.KEY.DOWN
+    local prevKey = horizontal and Modal.KEY.LEFT or Modal.KEY.UP
     function nav:onKey(sym)
       if #self.items == 0 then return false end
-      if sym == Modal.KEY.DOWN then
+      if sym == nextKey then
         return self:select(self.index + 1)
-      elseif sym == Modal.KEY.UP then
+      elseif sym == prevKey then
         return self:select(self.index - 1)
       elseif sym == Modal.KEY.PAGE_DOWN or sym == Modal.KEY.PAGE_UP then
         local cur = self.items[self.index]
