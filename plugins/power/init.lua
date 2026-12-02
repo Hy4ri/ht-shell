@@ -1,10 +1,11 @@
 -- Power menu bar widget: left-click opens the power menu, right-click locks.
 local colors = require("colors")
 local ACTIONS = { "lock", "suspend", "hibernate", "logout", "reboot", "shutdown" }
-local BUTTON, GAP, PAD = 44, 8, 12
+local BUTTON_W, BUTTON_H, ICON = 64, 56, 28
+local GAP, PAD = 10, 14
 
 local function panelWidth(count)
-  return count * BUTTON + math.max(0, count - 1) * GAP + PAD * 2
+  return count * BUTTON_W + math.max(0, count - 1) * GAP + PAD * 2
 end
 
 return {
@@ -28,7 +29,7 @@ return {
     header = false,
     padding = PAD,
     width = panelWidth(#ACTIONS),
-    height = 108,
+    height = 124,
     placement = "center",
     open = function(view, shell)
       local power = shell.power
@@ -40,9 +41,9 @@ return {
           count = count + 1
           row:button("", {
             icon = "svg:" .. act.icon,
-            icon_size = 22,
-            width = BUTTON,
-            height = BUTTON,
+            icon_size = ICON,
+            width = BUTTON_W,
+            height = BUTTON_H,
             variant = "default",
             focus_bg = colors.accent_bg,
             focus_color = colors.accent_bg,
