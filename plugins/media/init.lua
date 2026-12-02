@@ -294,7 +294,7 @@ return {
   },
   panel = {
     title = "Media",
-    width = 420,
+    width = 360,
     height = 360,
     open = function(view, shell)
       local media = shell.media or {}
@@ -322,13 +322,13 @@ return {
         local bus = player.bus or player.name
         if shouldShowControls(shell) then
           local transport = v:row(8)
-          transport:button("Previous", { width = 110, onClick = function()
+          transport:button("Previous", { width = 106, onClick = function()
             if media.previous then media.previous(bus) end
           end })
-          transport:button(player.status == "Playing" and "Pause" or "Play", { width = 110, onClick = function()
+          transport:button(player.status == "Playing" and "Pause" or "Play", { width = 106, onClick = function()
             if media.playPause then media.playPause(bus) end
           end })
-          transport:button("Next", { width = 110, onClick = function()
+          transport:button("Next", { width = 106, onClick = function()
             if media.next then media.next(bus) end
           end })
         end

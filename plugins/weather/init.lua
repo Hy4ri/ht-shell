@@ -112,8 +112,8 @@ return {
   },
   panel = {
     title = "Weather",
-    width = 420,
-    height = 520,
+    width = 360,
+    height = 480,
     open = function(view, shell)
       local weather = shell.weather or {}
       local function fmtTemp(c, units)
@@ -157,7 +157,7 @@ return {
           local daily = st.daily or {}
           if #hourly > 0 or #daily > 0 then
             v:separator()
-            local list = v:scroll({ width = 388, height = 270, gap = 4 })
+            local list = v:scroll({ width = 336, height = 240, gap = 4 })
             if #hourly > 0 then
               list:text("Hourly", { role = "caption", color = colors.muted })
               for i = 1, math.min(#hourly, 6) do
@@ -195,11 +195,11 @@ return {
         v:spacer(4)
         local actions = v:row(8)
         actions:button("Refresh", {
-          width = 186,
+          width = 164,
           onClick = function() if weather.refresh then weather.refresh(true) end end,
         })
         actions:button(st.units == "imperial" and "Use °C" or "Use °F", {
-          width = 186,
+          width = 164,
           onClick = function() if weather.toggleUnits then weather.toggleUnits() end end,
         })
       end)

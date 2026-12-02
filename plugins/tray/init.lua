@@ -78,13 +78,17 @@ return {
   },
   panel = {
     title = "Tray",
-    width = 320,
-    height = 360,
+    width = 280,
+    height = 340,
     open = function(view, shell)
       local tray = shell.tray or {}
       view:bind(tray, function(v, st)
         local items = st.items or st or {}
         if type(items) ~= "table" or items.items then items = st.items or {} end
+        if #items == 0 then
+          v:text("No tray items", { role = "caption", color = colors.muted })
+          return
+        end
         local list = v:column({ nav = true })
         for _, it in ipairs(items) do
           if type(it) == "table" then

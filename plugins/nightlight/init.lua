@@ -58,8 +58,8 @@ return {
   },
   panel = {
     title = "Night light",
-    width = 420,
-    height = 420,
+    width = 340,
+    height = 380,
     open = function(view, shell)
       local nl = shell.nightlight or {}
       view:bind(nl, function(v, st)

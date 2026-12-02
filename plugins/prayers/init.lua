@@ -81,7 +81,7 @@ return {
   },
   panel = {
     title = "Prayers",
-    width = 380,
+    width = 340,
     height = 420,
     open = function(view, shell)
       local prayers = shell.prayers or {}

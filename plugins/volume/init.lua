@@ -88,8 +88,8 @@ return {
   },
   panel = {
     title = "Volume",
-    width = 420,
-    height = 480,
+    width = 360,
+    height = 460,
     open = function(view, shell)
       local audio = shell.audio or {}
       local MAX_LABEL = 40

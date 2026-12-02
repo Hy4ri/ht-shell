@@ -91,8 +91,8 @@ return {
   },
   panel = {
     title = "Brightness",
-    width = 420,
-    height = 420,
+    width = 340,
+    height = 380,
     open = function(view, shell)
       local bri = shell.brightness or {}
       view:bind(bri, function(v, st)
