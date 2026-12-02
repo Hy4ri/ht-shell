@@ -39,6 +39,18 @@ local function readFile(path)
   return text
 end
 
+local HISTORY = 60
+
+local function appendHistory(history, sample)
+  history = history or {}
+  local out = {}
+  for i = math.max(1, #history - HISTORY + 2), #history do
+    out[#out + 1] = history[i]
+  end
+  out[#out + 1] = sample or false -- an unavailable sample is a gap, not 0%
+  return out
+end
+
 function M.new(backend, read)
   read = read or readFile
   local listeners, state = {}, {}
@@ -59,6 +71,8 @@ function M.new(backend, read)
       nextState.memory_percent = 100 * memory.used / memory.total
       nextState.memory_used_kib, nextState.memory_total_kib = memory.used, memory.total
     end
+    nextState.cpu_history = appendHistory(state.cpu_history, nextState.cpu_percent)
+    nextState.memory_history = appendHistory(state.memory_history, nextState.memory_percent)
     state = nextState
   end
 

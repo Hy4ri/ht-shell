@@ -28,10 +28,13 @@ local stopA = service.subscribe(function(st) first = st end)
 local stopB = service.subscribe(function(st) second = st end)
 assert(first == second and first.cpu_percent == nil and first.memory_percent == 60)
 assert(first.memory_used_kib == 600 and reads["/proc/stat"] == 1 and #timers == 1)
+assert(first.cpu_history[1] == false and first.memory_history[1] == 60)
+local initial = first
 
 input["/proc/stat"] = "cpu  60 0 10 40 30"
 timers[1].fire()
 assert(first == second and first.cpu_percent == 50 and reads["/proc/meminfo"] == 2 and #timers == 2)
+assert(first.cpu_history[2] == 50 and #initial.cpu_history == 1)
 stopB()
 input["/proc/stat"] = nil
 input["/proc/meminfo"] = nil
@@ -50,4 +53,10 @@ stopA()
 assert(timers[6].cancelled and not next(service.get()))
 timers[6].fire()
 assert(#timers == 6)
+local stop = service.subscribe(function(st) first = st end)
+input["/proc/meminfo"] = "MemTotal: 1000 kB\nMemAvailable: 700 kB"
+for _ = 1, 65 do timers[#timers].fire() end
+assert(#first.cpu_history == 60 and #first.memory_history == 60)
+assert(first.memory_history[1] == 30 and first.memory_history[60] == 30)
+stop()
 print("system metrics: ok")

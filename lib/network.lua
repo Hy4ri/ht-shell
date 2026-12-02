@@ -65,6 +65,7 @@ local backendRef = nil
 local listeners = {}
 local debounceTimer = nil
 local watchApsCount = 0
+local rateListeners, rateTimer = 0, nil
 local includeApsOnRefresh = false
 local savedSsids = {}
 
@@ -83,6 +84,7 @@ local state = {
   vpn = nil,
   devices = {},
   wifi_aps = {},
+  rates_available = false,
   rx_rate = 0,
   tx_rate = 0,
   rx_bytes = 0,
@@ -165,6 +167,8 @@ function M.sampleRates(emit)
   end
 
   local now = util.monoMs()
+  state.rates_available = targetIface ~= "*" and prevSample.iface == targetIface
+    and prevSample.ts > 0 and now > prevSample.ts
   if prevSample.iface == targetIface and prevSample.ts > 0 and now > prevSample.ts then
     local dt = (now - prevSample.ts) / 1000
     local drx = rx - prevSample.rx
@@ -641,8 +645,37 @@ function M.subscribe(fn)
   end
 end
 
+local function scheduleRates()
+  if not backendRef or rateListeners == 0 then return end
+  rateTimer = backendRef:add_timer(1000, function()
+    rateTimer = nil
+    M.sampleRates(true)
+    if not rateTimer then scheduleRates() end
+  end)
+end
+
+function M.subscribeRates(fn)
+  rateListeners = rateListeners + 1
+  if rateListeners == 1 then
+    M.sampleRates(false)
+    scheduleRates()
+  end
+  local stop = M.subscribe(fn)
+  return function()
+    if not stop then return end
+    stop()
+    stop = nil
+    rateListeners = rateListeners - 1
+    if rateListeners == 0 and rateTimer then
+      rateTimer:cancel()
+      rateTimer = nil
+    end
+  end
+end
+
 function M.init(backend)
   backendRef = backend
+  if not rateTimer then scheduleRates() end
   local c, err = dbus.connect(SYSTEM_BUS_ADDR)
   if not c then
     util.log("warn", "network: system D-Bus unavailable (%s), falling back to sysfs", tostring(err))

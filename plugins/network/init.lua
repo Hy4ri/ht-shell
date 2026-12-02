@@ -63,6 +63,57 @@ return {
       end,
     },
   },
+  desktop = {
+    title = "Network",
+    icon = "globe",
+    unframed = true,
+    width = 240,
+    height = 116,
+    min_width = 200,
+    min_height = 104,
+    setup = function(view, shell, _, bounds)
+      local net = shell.network or {}
+      local width = bounds and bounds.content_width or 216
+      local stack = view:column({ gap = 3 })
+      stack:text("NETWORK", { role = "caption", color = colors.sec_fg })
+      local nameLbl = stack:text("", { font_pt = 16, clamp = width })
+      local statusLbl = stack:text("", { role = "caption", clamp = width })
+      local rateLbl = stack:text("", { role = "caption", color = colors.sec_fg, clamp = width })
+      view:subscribe({ subscribe = net.subscribeRates or net.subscribe, get = net.get }, function(st)
+        st = st or {}
+        if st.connecting then
+          nameLbl:set("Connecting...")
+          statusLbl:set(st.primary and (st.primary.ssid or st.primary.name or st.primary.iface) or "")
+          rateLbl:set("")
+          return
+        end
+        if not st.connected or not st.primary then
+          nameLbl:set("Disconnected")
+          statusLbl:set(st.has_wifi and st.wifi_enabled == false and "Wi-Fi off" or "No active connection")
+          rateLbl:set("")
+          return
+        end
+        local p = st.primary
+        local connName = (p.ssid and p.ssid ~= "" and p.ssid) or p.name or p.iface or "Connected"
+        nameLbl:set(connName)
+
+        local details = {}
+        if p.type == "wifi" and type(p.signal) == "number" then
+          details[#details + 1] = string.format("Signal %d%%", p.signal)
+        elseif p.type and p.type ~= "" then
+          details[#details + 1] = p.type
+        end
+        statusLbl:set(table.concat(details, "  ·  "))
+
+        local fmt = net.formatRate
+        if fmt and st.rates_available then
+          rateLbl:set(string.format("↓ %s   ↑ %s", fmt(st.rx_rate or 0), fmt(st.tx_rate or 0)))
+        else
+          rateLbl:set("Speed unavailable")
+        end
+      end)
+    end,
+  },
   panel = {
     title = "Network",
     width = 420,

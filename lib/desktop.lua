@@ -1,5 +1,6 @@
 -- Opt-in plugin cards above wallpaper and behind regular windows.
 local Controls = require("lib.controls")
+local Icons = require("lib.bar_icons")
 local Layout = require("lib.desktop_layout")
 local ScreenPosition = require("lib.screen_position")
 local colors = require("colors")
@@ -20,10 +21,29 @@ local function describe(id, spec)
     id = id, title = spec.title or id, setup = spec.setup,
     width = spec.width or 248, height = spec.height or 120,
     min_width = spec.min_width, min_height = spec.min_height,
+    toggle = spec.toggle, icon = Icons[spec.icon] and spec.icon or nil, unframed = spec.unframed,
   }
 end
 
-function Desktop.resolve(config, plugins, warn)
+function Desktop.definitions(plugins)
+  local byId = {}
+  for id, mod in pairs(plugins.byId) do
+    if mod.desktop then byId[id] = describe(id, mod.desktop) end
+  end
+  for id, mod in pairs(plugins.byId) do
+    for name, spec in pairs(mod.desktops or {}) do
+      local key = id .. "." .. name
+      if not byId[key] then
+        byId[key] = describe(key, spec)
+      else
+        util.log("warn", "desktop: card ID %q already exists", key)
+      end
+    end
+  end
+  return byId
+end
+
+function Desktop.resolve(config, plugins, warn, definitions)
   warn = warn or function(message) util.log("warn", "desktop: %s", message) end
   local cards, seen = {}, {}
   local entries = config and config.widgets
@@ -32,11 +52,12 @@ function Desktop.resolve(config, plugins, warn)
     warn("widgets must be a list")
     return cards
   end
+  definitions = definitions or Desktop.definitions(plugins)
   for index, raw in ipairs(entries) do
     local entry = type(raw) == "string" and { raw } or raw
     local id = type(entry) == "table" and entry[1]
-    local plugin = type(id) == "string" and plugins.byId[id]
-    if not (plugin and plugin.desktop) then
+    local def = type(id) == "string" and definitions[id]
+    if not def then
       warn(("widgets[%d] needs an enabled plugin with a desktop card"):format(index))
     elseif seen[id] then
       warn(("duplicate card %q"):format(id))
@@ -59,7 +80,7 @@ function Desktop.resolve(config, plugins, warn)
             if type(port) == "string" then ports[port] = true end
           end
         end
-        local card = describe(id, plugin.desktop)
+        local card = util.merge(def)
         card.outputs, card.position, card.options = ports, position, entry.options
         cards[#cards + 1] = card
       end
@@ -109,28 +130,35 @@ local function openCard(app, output, spec)
       :margin_bottom_right(ht.vec2(pos.right, pos.bottom))
       :kb_interactive(0)
       :commence())
-    local bg = util.hex(ht, colors.bg)
-    local border = util.hex(ht, colors.border)
-    local frame = ht.RectangleBuilder.begin()
-      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
-      :color(function() return bg end)
-      :border_color(function() return border end)
-      :border_thickness(1)
-      :rounding(theme.from(app.ctx))
-      :commence()
-    card.win:root():add_child(frame)
+    local root = card.win:root()
+    local parent = root
+    if not spec.unframed then
+      local bg, border = util.hex(ht, colors.bg), util.hex(ht, colors.border)
+      parent = ht.RectangleBuilder.begin()
+        :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
+        :color(function() return bg end)
+        :border_color(function() return border end)
+        :border_thickness(1)
+        :rounding(theme.from(app.ctx))
+        :commence()
+      root:add_child(parent)
+    end
     local body = ht.ColumnLayoutBuilder.begin()
       :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
       :gap(8)
       :commence()
     body:set_margin(PAD)
-    frame:add_child(body)
+    parent:add_child(body)
 
-    card.view = Controls.view(app.ctx, body)
+    local textWidth = math.max(1, spec.width - 2 * PAD)
+    card.view = Controls.view(app.ctx, body, nil, spec.unframed and textWidth or nil)
     local options = util.merge(spec.options or {})
     if options.format_24h == nil then options.format_24h = app.ctx.format24h end
+    if spec.toggle and options[spec.toggle.key] == nil then
+      options[spec.toggle.key] = spec.toggle.default == true
+    end
     spec.setup(card.view, app.shell, options, {
-      width = spec.width, height = spec.height, content_width = math.max(1, spec.width - 2 * PAD),
+      width = spec.width, height = spec.height, content_width = textWidth,
     })
     card.connection = card.win:on_layer_closed(function() closeCard(card) end)
     card.win:open()
@@ -144,10 +172,7 @@ local function openCard(app, output, spec)
 end
 
 function Desktop.new(app)
-  local definitions = {}
-  for id, plugin in pairs(app.plugins.byId) do
-    if plugin.desktop then definitions[id] = describe(id, plugin.desktop) end
-  end
+  local definitions = Desktop.definitions(app.plugins)
 
   local path = app.preferences and app.preferences.path
   path = path and path .. ".desktop"
@@ -165,7 +190,7 @@ function Desktop.new(app)
 end
 
 function Desktop:readConfig()
-  self.cards = Desktop.resolve(self.app.config.desktop, self.app.plugins)
+  self.cards = Desktop.resolve(self.app.config.desktop, self.app.plugins, nil, self.definitions)
   self.options = {}
   for _, card in ipairs(self.cards) do self.options[card.id] = card.options end
 end
@@ -187,12 +212,23 @@ function Desktop:rectangles(port, useConfig)
   return rects
 end
 
+function Desktop:toggleValue(rect)
+  local def = self.definitions[rect.id]
+  if not (def and def.toggle) then return false end
+  if rect.toggle ~= nil then return rect.toggle end
+  local opts = self.options[rect.id]
+  local value = opts and opts[def.toggle.key]
+  if value == nil then value = def.toggle.default end
+  return value == true
+end
+
 function Desktop:planOutput(port)
   if not self.saved[port] then return Desktop.plan(self.cards, port) end
   local plan = {}
   for _, rect in ipairs(self:rectangles(port)) do
     local spec = util.merge(self.definitions[rect.id])
-    spec.options = self.options[rect.id]
+    spec.options = util.merge(self.options[rect.id] or {})
+    if spec.toggle then spec.options[spec.toggle.key] = self:toggleValue(rect) end
     spec.width, spec.height = rect.w, rect.h
     spec.pos = { anchor = 1 | 4, left = rect.x, top = rect.y, right = 0, bottom = 0 }
     plan[#plan + 1] = spec

@@ -635,17 +635,32 @@ local function make(ctx, parent, root, extra)
       addNode(math.max(lineFallbackH, totalH))
       return remember(plain("text", { text = str, role = role, color = opts.color, wrap = true }))
     end
-    local el = nil
+    local el, shadows
+    local textW = owner._unframedWidth
+    local lineH = textHeight(str, opts)
+    if textW and not opts.height and opts.font_pt then
+      lineH = math.max(lineH, opts.clampHeight or opts.font_pt + 6)
+    end
     if toolkit then
       local renderOpts = opts
-      if opts.width or type(opts.clamp) == "number" or (inSplit and opts.fill == nil) then
+      if textW or opts.width or type(opts.clamp) == "number" or (inSplit and opts.fill == nil) then
         renderOpts = {}
         for k, v in pairs(opts) do renderOpts[k] = v end
         if type(opts.clamp) == "number" then
           renderOpts.clamp = toolkit.vec2(math.max(24, opts.clamp), opts.clampHeight or 28)
         end
-        if opts.width then
-          renderOpts.height = textHeight(str, opts)
+        if textW then
+          renderOpts.width = opts.width or textW
+          renderOpts.shadow = true
+          if not renderOpts.clamp then
+            renderOpts.clamp = toolkit.vec2(renderOpts.width, lineH)
+          end
+          if not opts.color and (opts.role == "caption" or opts.role == "muted") then
+            renderOpts.color = colors.sec_fg
+          end
+        end
+        if renderOpts.width then
+          renderOpts.height = lineH
           renderOpts.rounding = radius
         end
         if inSplit and renderOpts.fill == nil then
@@ -653,18 +668,22 @@ local function make(ctx, parent, root, extra)
           if renderOpts.vcenter == nil then renderOpts.vcenter = true end
         end
       end
-      local element, label = Modal.text(toolkit, tostring(str or ""), renderOpts)
+      local element, label
+      element, label, shadows = Modal.text(toolkit, tostring(str or ""), renderOpts)
       add(element)
       el = label or element
     end
-    addNode(textHeight(str, opts))
+    addNode(lineH)
     local item = remember(plain("text", { text = str, role = opts.role, color = opts.color }))
     function item:set(nextText)
       local s = tostring(nextText or "")
       if item.props.text == s then return end
       item.props.text = s
       if el and el.rebuild then
-        pcall(function() el:rebuild():text(s):commence() end)
+        pcall(function()
+          el:rebuild():text(s):commence()
+          for _, shadow in ipairs(shadows or {}) do shadow:rebuild():text(s):commence() end
+        end)
       end
     end
     return item
@@ -719,6 +738,7 @@ local function make(ctx, parent, root, extra)
         icon_path = opts.icon_path,
         icon_size = opts.icon_size,
         font_pt = opts.font_pt,
+        text_shadow = owner._unframedWidth and opts.variant == "ghost",
         preview = opts.preview,
         onHover = opts.onHover,
       })
@@ -1458,6 +1478,53 @@ local function make(ctx, parent, root, extra)
     return remember(item)
   end
 
+  -- Right-aligned history bars. Pass false at missing sample positions.
+  function view:sparkline(opts)
+    opts = opts or {}
+    local width = math.max(2, math.floor(opts.width or 180))
+    local height = math.max(4, math.floor(opts.height or 40))
+    local count = math.max(1, math.min(60, width // 2, math.floor(opts.count or 60)))
+    local item = plain("sparkline", { values = {} })
+    local toolkit = ht()
+    local bars = {}
+    if toolkit then
+      local backdrop = util.hex(toolkit, opts.background == false and colors.transparent or colors.bg_deep)
+      local ink = util.hex(toolkit, opts.color or colors.accent)
+      local clear = util.hex(toolkit, colors.transparent)
+      local graph = toolkit.RectangleBuilder.begin():size(absSize(width, height))
+        :color(function() return backdrop end):border_thickness(0):rounding(math.min(radius, 4)):commence()
+      add(graph)
+      for i = 1, count do
+        local x = ((i - 1) * width) // count
+        local w = math.max(1, (i * width) // count - x - 1)
+        local bar = { x = x, w = w, h = 1, visible = false }
+        bar.el = toolkit.RectangleBuilder.begin():size(absSize(w, 1))
+          :color(function() return bar.visible and ink or clear end):border_thickness(0):commence()
+        bar.el:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+        bar.el:set_absolute_position(toolkit.vec2(x, height - 1))
+        graph:add_child(bar.el)
+        bars[i] = bar
+      end
+    end
+    addNode(height)
+    function item:set(values)
+      values = values or {}
+      item.props.values = values
+      local offset = #values - count
+      for i, bar in ipairs(bars) do
+        local sample = values[i + offset]
+        local visible = type(sample) == "number" and sample == sample
+        local h = visible and math.max(1, math.floor(height * math.max(0, math.min(1, sample / 100)) + 0.5)) or 1
+        if bar.h ~= h or bar.visible ~= visible then
+          bar.visible, bar.h = visible, h
+          bar.el:rebuild():size(absSize(bar.w, h)):commence()
+          bar.el:set_absolute_position(toolkit.vec2(bar.x, height - h))
+        end
+      end
+    end
+    return remember(item)
+  end
+
   local function indexed(kind, items, opts, mount)
     opts = opts or {}
     local labels, values = {}, {}
@@ -1873,8 +1940,10 @@ local function make(ctx, parent, root, extra)
   return view
 end
 
-function M.view(ctx, parent, modal)
-  return make(ctx, parent, nil, { modal = modal })
+function M.view(ctx, parent, modal, unframedWidth)
+  local view = make(ctx, parent, nil, { modal = modal })
+  view._unframedWidth = unframedWidth
+  return view
 end
 
 return M

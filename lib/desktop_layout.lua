@@ -21,7 +21,8 @@ end
 function M.fit(def, area, rect)
   local w = dimension(rect.w, def.min_width or def.width, area.w)
   local h = dimension(rect.h, def.min_height or def.height, area.h)
-  return { id = rect.id, w = w, h = h, x = clamp(rect.x, 0, area.w - w), y = clamp(rect.y, 0, area.h - h) }
+  return { id = rect.id, w = w, h = h, toggle = rect.toggle,
+    x = clamp(rect.x, 0, area.w - w), y = clamp(rect.y, 0, area.h - h) }
 end
 
 function M.seed(card, area)
@@ -33,7 +34,7 @@ end
 
 function M.resize(def, area, rect, w, h)
   return {
-    id = rect.id, x = rect.x, y = rect.y,
+    id = rect.id, x = rect.x, y = rect.y, toggle = rect.toggle,
     w = dimension(w, def.min_width or def.width, area.w - rect.x),
     h = dimension(h, def.min_height or def.height, area.h - rect.y),
   }
@@ -62,14 +63,17 @@ local function decode(values)
     end
     local list, seen = {}, {}
     for line in blob:gmatch("([^\n]*)\n") do
-      local id, x, y, w, h = line:match("^(%x+)\t(%d+)\t(%d+)\t(%d+)\t(%d+)$")
+      local id, x, y, w, h, flag = line:match("^(%x+)\t(%d+)\t(%d+)\t(%d+)\t(%d+)\t([01])$")
+      if not id then id, x, y, w, h = line:match("^(%x+)\t(%d+)\t(%d+)\t(%d+)\t(%d+)$") end
       id = id and unhex(id)
       x, y, w, h = math.tointeger(x), math.tointeger(y), math.tointeger(w), math.tointeger(h)
       if not id or seen[id] or not (x and y and w and h and w > 0 and h > 0) then
         return nil, "Invalid desktop card geometry."
       end
       seen[id] = true
-      list[#list + 1] = { id = id, x = x, y = y, w = w, h = h }
+      local rect = { id = id, x = x, y = y, w = w, h = h }
+      if flag ~= nil then rect.toggle = flag == "1" end
+      list[#list + 1] = rect
     end
     saved[port] = list
   end
@@ -93,7 +97,8 @@ function M.write(path, port, rects)
   else
     local lines = {}
     for _, r in ipairs(rects) do
-      lines[#lines + 1] = ("%s\t%d\t%d\t%d\t%d\n"):format(hex(r.id), r.x, r.y, r.w, r.h)
+      local flag = r.toggle == nil and "" or (r.toggle and "\t1" or "\t0")
+      lines[#lines + 1] = ("%s\t%d\t%d\t%d\t%d%s\n"):format(hex(r.id), r.x, r.y, r.w, r.h, flag)
     end
     values[key] = table.concat(lines)
   end

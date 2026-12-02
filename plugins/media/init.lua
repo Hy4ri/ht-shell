@@ -156,8 +156,8 @@ local function desktopMedia(view, shell, _, bounds)
   local media = shell.media
   local width = bounds.content_width
   local transportWidth = math.min(width, 300)
-  local sideWidth = (transportWidth - 28) // 3
-  view:text("MEDIA", { role = "caption" })
+  local sideWidth = (transportWidth - 22) // 3
+  view:text("NOW PLAYING", { role = "caption", color = colors.sec_fg })
   local body = view:column({ gap = 8 })
   body:bind(media, function(v, st)
     local p = st.active
@@ -166,7 +166,7 @@ local function desktopMedia(view, shell, _, bounds)
       return
     end
     v:text(p.title ~= "" and p.title or p.identity, {
-      role = "title", clamp = width, clampHeight = 30,
+      font_pt = math.max(14, math.min(19, width // 12)), clamp = width, clampHeight = 29,
     })
     v:text(p.artist ~= "" and p.artist or p.identity, { role = "caption", clamp = width })
 
@@ -175,7 +175,8 @@ local function desktopMedia(view, shell, _, bounds)
     local playing = p.status == "Playing"
     local function button(label, width, allowed, run)
       transport:button(label, {
-        variant = "default", width = width, height = 36,
+        variant = "ghost", width = width, height = 36,
+        font_pt = 11, fg = colors.sec_fg,
         enabled = p.can_control == true and allowed == true,
         onClick = function()
           local current = media.get().active
@@ -185,14 +186,14 @@ local function desktopMedia(view, shell, _, bounds)
     end
     button("Prev", sideWidth, p.can_go_previous, media.previous)
     local canToggle = (playing and p.can_pause) or (not playing and p.can_play)
-    button(playing and "Pause" or "Play", transportWidth - 16 - sideWidth * 2, canToggle, media.playPause)
+    button(playing and "Pause" or "Play", math.min(102, transportWidth - 16 - sideWidth * 2), canToggle, media.playPause)
     button("Next", sideWidth, p.can_go_next, media.next)
   end)
 end
 
 return {
   api = 1,
-  desktop = { title = "Media", height = 156, min_width = 214, min_height = 148, setup = desktopMedia },
+  desktop = { title = "Media", icon = "music", unframed = true, height = 156, min_width = 214, min_height = 148, setup = desktopMedia },
   defaults = {
     show_icon = true,
     show_controls = true,
