@@ -1,6 +1,7 @@
 -- Compose the shared services, panels and surfaces for one shell instance.
 local colors = require("colors")
 local util = require("lib.util")
+local Font = require("lib.font")
 local theme = require("lib.theme")
 local hypr = require("lib.hypr")
 local tray = require("lib.tray")
@@ -120,9 +121,10 @@ local function paletteDefaultFont(palette)
   return "Sans Serif"
 end
 
-local function applyFont(palette, defaultFamily, family)
+local function applyFont(palette, defaultFamily, font)
   if not palette or not palette.set_var then return end
-  pcall(function() palette:set_var("font_family", family or defaultFamily) end)
+  local description = Font.description(defaultFamily, font)
+  pcall(function() palette:set_var("font_family", description) end)
 end
 
 local function applyPalette(palette, ht, radius)
@@ -156,7 +158,7 @@ function M.start(ht, backend, config, trace, preferences)
   local palette = backend:get_palette()
   local defaultFont = paletteDefaultFont(palette)
   applyPalette(palette, ht, theme.from(config))
-  applyFont(palette, defaultFont, config.font and config.font.family)
+  applyFont(palette, defaultFont, config.font)
   local ctx = {
     ht = ht,
     backend = backend,
@@ -289,7 +291,7 @@ function M.start(ht, backend, config, trace, preferences)
     ctx.format24h = nextConfig.format_24h == true
     ctx.nativeTooltips = nextConfig.bar.native_tooltips == true
     if fontChanged then
-      applyFont(ctx.palette, ctx.defaultFont, nextConfig.font and nextConfig.font.family)
+      applyFont(ctx.palette, ctx.defaultFont, nextConfig.font)
     end
 
     -- Update existing services instead of reconnecting buses or duplicating watches.

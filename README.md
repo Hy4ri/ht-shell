@@ -138,8 +138,11 @@ Set `font.family = "Fira Code"` in `config.lua`, or **Font family** in Settings,
 the font used by the bar and panels. Settings lists the installed font families: click
 **Browse**, type in **Search fonts** to filter the list, then pick one. Any Pango font
 description works (for example, `"DejaVu Sans Mono"`); leave it blank for the toolkit
-default, Sans Serif.
-Reopen any already-open panel to pick up a new font.
+default, Sans Serif. Under **Shell → General**, **Font weight** can follow the font
+description or override it from Thin to Black. In Lua, use `font = { weight = 600 }`
+for Semibold, or omit `weight` to keep the description's weight. Supported values are
+100 through 900 in steps of 100; Pango picks the closest available face.
+The bar updates on Save. Reopen any already-open panel to pick up the new font.
 The stock bar uses built-in vector icons, so it needs no icon theme or patched font.
 It keeps values like volume, battery, time, and temperature next to their icons.
 To show more detail in the bar, enable `show_ssid` (network), `show_name` and

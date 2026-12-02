@@ -25,6 +25,7 @@ local colors = require("colors")
 
 return {
   rounding = 8,
+  -- font = { family = "Sans Serif", weight = 600 }, -- omit weight to keep the description's weight
   -- panels = { volume = "bar", launcher = "center" }, -- override placement per panel
   -- Opt in if no other daemon owns these actions. Seconds since last input.
   -- idle = { enabled = true }, -- 5 min lock, 10 min dim, 30 min sleep

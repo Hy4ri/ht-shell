@@ -1,5 +1,6 @@
 -- The settings window edits typed overrides, never the user's executable Lua.
 local util = require("lib.util")
+local Font = require("lib.font")
 local barIcons = require("lib.bar_icons")
 local Rotation = require("lib.wallpaper_rotation")
 local IdleSchedule = require("lib.idle_schedule")
@@ -54,6 +55,7 @@ local inheritHidden = typedChoices("boolean?", {"", "Inherit hide when full"}, {
 local shell = {
   {"General", "", {
     field("font.family", "text?", "Font family (blank = default)"),
+    field("font.weight", typedChoices("number?", table.unpack(Font.weightChoices)), "Font weight"),
     field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
     field("rounding", number(0, 128), "Corner radius (px)"),
   }, "Pick a system font from the list or type any Pango font description. Blank uses the toolkit default."},

@@ -2,6 +2,7 @@
 local colors = require("colors")
 local Palette = require("lib.palette")
 local util = require("lib.util")
+local Font = require("lib.font")
 local theme = require("lib.theme")
 local Settings = require("lib.settings")
 local Plugin = require("lib.plugin")
@@ -58,6 +59,7 @@ local function defaults()
     format_24h = false,      -- false = 12-hour clock across bar and panels, true = 24-hour
     font = {
       family = nil,          -- nil = toolkit palette default (Sans Serif); any Pango font description
+      weight = nil,          -- nil = use the description's weight; otherwise 100 to 900 in steps of 100
     },
     panels = {},              -- [plugin id] = "bar" | "center"
     hypr = { poll_ms = 100 },
@@ -246,6 +248,10 @@ local function load(configPath, settingsPath, activatePalette)
       (type(config.font.family) ~= "string" or not config.font.family:find("%S")) then
     util.log("warn", "config.font.family invalid, using the palette default")
     config.font.family = nil
+  end
+  if config.font.weight ~= nil and not Font.validWeight(config.font.weight) then
+    util.log("warn", "config.font.weight invalid, using the font description's weight")
+    config.font.weight = nil
   end
 
   if not Rotation.validInterval(config.wallpaper.rotation_seconds) then
