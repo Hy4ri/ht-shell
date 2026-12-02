@@ -56,7 +56,7 @@ local function maxVolumePct(audio)
   return math.floor(m + 0.5)
 end
 
-local function sidebarMeta(shell, id)
+local function sidebarMeta(shell, id, port)
   if id == "main" then
     return formatTime(use24h(shell))
   elseif id == "bluetooth" then
@@ -92,8 +92,8 @@ local function sidebarMeta(shell, id)
     local n = st.unread or st.count or (st.items and #st.items) or 0
     return tostring(n)
   elseif id == "brightness" then
-    local st = safeGet(shell.brightness)
-    local d = st.primary or (st.displays and st.displays[1])
+    local bri = shell.brightness
+    local d = bri and bri.controlDisplay(port)
     if d and d.percent ~= nil then
       return string.format("%d%%", math.floor(d.percent + 0.5))
     end
@@ -124,7 +124,7 @@ local function sectionTitle(id)
   return "Control Center"
 end
 
-local function paintMain(pane, shell)
+local function paintMain(pane, shell, port)
   local is24h = use24h(shell)
   local timeStr = formatTime(is24h)
   local dateStr = os.date("%A, %d %B %Y")
@@ -258,20 +258,21 @@ local function paintMain(pane, shell)
     end,
   })
 
-  local bri = shell.brightness or {}
-  local briSt = safeGet(bri)
-  local disp = briSt.primary or (briSt.displays and briSt.displays[1])
+  local bri = shell.brightness
+  local disp = bri and bri.controlDisplay(port)
   if disp then
     pane:spacer(2)
+    local label = safeGet(bri).target == "synced" and "Brightness · All displays" or "Brightness"
+    local function formatLabel(n) return string.format("%s (%d%%)", label, math.floor(n + 0.5)) end
     pane:slider({
-      label = string.format("Brightness (%d%%)", math.floor((disp.percent or 0) + 0.5)),
-      formatLabel = function(n) return string.format("Brightness (%d%%)", math.floor(n + 0.5)) end,
+      label = formatLabel(disp.percent or 0),
+      formatLabel = formatLabel,
       value = disp.percent or 0,
-      min = (bri.minPercent and bri.minPercent()) or 1,
+      min = bri.controlMinPercent(disp),
       max = 100,
       step = (bri.step and bri.step()) or 5,
       onChange = function(n)
-        if bri.setPercent then bri.setPercent(disp, n) end
+        bri.applyPercent(n, port)
       end,
     })
   end
@@ -678,7 +679,7 @@ end
 local currentController = nil
 local initialTab = "main"
 
-local function openPanel(view, shell)
+local function openPanel(view, shell, port)
   local activeTab = initialTab or "main"
   initialTab = "main"
   local closed = false
@@ -727,7 +728,7 @@ local function openPanel(view, shell)
     -- Left sidebar: menu items with live info + bottom Power/Settings buttons
     local rail = mainRow:column({ gap = 6, width = RAIL_W, height = INNER_H })
     for _, sec in ipairs(SECTIONS) do
-      local meta = sidebarMeta(shell, sec.id)
+      local meta = sidebarMeta(shell, sec.id, port)
       local label = (meta and meta ~= "") and (sec.label .. " · " .. meta) or sec.label
       rail:button(label, {
         width = RAIL_W,
@@ -791,7 +792,7 @@ local function openPanel(view, shell)
     pane:separator()
 
     if activeTab == "main" then
-      paintMain(pane, shell)
+      paintMain(pane, shell, port)
     elseif activeTab == "bluetooth" then
       paintBluetooth(pane, shell)
     elseif activeTab == "wifi" then

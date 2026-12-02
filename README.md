@@ -21,6 +21,20 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
   notifications, including history and Do Not Disturb. Set
   `notifications = { system_alerts = false }` to turn these alerts off.
 
+## Display brightness
+
+Choose **Settings → Shell → Brightness → Apply to**. **Active monitor** adjusts
+only the display where you use the bar or panel, or the focused display when
+calling a brightness action without a panel. **Synced** sets the
+same percentage on all controllable displays on the next adjustment. Changing
+modes alone does not change any levels. The per-display controls in Control
+Center still work independently.
+
+For Hyprland keybinds, use `./ht-ctl.lua brightness brightness_up` and
+`./ht-ctl.lua brightness brightness_down`. Commands that call `brightnessctl`
+directly bypass this setting. The equivalent Lua option is
+`brightness = { target = "active" }` or `brightness = { target = "synced" }`.
+
 ## Idle actions
 
 In **Settings → Shell → Idle actions**, edit up to **10** triggers. Each row has

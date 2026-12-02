@@ -136,14 +136,18 @@ assert(powerW.content.icon == icons.power)
 powerMod.on.left_click(powerW)
 powerMod.on.right_click(powerW)
 assert(powerCalls[1] == "toggle:out1" and powerCalls[2] == "lock")
+local shownDisplay
 local bri = reactive("brightness", "brightness", {
-  forOutput = function(port) return port == "HDMI-A-3" and { percent = 40 } or nil end,
+  controlDisplay = function() return shownDisplay end,
 })
-bri.update({ available = true, primary = { percent = 85 } })
+shownDisplay = { percent = 85 }
+bri.update({ available = true })
 assert(bri.presentation[1] == icons.brightness_high and bri.presentation[2] == "85%")
-bri.update({ available = true, primary = { percent = 50 } })
+shownDisplay.percent = 50
+bri.update({ available = true })
 assert(bri.presentation[1] == icons.brightness_mid and bri.presentation[2] == "50%")
-bri.update({ available = true, primary = { percent = 15 } })
+shownDisplay.percent = 15
+bri.update({ available = true })
 assert(bri.presentation[1] == icons.brightness_low and bri.presentation[2] == "15%")
 bri.update({ available = false })
 assert(bri.presentation[1] == icons.brightness_low and bri.presentation[3] == colors.muted)

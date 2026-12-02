@@ -64,7 +64,7 @@ local function startServices(backend, ctx, config)
   launcher.init(backend, config.launcher)
   notifications.init(backend, config.notifications)
   audio.init(ctx, config.audio)
-  brightness.init(backend, config.brightness)
+  brightness.init(backend, config.brightness, function() return hypr.state and hypr.state.focused end)
   media.init(backend)
   power.init(backend)
 end

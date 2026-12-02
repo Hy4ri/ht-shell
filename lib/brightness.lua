@@ -12,6 +12,7 @@ local state = {
   primary = nil,   -- preferred display (first backlight, else first display)
   keyboard = nil,  -- { device, name, current, max, path } or nil
   scanning = false,
+  target = "active",
 }
 
 local cfg = {
@@ -26,6 +27,7 @@ local cfg = {
 }
 
 local backend = nil
+local focusedProvider = nil
 local pollTimer = nil
 local ddcScanTimer = nil
 local ddcWriteTimers = {}
@@ -35,6 +37,7 @@ local panelOpen = false
 local lastSig = nil
 local listeners = {}
 local savedBeforeDim = {}
+local savedBeforeSyncedDim
 local idleDim = nil
 
 local function clamp(n, lo, hi)
@@ -151,8 +154,16 @@ function M.parseVcp10(out)
   return nil, nil
 end
 
+local function normalizeTarget(value)
+  return value == "synced" and "synced" or "active"
+end
+
 local function stateSignature(st)
-  local parts = { st.available and "1" or "0", st.scanning and "1" or "0" }
+  local parts = {
+    st.available and "1" or "0",
+    st.scanning and "1" or "0",
+    st.target or "active",
+  }
   for _, d in ipairs(st.displays or {}) do
     parts[#parts + 1] = table.concat({
       d.id or "",
@@ -375,6 +386,32 @@ function M.forOutput(port)
   return state.primary
 end
 
+-- Explicit output for bar/panel controls; compositor focus for global actions.
+function M.controlDisplay(port)
+  port = port or (focusedProvider and focusedProvider())
+  if not port or port == "" then return state.primary end
+  for _, d in ipairs(state.displays) do
+    if d.connector == port then return d end
+  end
+  if state.target == "synced" then return state.primary end
+  -- Some laptop backlight drivers expose no DRM connector in sysfs.
+  local primary = state.primary
+  if primary and primary.kind == "backlight" and not primary.connector
+    and (port:match("^eDP%-") or port:match("^LVDS%-") or port:match("^DSI%-")) then
+    return primary
+  end
+end
+
+function M.controlMinPercent(display)
+  if state.target == "synced" then
+    for _, d in ipairs(state.displays) do
+      if d.kind == "backlight" then return M.minPercent() end
+    end
+    return 0
+  end
+  return display and display.kind == "ddc" and 0 or M.minPercent()
+end
+
 function M.step()
   return cfg.step or 5
 end
@@ -447,14 +484,14 @@ local function writeDdc(d, raw)
   return true
 end
 
-local function setRaw(d, raw, pct)
+local function setRaw(d, raw, pct, silent)
   local ok
   if d.kind == "backlight" then ok = writeBacklight(d, raw)
   elseif d.kind == "ddc" and cfg.ddc ~= false then ok = writeDdc(d, raw) end
   if not ok then return false end
   d.current = raw
   d.percent = pct or toPercent(raw, d.max)
-  emit(false)
+  if not silent then emit(false) end
   return true
 end
 
@@ -464,11 +501,18 @@ local function asRaw(d, pct)
   return clamp(math.floor(d.max * clamped / 100 + 0.5), minPct > 0 and 1 or 0, d.max), clamped
 end
 
-function M.setPercent(target, pct)
+local function setPercent(target, pct, silent)
   local d = type(target) == "table" and target or M.find(target)
   if not d or not d.max or d.max <= 0 then return false end
   if idleDim and d.id then idleDim[d.id] = nil end
-  return setRaw(d, asRaw(d, pct))
+  local raw, clamped = asRaw(d, pct)
+  return setRaw(d, raw, clamped, silent)
+end
+
+function M.setPercent(target, pct)
+  local ok = setPercent(target, pct)
+  if ok then savedBeforeSyncedDim = nil end
+  return ok
 end
 
 -- A separate snapshot from manual dim: preserve exact hardware values, skip
@@ -515,8 +559,50 @@ end
 function M.setAllPercent(pct)
   local ok = false
   for _, d in ipairs(state.displays) do
-    if M.setPercent(d, pct) then ok = true end
+    if setPercent(d, pct, true) then ok = true end
   end
+  if ok then
+    savedBeforeSyncedDim = nil
+    emit(false)
+  end
+  return ok
+end
+
+function M.applyPercent(pct, port)
+  if state.target == "synced" then
+    return M.setAllPercent(clamp(pct, M.controlMinPercent(), 100))
+  end
+  local d = M.controlDisplay(port)
+  return d ~= nil and M.setPercent(d, pct)
+end
+
+function M.applyAdjust(delta, port)
+  local d = M.controlDisplay(port)
+  if not d then return false end
+  local pct = d.percent + delta
+  if state.target == "synced" then
+    return M.setAllPercent(clamp(pct, M.controlMinPercent(), 100))
+  end
+  return M.setPercent(d, pct)
+end
+
+function M.applyToggleDim(dimPct, port)
+  if state.target ~= "synced" then
+    local d = M.controlDisplay(port)
+    return d ~= nil and M.toggleDim(d, dimPct)
+  end
+  local previous = savedBeforeSyncedDim
+  local saved, ok = {}, false
+  local dim = clamp(dimPct, M.controlMinPercent(), 100)
+  for _, d in ipairs(state.displays) do
+    local pct = previous and previous[d.id] or (not previous and dim)
+    local before = d.percent
+    if pct and setPercent(d, pct, true) then
+      saved[d.id], ok = before, true
+    end
+  end
+  savedBeforeSyncedDim = not previous and ok and saved or nil
+  if ok then emit(false) end
   return ok
 end
 
@@ -609,9 +695,11 @@ end
 function M.configure(opts, previous)
   previous = previous or {}
   local prevMin = M.minPercent()
+  local prevTarget = state.target
   local prevDdc = previous.ddc ~= nil and previous.ddc or cfg.ddc
   local prevKeyboard = previous.keyboard ~= nil and previous.keyboard or cfg.keyboard
   cfg = util.merge(cfg, opts)
+  state.target = normalizeTarget(cfg.target)
   if cfg.ddc ~= prevDdc then
     if ddcScanTimer then ddcScanTimer:cancel(); ddcScanTimer = nil end
     if cfg.ddc == false then
@@ -632,17 +720,18 @@ function M.configure(opts, previous)
   elseif cfg.keyboard ~= prevKeyboard then
     M.rescan(false)
   end
-  if M.minPercent() ~= prevMin then
-    emit(true)
-  end
+  if state.target ~= prevTarget then savedBeforeSyncedDim = nil end
+  if M.minPercent() ~= prevMin then emit(true) else emit(false) end
   schedulePoll()
 end
 
-function M.init(b, userCfg)
+function M.init(b, userCfg, focusedFn)
   backend = b
+  focusedProvider = focusedFn
   if type(userCfg) == "table" then
     cfg = util.merge(cfg, userCfg)
   end
+  state.target = normalizeTarget(cfg.target)
   -- Instant sysfs discovery so the bar renders built-in brightness on frame 1.
   M.rescan(false)
   schedulePoll()

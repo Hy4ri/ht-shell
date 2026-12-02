@@ -91,13 +91,14 @@ local shell = {
     field("panel_poll_ms", number(100, 60000), "Mixer refresh (ms)"),
   }, nil, "toggleAudio", "Audio mixer"},
   {"Brightness", "brightness", {
+    field("target", choices({"active", "Active monitor"}, {"synced", "Synced"}), "Apply to"),
     field("step", number(1, 100), "Brightness step (%)"),
     field("allow_zero", "boolean", "Allow zero brightness"),
     field("min_percent", number(0, 50), "Minimum backlight (%)"),
     field("ddc", "boolean", "External DDC/CI monitors"), field("keyboard", "boolean", "Keyboard backlight"),
     field("poll_ms", number(100, 60000), "Background refresh (ms)"),
     field("panel_poll_ms", number(100, 60000), "Panel refresh (ms)"),
-  }, "Allow zero brightness lets display backlight go down to 0%, overriding the minimum backlight floor.", "toggleBrightness", "Brightness panel"},
+  }, "Synced adjusts all controllable displays together.", "toggleBrightness", "Brightness panel"},
   {"Idle actions", "idle", {
     field("enabled", "boolean", "Automatic idle actions"),
     field("dim_percent", number(1, 90), "Dim to (%)"),
