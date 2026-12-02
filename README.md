@@ -9,6 +9,19 @@ HT_BAR_TRACE=1 ./run.sh        # log every event
 HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 ```
 
+## GitHub notifications
+
+Place **GitHub notifications** under **Settings → Bar → Widget positions**, or add
+`"github"` to a section of `layout` in `config.lua`. If you maintain an explicit
+`plugins` list, include `"github"` there too. Install the GitHub CLI and sign in with
+`gh auth login --hostname github.com`. The widget uses the CLI's active credentials
+and only reads unread notifications.
+
+Left-click to open the GitHub inbox in your browser. Right-click to refresh (at
+most once a minute). The widget updates automatically every two minutes while
+visible, or retries after five minutes if a request fails. `!` means the count is
+unavailable, not zero. Hover over `99+` to see the full count.
+
 ## System feedback
 
 - Speaker volume/mute and display brightness changes show a short-lived level indicator,

@@ -11,7 +11,8 @@ local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
   {"battery", "Battery"}, {"bluetooth", "Bluetooth"}, {"brightness", "Brightness"}, {"clipboard", "Clipboard"},
-  {"clock", "Clock"}, {"control_center", "Control center"}, {"emoji", "Emoji"}, {"events", "Events"}, {"idle", "Idle"},
+  {"clock", "Clock"}, {"control_center", "Control center"}, {"emoji", "Emoji"}, {"events", "Events"},
+  {"github", "GitHub notifications"}, {"idle", "Idle"},
   {"launcher", "App launcher"}, {"lock", "Lock screen"}, {"media", "Media"},
   {"network", "Network"}, {"nightlight", "Night light"}, {"notifications", "Notifications"},
   {"power", "Power menu"}, {"prayers", "Prayer times"}, {"screenshot", "Screenshot"}, {"title", "Window title"}, {"tray", "System tray"},
