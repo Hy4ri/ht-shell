@@ -1597,6 +1597,7 @@ do
   assertEq(#row._items, #names, "unavailable power actions are omitted")
   for i, name in ipairs(names) do
     assertEq(row._items[i].props.label, "", "power buttons have no visible label")
+    assertEq(row._items[i].props.variant, "default", "all power buttons use the neutral background")
     assertEq(icons.resolve(row._items[i].props.icon), icons[name], "power action resolves to a vector icon")
   end
   assert(not press(powerView, Modal.KEY.DOWN), "vertical arrows do not navigate the power row")
@@ -1621,6 +1622,47 @@ do
   power.open(powerView, powerShell)
   assert(press(powerView, Modal.KEY.RIGHT) and press(powerView, Modal.KEY.LEFT))
   assert(press(powerView, Modal.KEY.RETURN) and executed == "lock", "LEFT returns focus to Lock")
+
+  -- Exercise the real modal paint callbacks with a headless toolkit stub.
+  local paints = {}
+  local function paintBuilder(record)
+    local el, builder = {}, {}
+    setmetatable(el, { __index = function() return function() end end })
+    setmetatable(builder, { __index = function() return function(self) return self end end })
+    function builder:commence() return el end
+    function el:rebuild() return builder end
+    if record then
+      function builder:color(fn) record.fill = fn; return self end
+      function builder:border_color(fn) record.border = fn; return self end
+    end
+    return builder
+  end
+  local toolkit = {
+    color = function(r, g, b, a)
+      return ("#%02x%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5),
+        math.floor(b * 255 + 0.5), math.floor(a * 255 + 0.5))
+    end,
+    dynamic_size = function() end, font_size = function() end, vec2 = function() end,
+    HT_POSITION_FLAG_LEFT = 1, HT_POSITION_FLAG_VCENTER = 2, Animation = {},
+    RowLayoutBuilder = { begin = function() return paintBuilder() end },
+    TextBuilder = { begin = function() return paintBuilder() end },
+    RectangleBuilder = { begin = function()
+      local record = {}
+      paints[#paints + 1] = record
+      return paintBuilder(record)
+    end },
+  }
+  local palette = require("colors")
+  local accent, surface = palette.accent_bg .. "ff", palette.surface .. "ff"
+  powerView = Controls.view({ ht = toolkit }, nil)
+  power.open(powerView, powerShell)
+  assertEq(paints[1].fill(), accent, "focused Lock uses the selected fill")
+  assertEq(paints[1].border(), accent, "focused Lock uses the selected border")
+  assert(press(powerView, Modal.KEY.RIGHT) and press(powerView, Modal.KEY.RIGHT))
+  assertEq(paints[1].fill(), surface, "unfocused Lock returns to gray")
+  assertEq(paints[1].border(), palette.border, "unfocused Lock returns to the normal border")
+  assertEq(paints[3].fill(), accent, "focused Log Out uses the same selected fill")
+  assertEq(paints[3].border(), accent, "focused Log Out uses the same selected border")
 
   -- Bluetooth & Network & Tray: arrow navigation + Enter selects and closes.
   local bt = assert(loadfile("plugins/bluetooth/init.lua"))().panel

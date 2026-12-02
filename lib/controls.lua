@@ -725,6 +725,8 @@ local function make(ctx, parent, root, extra)
         variant = opts.variant or "row",
         selected = opts.selected,
         focused = focusedFn,
+        focus_bg = opts.focus_bg,
+        focus_color = opts.focus_color,
         enabled = opts.enabled,
         align_left = opts.alignLeft,
         rounding = radius,

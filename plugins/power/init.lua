@@ -43,7 +43,9 @@ return {
             icon_size = 22,
             width = BUTTON,
             height = BUTTON,
-            variant = act.danger and "danger" or "default",
+            variant = "default",
+            focus_bg = colors.accent_bg,
+            focus_color = colors.accent_bg,
             onClick = function()
               if power.needsConfirm(id) and pending ~= id then
                 pending = id
