@@ -406,6 +406,7 @@ local function testApp()
           toggleItemMenu = function(_, output, item) note(name, output:port(), item) end,
           close = function() end,
           configure = function() note("configure " .. name) end,
+          observe = function() end,
           sync = function() end,
           lock = function() return "locked" end,
           isLocked = function() return true end,

@@ -134,10 +134,11 @@ local shell = {
     field("lock_before_sleep", "boolean", "Lock before sleep"),
   }, nil, "togglePower", "Power menu"},
   {"Lock screen", "lock", {
-    field("format_24h", inherit, "Clock format"), field("show_date", "boolean"), field("date_format", "date"),
+    field("format_24h", inherit, "Clock format"), field("show_date", "boolean", "Show date in default layout"),
+    field("date_format", "date"),
     field("clock_size", number(10, 200)), field("date_size", number(8, 96)), field("placeholder", "text"),
     field("input_width", number(120, 900)), field("input_height", number(24, 100)),
-  }},
+  }, nil, "editLockScreen", "Edit lock screen"},
   {"Input & timing", "", {
     field("events.double_click_ms", number(50, 2000), "Double-click interval (ms)"),
     field("events.double_click_slop", number(0, 100), "Double-click drift (px)"),

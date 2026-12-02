@@ -12,6 +12,9 @@ return {
     end,
   },
   actions = {
+    edit_layout = function(shell, output)
+      if shell.editLockScreen then shell.editLockScreen(output) end
+    end,
     lock = function(shell)
       shell.lock()
     end,

@@ -45,6 +45,7 @@ function M.bind(shell, app)
     isOpen = function(id) return app.panel:isOpen(id) end,
   }
   shell.lock = function() return app:requestLock() end
+  shell.editLockScreen = function(output) if app.lockScreen then app.lockScreen:toggleEdit(output) end end
   shell.screenshot = {
     capture = function() return app.screenshot:start() end,
     capture_focused = function(opts) return require("lib.screenshot").captureHeadless(opts or { mode = "focused" }) end,

@@ -1,41 +1,46 @@
--- Lock screen: Wayland ext-session-lock-v1 lock surfaces using the active wallpaper,
--- a centered clock, and a password input bar underneath.
+-- Wayland ext-session-lock-v1 surfaces and the unlocked lock layout editor.
 local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local Wallpaper = require("lib.wallpaper")
+local Store = require("lib.desktop_layout")
+local Layout = require("lib.lock_layout")
+local View = require("lib.lock_view")
+local battery = require("lib.battery")
+local weather = require("lib.weather")
+local prayers = require("lib.prayers")
 
 local okAuth, auth = pcall(require, "auth")
 if not okAuth then auth = nil end
 
-local LockScreen = {}
+local LockScreen = {
+  layoutTitle = "Lock screen layout", editTitle = "Edit lock screen", editorClass = "ht-lock-editor",
+  areaLabel = "lock screen", resetLabel = "Reset to defaults",
+}
 LockScreen.__index = LockScreen
 
 local KEY_ESCAPE   = 0xff1b
 local KEY_RETURN   = 0xff0d
 local KEY_KP_ENTER = 0xff8d
 
-local function fitModes(ht)
-  return {
-    stretch = ht.IMAGE_FIT_MODE_STRETCH or 0,
-    cover   = ht.IMAGE_FIT_MODE_COVER   or 1,
-    contain = ht.IMAGE_FIT_MODE_CONTAIN or 2,
-    tile    = ht.IMAGE_FIT_MODE_TILE    or 3,
-  }
-end
-
 local function cancelTimer(t)
   if t then pcall(function() t:cancel() end) end
 end
 
-local function formatClockNow(use24h)
-  return util.formatClock(os.date("%H:%M"), use24h == true)
-end
-
 function LockScreen.new(app)
+  local path = app.preferences and app.preferences.path
+  path = path and path .. ".lock"
+  local saved, err
+  if path then
+    saved, err = Store.read(path)
+    if not saved then util.log("warn", "lock layouts: %s", tostring(err)) end
+  end
   local self = setmetatable({
     app = app,
     ctx = app.ctx,
+    path = path,
+    saved = saved or {},
+    definitions = Layout.definitions(app.config and app.config.lock or {}),
     locked = false,
     lockState = nil,
     lockConn = nil,
@@ -46,7 +51,7 @@ function LockScreen.new(app)
     authFailed = false,
     authPid = nil,
     authGen = 0,
-    clockTimer = nil,
+    widgetTimer = nil,
     authTimer = nil,
     statusTimer = nil,
     autoUnlockTimer = nil,
@@ -76,6 +81,95 @@ function LockScreen:resolveWallpaperSpec(port)
   local wp = self.app.wallpapers and self.app.wallpapers[port]
   if wp and wp.spec then return wp.spec end
   return Wallpaper.resolve(self.app.config.wallpaper, port, self.app.savedWallpapers)
+end
+
+function LockScreen:rectangles(port, useConfig, area)
+  local saved
+  if not useConfig then saved = self.saved[port] end
+  return Layout.rectangles(self:cfg(), self.definitions, area, saved)
+end
+
+function LockScreen:save(output, rects)
+  if not self.path then return nil, "Lock settings path is unavailable." end
+  local port = output:port()
+  local written, err = Store.write(self.path, port, rects)
+  if not written then return nil, err end
+  self.saved[port] = rects
+  return true
+end
+
+function LockScreen:cancelEdit()
+  local editor = self.editor
+  self.editor = nil
+  if editor then editor:close() end
+end
+
+function LockScreen:observe(hypr)
+  self.hypr = hypr
+  self.unsubscribe = hypr.subscribe(function(st)
+    local editor = self.editor
+    if not editor then return end
+    local area = Layout.area((st.output_sizes or {})[editor.port])
+    if not area or area.w ~= editor.area.w or area.h ~= editor.area.h then self:cancelEdit() end
+  end)
+end
+
+function LockScreen:configure()
+  self:cancelEdit()
+  self.definitions = Layout.definitions(self:cfg())
+end
+
+function LockScreen:toggleEdit(output)
+  require("lib.layout_editor").toggle(self, self.app.desktop, output, self.hypr, Layout.area)
+end
+
+function LockScreen:widgetText(id)
+  if id == "clock" then
+    return util.formatClock(os.date("%H:%M"), self:use24h())
+  elseif id == "date" then
+    local format = self:cfg().date_format
+    if format then
+      local ok, text = pcall(os.date, format)
+      if ok then return text end
+    end
+    return os.date("%A, %d %B")
+  elseif id == "battery" then
+    local st = battery.get()
+    local device = (st.laptop and st.laptop[1]) or st.primary
+    return device and type(device.percentage) == "number" and ("Battery · %d%%"):format(math.floor(device.percentage))
+      or "No battery detected"
+  elseif id == "weather" then
+    local st = weather.get()
+    local current = st.current
+    if current and current.temp_c then
+      local temp = weather.formatTemp(current.temp_c, st.units)
+      return current.label and current.label ~= "" and (temp .. " · " .. current.label) or temp
+    end
+    return "Weather unavailable"
+  elseif id == "prayers" then
+    local nextPrayer = prayers.get().next_prayer
+    if nextPrayer and nextPrayer.name and nextPrayer.remaining_sec then
+      return nextPrayer.name .. " · " .. prayers.formatRemaining(nextPrayer.remaining_sec)
+    end
+    return "Prayer times unavailable"
+  end
+end
+
+function LockScreen:drawBackdrop(parent, port)
+  -- Finish the canvas subtree before the preview cards.
+  parent:set_grouped(true)
+  View.backdrop(self.ctx.ht, parent, self:resolveWallpaperSpec(port))
+end
+
+function LockScreen:drawPreview(parent, logical, rect, scale)
+  local def = self.definitions[logical.id]
+  local ht = self.ctx.ht
+  if def.required then
+    View.previewInput(ht, parent, def, logical, rect, self:cfg().placeholder or "Password...",
+      scale, math.floor(theme.from(self.ctx) * scale))
+  else
+    View.widget(ht, parent, def, rect, self:widgetText(def.id), scale)
+  end
 end
 
 function LockScreen:setStatus(msg, isError)
@@ -119,29 +213,29 @@ function LockScreen:focusPrimary()
   end
 end
 
-function LockScreen:updateClock()
+function LockScreen:updateWidgets()
   if not self.locked then return end
-  local cfg = self:cfg()
-  local timeStr = formatClockNow(self:use24h())
-  local dateStr = os.date(cfg.date_format or "%A, %d %B")
+  local values = {}
   for _, surf in ipairs(self.surfaces) do
-    if surf.clockTxt then
-      pcall(function() surf.clockTxt:rebuild():text(timeStr):commence() end)
-    end
-    if surf.dateTxt then
-      pcall(function() surf.dateTxt:rebuild():text(dateStr):commence() end)
+    for id, widget in pairs(surf.widgets) do
+      local text = values[id]
+      if not text then text = self:widgetText(id); values[id] = text end
+      if widget.text ~= text then
+        widget.label:set_text(text)
+        widget.text = text
+      end
     end
   end
 end
 
-function LockScreen:scheduleClockTick()
-  cancelTimer(self.clockTimer)
-  self.clockTimer = nil
+function LockScreen:scheduleWidgetTick()
+  cancelTimer(self.widgetTimer)
+  self.widgetTimer = nil
   if not self.locked then return end
-  self.clockTimer = self.ctx.backend:add_timer(1000, function()
+  self.widgetTimer = self.ctx.backend:add_timer(1000, function()
     if not self.locked then return end
-    self:updateClock()
-    self:scheduleClockTick()
+    self:updateWidgets()
+    self:scheduleWidgetTick()
   end)
 end
 
@@ -231,117 +325,65 @@ function LockScreen:removeSurface(surf)
   end
 end
 
+function LockScreen:resizeSurface(surf, area)
+  if surf.closed or not area or (surf.area and surf.area.w == area.w and surf.area.h == area.h) then return end
+  surf.area = area
+  local ht = self.ctx.ht
+  for _, r in ipairs(self:rectangles(surf.port, false, area)) do
+    local def = self.definitions[r.id]
+    if def.required then
+      local h = Layout.inputHeight(def, r)
+      surf.input:set_absolute_position(ht.vec2(r.x, r.y))
+      surf.input:rebuild():size(View.size(ht, r.w, r.h)):commence()
+      surf.inputBox:rebuild():size(View.size(ht, r.w, h)):commence()
+      surf.textbox:rebuild():size(View.size(ht, math.max(1, r.w - 16), math.max(1, h - 10))):commence()
+      surf.statusArea:set_absolute_position(ht.vec2(0, h))
+      surf.statusArea:rebuild():size(View.size(ht, r.w, math.max(1, r.h - h))):commence()
+    else
+      local widget = surf.widgets[r.id]
+      if not widget then
+        local frame = ht.NullBuilder.begin():size(View.size(ht, r.w, r.h)):commence()
+        View.place(ht, surf.cards, frame, r.x, r.y)
+        local text = self:widgetText(r.id)
+        local label = View.widget(ht, frame, def, r, text, 1)
+        surf.widgets[r.id] = { frame = frame, label = label, text = text }
+      else
+        widget.frame:set_absolute_position(ht.vec2(r.x, r.y))
+        widget.frame:rebuild():size(View.size(ht, r.w, r.h)):commence()
+        local font = ht.font_size(ht.HT_FONT_ABSOLUTE, View.font(def, r.w, r.h, 1))
+        widget.label:rebuild():font_size(font):clamp_size(ht.vec2(r.w, r.h)):commence()
+      end
+    end
+  end
+end
+
 function LockScreen:createSurface(output)
   if not self.locked or not output then return end
   local ht = self.ctx.ht
   local cfg = self:cfg()
   local port = output:port()
   local spec = self:resolveWallpaperSpec(port)
-
-  local win = ht.WindowBuilder.begin()
-    :type(ht.HT_WINDOW_LOCK_SURFACE)
-    :preferred_output(output)
-    :commence()
+  local win = ht.WindowBuilder.begin():type(ht.HT_WINDOW_LOCK_SURFACE):preferred_output(output):commence()
   if not win then
     util.log("error", "lockscreen: failed to create lock surface on %s", tostring(port))
     return
   end
 
-  local surf = {
-    output = output,
-    port = port,
-    win = win,
-    conns = {},
-    closed = false,
-  }
-
+  local surf = { output = output, port = port, win = win, conns = {}, widgets = {} }
   local root = win:root()
+  local scrim = View.backdrop(ht, root, spec)
+  local full = ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1)
+  surf.cards = ht.NullBuilder.begin():size(full):commence()
+  surf.cards:set_grouped(true)
+  root:add_child(surf.cards)
 
-  -- 1. Same wallpaper as desktop (fallback background + image).
-  -- Full-bleed layers stay square; the shell's one radius is config.rounding.
-  local bgCol = util.hex(ht, (spec and spec.background) or colors.bg) or util.hex(ht, colors.bg_deep)
-  local bg = ht.RectangleBuilder.begin()
-    :color(function() return bgCol end)
-    :border_thickness(0)
-    :rounding(0)
-    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
-    :commence()
-  root:add_child(bg)
-
-  if spec and spec.path and Wallpaper.fileReadable(spec.path) then
-    local modes = fitModes(ht)
-    local fit_mode = modes[spec.fit or "cover"] or modes.cover
-    local img = ht.ImageBuilder.begin()
-      :path(spec.path)
-      :fit_mode(fit_mode)
-      :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
-      :commence()
-    bg:add_child(img)
-  end
-
-  -- 2. Subtle dark scrim for crisp clock/input legibility over any wallpaper.
-  local scrimCol = util.hex(ht, colors.scrim)
-  local scrim = ht.RectangleBuilder.begin()
-    :color(function() return scrimCol end)
-    :border_thickness(0)
-    :rounding(0)
-    :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
-    :commence()
-  root:add_child(scrim)
-
-  -- 3. Centered column: clock in the middle, date underneath, input bar under it.
-  local col = ht.ColumnLayoutBuilder.begin()
-    :gap(12)
-    :size(ht.dynamic_size(ht.HT_SIZE_AUTO, ht.HT_SIZE_AUTO, 0, 0))
-    :commence()
-  col:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-  col:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
-  root:add_child(col)
-
-  local clockCol = util.hex(ht, colors.fg)
-  local clockTxt = ht.TextBuilder.begin()
-    :text(formatClockNow(self:use24h()))
-    :color(function() return clockCol end)
-    :font_size(ht.font_size(ht.HT_FONT_ABSOLUTE, cfg.clock_size or 96))
-    :align(ht.HT_FONT_ALIGN_CENTER)
-    :commence()
-  clockTxt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
-  col:add_child(clockTxt)
-  surf.clockTxt = clockTxt
-
-  if cfg.show_date ~= false then
-    local dateCol = util.hex(ht, colors.sec_fg)
-    local dateTxt = ht.TextBuilder.begin()
-      :text(os.date(cfg.date_format or "%A, %d %B"))
-      :color(function() return dateCol end)
-      :font_size(ht.font_size(ht.HT_FONT_ABSOLUTE, cfg.date_size or 18))
-      :align(ht.HT_FONT_ALIGN_CENTER)
-      :commence()
-    dateTxt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
-    col:add_child(dateTxt)
-    surf.dateTxt = dateTxt
-  end
-
-  local spacer = ht.NullBuilder.begin()
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 1, 14))
-    :commence()
-  col:add_child(spacer)
-
-  local inputW = cfg.input_width or 320
-  local inputH = cfg.input_height or 44
-  local inputBg = util.hex(ht, colors.bg_deep)
-  local inputBorder = util.hex(ht, colors.border)
-
-  local inputBox = ht.RectangleBuilder.begin()
-    :color(function() return inputBg end)
-    :border_color(function() return inputBorder end)
-    :border_thickness(1)
-    :rounding(theme.from(self.ctx))
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, inputW, inputH))
-    :commence()
-  inputBox:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
-  col:add_child(inputBox)
-  surf.inputBox = inputBox
+  local def = self.definitions.password
+  local inputW = def.width
+  local inputH = def.height - Layout.STATUS_HEIGHT
+  local input = ht.NullBuilder.begin():size(View.size(ht, inputW, def.height)):commence()
+  surf.input = View.place(ht, root, input, 0, 0)
+  local inputBox = View.inputBox(ht, inputW, inputH, theme.from(self.ctx))
+  surf.inputBox = View.place(ht, input, inputBox, 0, 0)
 
   local tbBuilder = ht.TextboxBuilder.begin()
     :placeholder(cfg.placeholder or "Password...")
@@ -355,16 +397,13 @@ function LockScreen:createSurface(output)
         self:setStatus("", false)
       end
     end)
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, inputW - 16, inputH - 10))
+    :size(View.size(ht, math.max(1, inputW - 16), math.max(1, inputH - 10)))
   pcall(function() tbBuilder = tbBuilder:password(true) end)
   pcall(function() tbBuilder = tbBuilder:eye_icon(false) end)
   local textbox = tbBuilder:commence()
-  textbox:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-  textbox:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
-  inputBox:add_child(textbox)
-  surf.textbox = textbox
+  surf.textbox = View.center(ht, inputBox, textbox)
 
-  -- Clicking anywhere on the lock surface returns focus to its password input.
+  -- Clicking anywhere outside the field returns focus to it.
   scrim:set_receives_mouse(true)
   scrim:set_mouse_button(function(_, down)
     if down and surf.textbox then
@@ -372,16 +411,18 @@ function LockScreen:createSurface(output)
     end
   end)
 
-  local mutedCol = util.hex(ht, colors.muted)
-  local statusTxt = ht.TextBuilder.begin()
-    :text(" ")
-    :color(function() return mutedCol end)
-    :font_size(ht.font_size(ht.HT_FONT_SMALL))
-    :align(ht.HT_FONT_ALIGN_CENTER)
-    :commence()
-  statusTxt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER, true)
-  col:add_child(statusTxt)
-  surf.statusTxt = statusTxt
+  local statusArea = ht.NullBuilder.begin():size(View.size(ht, inputW, Layout.STATUS_HEIGHT)):commence()
+  surf.statusArea = View.place(ht, input, statusArea, 0, inputH)
+  local status = View.label(ht, " ", colors.muted, ht.font_size(ht.HT_FONT_SMALL))
+  surf.statusTxt = View.center(ht, statusArea, status)
+
+  local state = self.hypr and self.hypr.state
+  local monitor = state and state.output_sizes and state.output_sizes[port]
+  -- Seed before opening; the lock protocol's configure carries the true size.
+  self:resizeSurface(surf, Layout.area(monitor) or { w = 800, h = 600 })
+  surf.conns[#surf.conns + 1] = win:on_resized(function(size)
+    self:resizeSurface(surf, Layout.area({ w = size.x, h = size.y }))
+  end)
 
   surf.conns[#surf.conns + 1] = win:on_keyboard_key(function(ev)
     if not ev or not ev.down then return end
@@ -397,9 +438,9 @@ function LockScreen:createSurface(output)
     end
   end)
 
-  surf.conns[#surf.conns + 1] = win:on_close_request(function()
-    self:removeSurface(surf)
-  end)
+  local function remove() self:removeSurface(surf) end
+  surf.conns[#surf.conns + 1] = win:on_close_request(remove)
+  surf.conns[#surf.conns + 1] = output:on_removed(remove)
 
   self.surfaces[#self.surfaces + 1] = surf
   win:open()
@@ -413,7 +454,7 @@ function LockScreen:cleanup()
   self.password = ""
   self.authGen = self.authGen + 1
 
-  cancelTimer(self.clockTimer);      self.clockTimer = nil
+  cancelTimer(self.widgetTimer);      self.widgetTimer = nil
   cancelTimer(self.authTimer);       self.authTimer = nil
   cancelTimer(self.statusTimer);     self.statusTimer = nil
   cancelTimer(self.autoUnlockTimer); self.autoUnlockTimer = nil
@@ -454,6 +495,7 @@ end
 
 function LockScreen:lock()
   if self.locked then return true end
+  self:cancelEdit()
   -- Ensure any previous SessionLockState userdata is collected before re-acquiring.
   collectgarbage("collect")
   local backend = self.ctx.backend
@@ -487,7 +529,7 @@ function LockScreen:lock()
     self:createSurface(output)
   end
 
-  self:scheduleClockTick()
+  self:scheduleWidgetTick()
 
   -- Optional safety failsafe for automated testing (only when explicitly set in env).
   local autoSec = tonumber(os.getenv("HT_LOCK_AUTO_UNLOCK_SEC") or "")
