@@ -50,12 +50,13 @@ return {
         { id = "reboot", label = "Reboot" },
         { id = "shutdown", label = "Shut Down" },
       }
+      local list = view:column({ nav = true })
       local pending
       for _, act in ipairs(actions) do
         if not power.isAvailable or power.isAvailable(act.id) ~= false then
           local destructive = act.id == "logout" or act.id == "reboot"
             or act.id == "shutdown" or act.id == "hibernate"
-          view:button(act.label, { variant = destructive and "danger" or "row", onClick = function()
+          list:button(act.label, { variant = destructive and "danger" or "row", onClick = function()
             if act.id == "lock" then
               if shell.panel and shell.panel.close then shell.panel.close() end
               shell.lock()

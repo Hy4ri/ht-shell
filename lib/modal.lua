@@ -92,6 +92,7 @@ end
 Modal.KEY = {
   ESCAPE    = 0xff1b,
   RETURN    = 0xff0d,
+  KP_ENTER  = 0xff8d,
   TAB       = 0xff09,
   BACKSPACE = 0xff08,
   LEFT      = 0xff51,
@@ -126,19 +127,23 @@ function Modal.button(ht, label, opts)
   local borderW = opts.border_width
   if borderW == nil then borderW = selected and 1 or (variant.border_width ~= nil and variant.border_width or 1) end
 
+  local function isFocused()
+    return opts.focused and opts.focused() and true or false
+  end
+
   local sizeW = fill and ht.HT_SIZE_PERCENT or ht.HT_SIZE_ABSOLUTE
   local sizeN = fill and 1 or w
   local box = ht.RectangleBuilder.begin()
     :color(function()
       if not enabled then return bgNorm end
       if pressed then return bgAct end
-      return hovered and bgHov or bgNorm
+      return (hovered or isFocused()) and bgHov or bgNorm
     end)
     :border_color(function()
-      if opts.focused and opts.focused() then return focusCol end
+      if isFocused() then return focusCol end
       return borderCol
     end)
-    :border_thickness(borderW)
+    :border_thickness(isFocused() and math.max(2, borderW) or borderW)
     :rounding(theme.resolve(opts.rounding))
     :size(ht.dynamic_size(sizeW, ht.HT_SIZE_ABSOLUTE, sizeN, h))
     :commence()
@@ -224,7 +229,7 @@ function Modal.button(ht, label, opts)
       :text(label)
       :color(function()
         if not enabled then return fgRest end
-        return (hovered or pressed) and fgHov or fgRest
+        return (hovered or pressed or isFocused()) and fgHov or fgRest
       end)
       :font_size(ht.font_size(opts.font_size or (setPreview and ht.HT_FONT_SMALL) or ht.HT_FONT_TEXT))
       :clamp_size(ht.vec2(math.max(24, clampW), h))
@@ -246,7 +251,11 @@ function Modal.button(ht, label, opts)
   end
 
   local function repaint()
-    box:rebuild():commence()
+    local b = box:rebuild()
+    if opts.focused and b and b.border_thickness then
+      b:border_thickness(isFocused() and math.max(2, borderW) or borderW)
+    end
+    b:commence()
     if txt then pcall(function() txt:rebuild():commence() end) end
   end
 
@@ -277,7 +286,7 @@ function Modal.button(ht, label, opts)
     end)
   end
 
-  return box, txt, setPreview
+  return box, txt, setPreview, repaint
 end
 
 -- Vertically centered text helper for modal rows.
@@ -577,6 +586,7 @@ function Modal.new(ctx, opts)
     closed = false,
     conns = {},
     resizeListeners = {},
+    _keyHandlers = {},
   }, Modal)
 
   local cardW, cardH, showHeader = Modal.cardSize(opts)
@@ -743,7 +753,15 @@ function Modal.new(ctx, opts)
       self:close()
       return
     end
-    if opts.on_key then opts.on_key(ev) end
+    if opts.on_key and opts.on_key(ev) then return end
+    if self._keyHandlers and #self._keyHandlers > 0 then
+      local handlers = {}
+      for i = 1, #self._keyHandlers do handlers[i] = self._keyHandlers[i] end
+      for i = 1, #handlers do
+        if self.closed then return end
+        if handlers[i](ev) then return end
+      end
+    end
   end))
 
   if isWindow then
@@ -786,6 +804,23 @@ function Modal:onResize(fn)
       if self.resizeListeners[i] == fn then
         table.remove(self.resizeListeners, i)
         break
+      end
+    end
+  end
+end
+
+-- Register a key handler on the modal. Returns an unsubscribe function.
+function Modal:onKey(fn)
+  if self.closed or type(fn) ~= "function" then return nil end
+  self._keyHandlers = self._keyHandlers or {}
+  self._keyHandlers[#self._keyHandlers + 1] = fn
+  return function()
+    local list = self._keyHandlers
+    if not list then return end
+    for i = #list, 1, -1 do
+      if list[i] == fn then
+        table.remove(list, i)
+        return
       end
     end
   end
@@ -853,6 +888,7 @@ function Modal:close()
   self.closed = true
   self.opened = false
   self.initialInput = nil
+  self._keyHandlers = {}
   for _, c in ipairs(self.conns) do pcall(function() c:disconnect() end) end
   self.conns = {}
   local win = self.win

@@ -92,9 +92,11 @@ return {
       view:bind(tray, function(v, st)
         local items = st.items or st or {}
         if type(items) ~= "table" or items.items then items = st.items or {} end
+        local list = v:column({ nav = true })
         for _, it in ipairs(items) do
           if type(it) == "table" then
-            v:button(it.title or it.id or "Item", { onClick = function()
+            list:button(it.title or it.id or "Item", { onClick = function()
+              if shell.panel and shell.panel.close then shell.panel.close() end
               if it.menu and shell.openTrayMenu then shell.openTrayMenu(nil, it)
               elseif tray.activate then tray.activate(it) end
             end })

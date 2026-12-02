@@ -77,7 +77,7 @@ return {
           results:text(query:match("%S") and "No matching applications" or "No applications found",
             { role = "caption" })
         else
-          local list = results:scroll({ width = LIST_WIDTH, height = LIST_HEIGHT, gap = 6, fixed = true })
+          local list = results:scroll({ width = LIST_WIDTH, height = LIST_HEIGHT, gap = 6, fixed = true, nav = true })
           for _, app in ipairs(apps) do
             local desc, path = launcher.resolveIcon(app)
             list:button(app.name or app.id or "App", {

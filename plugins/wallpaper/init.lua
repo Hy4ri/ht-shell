@@ -96,6 +96,14 @@ return {
             height = 3 * TILE_H + 2 * GAP + 4,
             rowHeight = TILE_H,
             gap = GAP,
+            nav = {
+              cols = COLS,
+              count = #matches,
+              onActivate = function(index)
+                local item = matches[index]
+                if item then apply(item.path) end
+              end,
+            },
           }, function(row, index)
             for i = (index - 1) * COLS + 1, math.min(index * COLS, #matches) do
               local item = matches[i]
@@ -103,6 +111,7 @@ return {
                 width = TILE_W,
                 height = TILE_H,
                 preview = item.path,
+                navIndex = i,
                 onClick = function() apply(item.path) end,
               })
             end

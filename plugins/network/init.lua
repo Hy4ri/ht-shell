@@ -99,7 +99,7 @@ return {
         end
         local aps = st.wifi_aps or st.access_points or st.aps or {}
         if #aps > 0 then
-          local list = v:scroll({ width = 388, height = 220, gap = 4 })
+          local list = v:scroll({ width = 388, height = 220, gap = 4, nav = true })
           for _, ap in ipairs(aps) do
             local name = ap.ssid or ap.name or "Network"
             local label = name
@@ -112,6 +112,7 @@ return {
               selected = ap.active == true,
               onClick = function()
                 if net.connectWifi then net.connectWifi(ap.ssid or name) end
+                if shell.panel and shell.panel.close then shell.panel.close() end
               end,
             })
           end

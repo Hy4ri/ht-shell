@@ -75,7 +75,7 @@ return {
         autofocus = true,
         onChange = function(txt) paint(txt) end,
       })
-      list = view:scroll({ width = 388, height = 360, gap = 4 })
+      list = view:scroll({ width = 388, height = 360, gap = 4, nav = true })
       paint("")
     end,
   },

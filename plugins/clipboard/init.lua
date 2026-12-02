@@ -56,14 +56,17 @@ return {
           v:text(st.available and "No clips yet" or "Clipboard history unavailable", { role = "caption" })
           return
         end
-        local list = v:scroll({ width = 388, height = 340, gap = 6 })
+        local list = v:scroll({ width = 388, height = 340, gap = 6, nav = true })
         for _, item in ipairs(items) do
           local label = item.preview or item.text or ""
           if label == "" then label = item.kind == "image" and "Image" or "Clipboard item" end
           if clip.truncate then label = clip.truncate(label, 52) end
           list:button(label, {
             alignLeft = true, enabled = st.available == true,
-            onClick = function() if clip.copy and item.id then clip.copy(item.id) end end,
+            onClick = function()
+              if clip.copy and item.id then clip.copy(item.id) end
+              if shell.panel and shell.panel.close then shell.panel.close() end
+            end,
           })
         end
       end)

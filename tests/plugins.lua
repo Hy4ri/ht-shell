@@ -1397,5 +1397,158 @@ do
   assertEq(pm:isOpen("win_demo"), false, "closeAll closes window panels")
 end
 
+-- Panel item arrow-key navigation and close-on-select.
+do
+  local Modal = require("lib.modal")
+  local function press(view, keysym)
+    return view:handleKey({ down = true, xkb_keysym = keysym })
+  end
+
+  -- Launcher: arrow navigation moves through results, Enter launches and closes.
+  local launcher = assert(loadfile("plugins/launcher/init.lua"))().panel
+  local view = Controls.view({}, nil)
+  local launched, closed = nil, 0
+  local apps = { { name = "Alpha" }, { name = "Beta" }, { name = "Gamma" } }
+  launcher.open(view, {
+    launcher = {
+      search = function() return apps end,
+      resolveIcon = function() end,
+      launch = function(app) launched = app; return true end,
+    },
+    panel = { close = function() closed = closed + 1 end },
+  })
+  assert(press(view, Modal.KEY.DOWN), "launcher DOWN moves to second item")
+  assert(press(view, Modal.KEY.DOWN), "launcher DOWN moves to third item")
+  assert(press(view, Modal.KEY.UP), "launcher UP moves back to second item")
+  assert(press(view, Modal.KEY.RETURN), "launcher RETURN activates selected item")
+  assert(launched == apps[2] and closed == 1, "launcher launches selected app and closes")
+
+  -- Clipboard: arrows only navigate clips (never Clear), Enter copies and closes.
+  local clipboard = assert(loadfile("plugins/clipboard/init.lua"))().panel
+  local clipView = Controls.view({}, nil)
+  local cleared, copied, clipClosed = false, nil, 0
+  clipboard.open(clipView, {
+    clipboard = {
+      get = function()
+        return {
+          available = true,
+          items = {
+            { id = "c1", text = "First clip" },
+            { id = "c2", text = "Second clip" },
+          },
+        }
+      end,
+      clear = function() cleared = true end,
+      copy = function(id) copied = id end,
+    },
+    panel = { close = function() clipClosed = clipClosed + 1 end },
+  })
+  assert(press(clipView, Modal.KEY.DOWN), "clipboard DOWN selects second clip")
+  assert(press(clipView, Modal.KEY.RETURN), "clipboard RETURN copies selected clip")
+  assert(not cleared and copied == "c2" and clipClosed == 1, "clipboard copies and closes without clearing")
+
+  -- Wallpaper: 2D grid navigation (5 columns) moves across tiles, Enter applies and closes.
+  local wallpaper = assert(loadfile("plugins/wallpaper/init.lua"))().panel
+  local wpView = Controls.view({}, nil)
+  local wpApplied, wpClosed = nil, 0
+  local walls = {}
+  for i = 1, 7 do walls[i] = { path = "/w/" .. i .. ".png", label = "W" .. i } end
+  wallpaper.open(wpView, {
+    wallpaper = {
+      list = function() return walls end,
+      set = function(p) wpApplied = p; return true end,
+    },
+    panel = { close = function() wpClosed = wpClosed + 1 end },
+  })
+  assert(press(wpView, Modal.KEY.RIGHT), "wallpaper RIGHT moves to col 2")
+  assert(press(wpView, Modal.KEY.DOWN), "wallpaper DOWN moves down one row (+5 -> #7)")
+  assert(press(wpView, Modal.KEY.LEFT), "wallpaper LEFT moves to #6")
+  assert(press(wpView, Modal.KEY.RETURN), "wallpaper RETURN applies selected tile")
+  assert(wpApplied == "/w/6.png" and wpClosed == 1, "wallpaper applies #6 and closes")
+
+  -- Emoji: arrow navigation + Enter copies and closes.
+  local emoji = assert(loadfile("plugins/emoji/init.lua"))().panel
+  local emojiView = Controls.view({}, nil)
+  local emojiCopied, emojiClosed = nil, 0
+  local emojis = { { e = "😀", n = "grin" }, { e = "🔥", n = "fire" } }
+  emoji.open(emojiView, {
+    emoji = {
+      recents = function() return emojis end,
+      copy = function(e) emojiCopied = e end,
+    },
+    panel = { close = function() emojiClosed = emojiClosed + 1 end },
+  })
+  assert(press(emojiView, Modal.KEY.DOWN), "emoji DOWN moves to second item")
+  assert(press(emojiView, Modal.KEY.KP_ENTER), "emoji KP_ENTER copies selected item")
+  assert(emojiCopied == emojis[2] and emojiClosed == 1, "emoji copies and closes")
+
+  -- Power: arrow navigation + Enter runs action and closes.
+  local power = assert(loadfile("plugins/power/init.lua"))().panel
+  local powerView = Controls.view({}, nil)
+  local executed, powerClosed = nil, 0
+  power.open(powerView, {
+    power = {
+      isAvailable = function() return true end,
+      needsConfirm = function() return false end,
+      execute = function(id) executed = id end,
+    },
+    panel = { close = function() powerClosed = powerClosed + 1 end },
+    lock = function() executed = "lock" end,
+  })
+  assert(press(powerView, Modal.KEY.DOWN), "power DOWN selects Sleep")
+  assert(press(powerView, Modal.KEY.RETURN), "power RETURN executes Sleep")
+  assert(executed == "suspend" and powerClosed == 1, "power executes selected action and closes")
+
+  -- Bluetooth & Network & Tray: arrow navigation + Enter selects and closes.
+  local bt = assert(loadfile("plugins/bluetooth/init.lua"))().panel
+  local btView = Controls.view({}, nil)
+  local btConnected, btClosed = nil, 0
+  bt.open(btView, {
+    bluetooth = {
+      get = function()
+        return {
+          powered = true,
+          paired = { { path = "/dev/1", name = "One", connected = false }, { path = "/dev/2", name = "Two", connected = false } },
+        }
+      end,
+      connect = function(p) btConnected = p end,
+    },
+    panel = { close = function() btClosed = btClosed + 1 end },
+  })
+  assert(press(btView, Modal.KEY.DOWN) and press(btView, Modal.KEY.RETURN))
+  assert(btConnected == "/dev/2" and btClosed == 1, "bluetooth connects selected device and closes")
+
+  local net = assert(loadfile("plugins/network/init.lua"))().panel
+  local netView = Controls.view({}, nil)
+  local netConnected, netClosed = nil, 0
+  net.open(netView, {
+    network = {
+      get = function()
+        return {
+          wifi_enabled = true,
+          wifi_aps = { { ssid = "Alpha" }, { ssid = "Beta" } },
+        }
+      end,
+      connectWifi = function(s) netConnected = s end,
+    },
+    panel = { close = function() netClosed = netClosed + 1 end },
+  })
+  assert(press(netView, Modal.KEY.DOWN) and press(netView, Modal.KEY.RETURN))
+  assert(netConnected == "Beta" and netClosed == 1, "network connects selected AP and closes")
+
+  local tray = assert(loadfile("plugins/tray/init.lua"))().panel
+  local trayView = Controls.view({}, nil)
+  local trayActivated, trayClosed = nil, 0
+  tray.open(trayView, {
+    tray = {
+      get = function() return { items = { { id = "a", title = "A" }, { id = "b", title = "B" } } } end,
+      activate = function(it) trayActivated = it.id end,
+    },
+    panel = { close = function() trayClosed = trayClosed + 1 end },
+  })
+  assert(press(trayView, Modal.KEY.DOWN) and press(trayView, Modal.KEY.RETURN))
+  assert(trayActivated == "b" and trayClosed == 1, "tray activates selected item and closes")
+end
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

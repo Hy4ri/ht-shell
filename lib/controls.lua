@@ -205,6 +205,72 @@ local function make(ctx, parent, root, extra)
   local inSplit = extra.inSplit
   local radius = theme.from(ctx)
 
+  function view:handleKey(ev)
+    if not ev or not ev.down then return false end
+    local nav = owner._nav
+    if not nav or not nav.onKey then return false end
+    return nav:onKey(ev.xkb_keysym) == true
+  end
+
+  if view == owner and modal and modal.onKey then
+    local unsub = modal:onKey(function(ev) return view:handleKey(ev) end)
+    if unsub then resources[unsub] = scope end
+  end
+
+  local function createListNav(scrollList, targetView)
+    local nav = { items = {}, index = 0, scroll = scrollList, view = targetView }
+    function nav:reset()
+      self.items = {}
+      self.index = 0
+      if self.scroll and self.scroll.scroll then pcall(Modal.scrollTo, self.scroll, 0) end
+    end
+    function nav:add(item)
+      local idx = #self.items + 1
+      self.items[idx] = item
+      if self.index == 0 then self.index = 1 end
+      return idx
+    end
+    function nav:select(nextIdx)
+      local count = #self.items
+      if count == 0 then self.index = 0; return false end
+      nextIdx = math.max(1, math.min(count, nextIdx))
+      local oldIdx = self.index
+      if nextIdx == oldIdx then return true end
+      self.index = nextIdx
+      local oldItem = self.items[oldIdx]
+      local newItem = self.items[nextIdx]
+      if oldItem and oldItem.repaint then pcall(oldItem.repaint) end
+      if newItem and newItem.repaint then pcall(newItem.repaint) end
+      if self.scroll and self.scroll.scroll and newItem then
+        pcall(Modal.revealSpan, self.scroll, newItem.top, newItem.height)
+      end
+      return true
+    end
+    function nav:onKey(sym)
+      if #self.items == 0 then return false end
+      if sym == Modal.KEY.DOWN then
+        return self:select(self.index + 1)
+      elseif sym == Modal.KEY.UP then
+        return self:select(self.index - 1)
+      elseif sym == Modal.KEY.PAGE_DOWN or sym == Modal.KEY.PAGE_UP then
+        local cur = self.items[self.index]
+        local itemH = (cur and cur.height or 36) + (self.view and self.view._gap or 4)
+        local viewH = self.scroll and self.scroll.height or 240
+        local step = math.max(1, math.floor(viewH / math.max(24, itemH)))
+        return self:select(self.index + (sym == Modal.KEY.PAGE_DOWN and step or -step))
+      elseif sym == Modal.KEY.RETURN or sym == Modal.KEY.KP_ENTER then
+        local cur = self.items[self.index]
+        if cur and cur.onClick then
+          cur.onClick()
+          return true
+        end
+        return false
+      end
+      return false
+    end
+    return nav
+  end
+
   local function add(el)
     if body and el and body.add_child then body:add_child(el) end
   end
@@ -293,6 +359,7 @@ local function make(ctx, parent, root, extra)
     stopResources()
     view._items = {}
     view._nodes = {}
+    if view._nav and view._nav.reset then view._nav:reset() end
     if root and root ~= view then root._items = {} end
     if body and body.clear_children then pcall(function() body:clear_children() end) end
     return true
@@ -365,6 +432,7 @@ local function make(ctx, parent, root, extra)
       local targetH = view._scrollFixed and view._scrollMaxH
         or math.max(view._scrollMinH or 0, math.min(view._scrollMaxH or 220, inner))
       view._fittedH = targetH
+      if view._scrollList then view._scrollList.height = targetH end
       local toolkit = ht()
       if view._scrollEl and toolkit and targetH ~= view._scrollH then
         view._scrollH = targetH
@@ -452,11 +520,24 @@ local function make(ctx, parent, root, extra)
     opts = opts or {}
     local click = nil
     if opts.enabled ~= false then click = opts.onClick end
+    local navEntry, focusedFn
+    if opts.enabled ~= false then
+      if extra.gridNav and opts.navIndex then
+        local gnav, idx = extra.gridNav, opts.navIndex
+        focusedFn = function() return gnav.index == idx end
+      elseif view._nav then
+        local top = #view._nodes == 0 and 0 or (view:measureContentHeight() + view._gap)
+        navEntry = { onClick = click, top = top, height = opts.height or 36 }
+        local idx = view._nav:add(navEntry)
+        focusedFn = function() return view._nav.index == idx end
+      end
+    end
     if ht() then
-      local btn, _, setPreview = Modal.button(ht(), tostring(label or ""), {
+      local btn, _, setPreview, repaint = Modal.button(ht(), tostring(label or ""), {
         onClick = click,
         variant = opts.variant or "row",
         selected = opts.selected,
+        focused = focusedFn,
         enabled = opts.enabled,
         align_left = opts.alignLeft,
         rounding = radius,
@@ -475,6 +556,11 @@ local function make(ctx, parent, root, extra)
         preview = opts.preview,
         onHover = opts.onHover,
       })
+      if extra.gridNav and opts.navIndex then
+        extra.gridNav.repaints[opts.navIndex] = repaint
+      elseif navEntry then
+        navEntry.repaint = repaint
+      end
       if onWheel and btn and btn.set_mouse_axis then btn:set_mouse_axis(onWheel) end
       add(btn)
       if setPreview then
@@ -528,6 +614,14 @@ local function make(ctx, parent, root, extra)
     end
     child.kind = which
     child.props = { gap = gap }
+    if type(opts) == "table" and opts.nav then
+      local nav = createListNav(nil, child)
+      child._nav = nav
+      owner._nav = nav
+      resources[function()
+        if owner._nav == nav then owner._nav = nil end
+      end] = scope
+    end
     addNode(child)
     return child
   end
@@ -583,6 +677,15 @@ local function make(ctx, parent, root, extra)
     child._scrollFixed = opts.fixed == true
     child._scrollH = maxH
     child._scrollEl = list and list.scroll or nil
+    child._scrollList = list
+    if opts.nav then
+      local nav = createListNav(list, child)
+      child._nav = nav
+      owner._nav = nav
+      resources[function()
+        if owner._nav == nav then owner._nav = nil end
+      end] = scope
+    end
     addNode(child)
     return child
   end
@@ -597,9 +700,72 @@ local function make(ctx, parent, root, extra)
     local stride = rowH + gap
     local height = math.min(opts.height, count * stride - gap + 4)
     addNode(height)
+    local list, paint
+    local nav
+    if opts.nav then
+      local navOpts = type(opts.nav) == "table" and opts.nav or {}
+      local cols = math.max(1, tonumber(navOpts.cols) or 1)
+      local total = math.max(0, tonumber(navOpts.count) or (count * cols))
+      nav = {
+        cols = cols,
+        count = total,
+        index = total > 0 and 1 or 0,
+        repaints = {},
+        onActivate = navOpts.onActivate,
+      }
+      function nav:select(nextIdx)
+        if self.count == 0 then self.index = 0; return false end
+        nextIdx = math.max(1, math.min(self.count, nextIdx))
+        local oldIdx = self.index
+        if nextIdx == oldIdx then return true end
+        self.index = nextIdx
+        local rowIdx = math.ceil(nextIdx / self.cols)
+        if list and list.scroll then
+          pcall(Modal.revealRow, list, rowIdx, rowH, gap)
+          if paint then
+            local okY, pos = pcall(function() return list.scroll:get_current_scroll() end)
+            if okY and pos and pos.y then paint(pos.y) end
+          end
+        end
+        if self.repaints[oldIdx] then pcall(self.repaints[oldIdx]) end
+        if self.repaints[nextIdx] then pcall(self.repaints[nextIdx]) end
+        return true
+      end
+      function nav:onKey(sym)
+        if self.count == 0 then return false end
+        if sym == Modal.KEY.LEFT then
+          return self:select(self.index - 1)
+        elseif sym == Modal.KEY.RIGHT then
+          return self:select(self.index + 1)
+        elseif sym == Modal.KEY.UP then
+          if self.index <= self.cols then return true end
+          return self:select(self.index - self.cols)
+        elseif sym == Modal.KEY.DOWN then
+          local curRow = math.ceil(self.index / self.cols)
+          local totalRows = math.ceil(self.count / self.cols)
+          if curRow >= totalRows then return true end
+          return self:select(math.min(self.count, self.index + self.cols))
+        elseif sym == Modal.KEY.PAGE_DOWN or sym == Modal.KEY.PAGE_UP then
+          local pageRows = math.max(1, math.floor(height / math.max(1, stride)))
+          local delta = pageRows * self.cols * (sym == Modal.KEY.PAGE_DOWN and 1 or -1)
+          return self:select(self.index + delta)
+        elseif sym == Modal.KEY.RETURN or sym == Modal.KEY.KP_ENTER then
+          if self.onActivate and self.index >= 1 then
+            self.onActivate(self.index)
+            return true
+          end
+          return false
+        end
+        return false
+      end
+      owner._nav = nav
+      resources[function()
+        if owner._nav == nav then owner._nav = nil end
+      end] = scope
+    end
     if not toolkit or not body then return end
     local contentW = width - 12
-    local list = Modal.scrollList(toolkit, body, {
+    list = Modal.scrollList(toolkit, body, {
       width = width, content_width = contentW, height = height, gap = gap,
     })
     local rows = {}
@@ -611,12 +777,17 @@ local function make(ctx, parent, root, extra)
     local first, last = 1, 0
     local mounted = {}
     local thumbs = Thumbnails.new(ctx.backend)
-    local function paint(y)
+    paint = function(y)
       local start = math.max(1, math.floor(y / stride))
       local finish = math.min(count, math.ceil((y + height) / stride) + 1)
       for i = first, last do
         if i < start or i > finish then
           mounted[i] = nil
+          if nav then
+            for idx = (i - 1) * nav.cols + 1, math.min(i * nav.cols, nav.count) do
+              nav.repaints[idx] = nil
+            end
+          end
           rows[i]:clear_children()
         end
       end
@@ -627,7 +798,7 @@ local function make(ctx, parent, root, extra)
           local function preview(path, attach)
             thumbs:request(path, function() return mounted[i] == generation end, attach)
           end
-          render(make(ctx, rows[i], nil, { kind = "row", gap = gap, preview = preview }), i)
+          render(make(ctx, rows[i], owner, { kind = "row", gap = gap, preview = preview, gridNav = nav }), i)
         end
       end
       first, last = start, finish

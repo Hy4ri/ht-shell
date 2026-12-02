@@ -94,7 +94,7 @@ return {
         local paired = st.paired or st.devices or {}
         local discovered = st.discovered or {}
         local busy = st.busy or {}
-        local list = v:scroll({ width = 388, height = 300, gap = 4 })
+        local list = v:scroll({ width = 388, height = 300, gap = 4, nav = true })
         if #paired > 0 then
           list:text("Paired", { role = "caption", color = colors.muted })
           for _, dev in ipairs(paired) do
@@ -113,6 +113,7 @@ return {
               onClick = function()
                 if dev.connected and bt.disconnect then bt.disconnect(dev.path)
                 elseif bt.connect then bt.connect(dev.path) end
+                if shell.panel and shell.panel.close then shell.panel.close() end
               end,
             })
           end
@@ -128,6 +129,7 @@ return {
               onClick = function()
                 if bt.pair then bt.pair(dev.path)
                 elseif bt.connect then bt.connect(dev.path) end
+                if shell.panel and shell.panel.close then shell.panel.close() end
               end,
             })
           end
