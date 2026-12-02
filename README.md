@@ -223,6 +223,67 @@ when config `on` overrides it.
 
 Timers and subscriptions are cancelled when the widget's output goes away.
 
+## Desktop widgets
+
+Open **Control Center → Edit desktop** on the monitor you want to change, or run
+`./ht-ctl.lua bar edit_desktop` to edit the focused monitor. In the preview, drag a
+card to move it and drag the highlighted bottom-right corner to resize it. Select a
+card to remove it, or pick an available widget from the add list. **Save**
+applies the changes immediately; **Cancel** or Escape leaves the layout unchanged.
+
+Each monitor saves its layout independently, including an empty layout. **Reset to
+config** restores the Lua defaults for that monitor when you save. Cards are off
+by default on untouched monitors. To set the initial layout in Lua, add:
+
+```lua
+desktop = {
+  widgets = {
+    "clock",
+    "control_center", -- CPU and RAM usage
+    "media",         -- track info and MPRIS transport
+  },
+},
+```
+
+This puts all three cards in a bottom-right stack on every output. Use
+`{ "clock", position = "top-left", outputs = { "eDP-1" }, options = { format = "%H:%M" } }`
+to move and customize an individual card. Positions are `top-left`, `top-right`, `bottom-left`,
+
+and `bottom-right`. The list runs from the chosen screen edge inward. List an enabled
+plugin once; it can also stay in the bar and keep its panel. Cards appear above the
+wallpaper, behind app windows, and do not reserve workspace space. Restart the shell
+after editing the list.
+
+A plugin adds a card with an optional `desktop` field next to `widget` and `panel`:
+
+```lua
+desktop = {
+  height = 100, -- optional; default outer size is 248 × 120 logical pixels
+  setup = function(view, shell, opts)
+    local label = view:text("")
+    view:every(1000, function()
+      label:set(shell.text.formatClock(os.date("%H:%M"), opts.format_24h))
+    end, true) -- run once immediately
+  end,
+},
+```
+
+The host owns the layer, frame, theme, and padding. Size your content to the fixed
+card dimensions. `width` and `height` can each be set from 48 to 2048. Set
+`title` to name the card in the editor and `min_width` / `min_height` to support shrinking.
+Without minima, an existing card may grow but not shrink below its default. A
+fourth `setup(view, shell, opts, bounds)` argument supplies `width`, `height`, and
+`content_width` in logical pixels. The same view builders work here as in panels. Cards don't take keyboard focus; use text, graphics,
+or pointer controls rather than focused inputs. `opts` comes from the config entry's
+`options` table, and `format_24h` defaults to the shell preference. The stock clock
+also accepts `format` and `date_format` as Lua `os.date` formats.
+
+Use `view:subscribe(service, fn)` to update existing controls in place, or
+`view:bind(service, render)` to rebuild a view on updates. Timers and subscriptions
+are released on card teardown. `shell.system` exposes shared CPU and RAM readings:
+`cpu_percent`, `memory_percent`, `memory_used_kib`, and `memory_total_kib`.
+A missing field means no valid sample yet. RAM usage is total minus available memory.
+
 ## Shell internals
 
 | Module | Owns |
@@ -232,6 +293,7 @@ Timers and subscriptions are cancelled when the widget's output goes away.
 | `lib/app.lua` | Host services, lock, toasts, tray menus, and output mounting |
 | `lib/plugin.lua` | Enabled-folder loading and the narrowed `require` |
 | `lib/shell.lua` | Service facades plugins are allowed to call |
+| `lib/desktop.lua` | Per-output desktop cards and their lifecycle |
 | `lib/panel.lua`, `lib/controls.lua` | One panel, and the controls a plugin fills it with |
 | `lib/widget_spec.lua` | Layout entries and plugin widget loading |
 | `lib/triggers.lua` | Alias files and `<id>.<action>` files |

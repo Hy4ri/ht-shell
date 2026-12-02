@@ -1,0 +1,348 @@
+-- Transient, single-output layout editor. Preview geometry and mounted cards
+-- share the same logical coordinate system; only Save changes the desktop.
+local colors = require("colors")
+local Layout = require("lib.desktop_layout")
+local Modal = require("lib.modal")
+local theme = require("lib.theme")
+local util = require("lib.util")
+
+local Editor = {}
+Editor.__index = Editor
+
+local PAD, SIDEBAR, GRIP = 20, 204, 18
+local function round(n) return math.floor(n + 0.5) end
+local function box(x, y, w, h) return { x = x, y = y, w = w, h = h } end
+
+function Editor.new(desktop, output, monitor, area)
+  local ctx = desktop.app.ctx
+  local draft = desktop:rectangles(output:port())
+  local x, y = PAD * 2 + SIDEBAR, 104
+  local w, h = monitor.w - x - PAD, monitor.h - y - PAD
+  local scale = math.min(w / area.w, h / area.h)
+  local cw, ch = round(area.w * scale), round(area.h * scale)
+  return setmetatable({
+    desktop = desktop, output = output, port = output:port(),
+    ctx = ctx, ht = ctx.ht, area = area, monitor = monitor, draft = draft,
+    rounding = theme.from(ctx),
+    selected = draft[1] and draft[1].id, page = 1,
+    scale = scale, canvas = box(x + round((w - cw) / 2), y + round((h - ch) / 2), cw, ch),
+    conns = {}, mouse = { x = -1, y = -1 },
+  }, Editor)
+end
+
+function Editor:size(w, h)
+  local ht = self.ht
+  return ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h)
+end
+
+function Editor:put(parent, el, x, y)
+  local ht = self.ht
+  el:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  el:set_absolute_position(ht.vec2(x, y))
+  parent:add_child(el)
+  return el
+end
+
+function Editor:rect(parent, r, fill, border, rounding)
+  local ht = self.ht
+  local fg = util.hex(ht, fill)
+  local bg = border and util.hex(ht, border)
+  local builder = ht.RectangleBuilder.begin()
+    :size(self:size(r.w, r.h)):color(function() return fg end)
+    :border_thickness(bg and 1 or 0):rounding(rounding or 0)
+  if bg then builder:border_color(function() return bg end) end
+  return self:put(parent, builder:commence(), r.x, r.y)
+end
+
+function Editor:label(parent, str, x, y, w, role, color)
+  return self:put(parent, Modal.text(self.ht, str, {
+    role = role, color = color, fill = false,
+    clamp = self.ht.vec2(math.max(24, w), 38),
+  }), x, y)
+end
+
+function Editor:button(r, label, onClick, variant)
+  local active = onClick ~= nil
+  local fill = active and (variant == "primary" and colors.accent_bg or colors.surface) or colors.bg_deep
+  self:rect(self.graphics, r, fill, variant == "primary" and active and colors.accent or colors.border, self.rounding)
+  self:label(self.graphics, label, r.x + 10, r.y + 7, r.w - 20, "body", active and colors.fg or colors.muted)
+  if active then self.buttons[#self.buttons + 1] = { bounds = r, click = onClick } end
+end
+
+function Editor:selection()
+  for i, r in ipairs(self.draft) do
+    if r.id == self.selected then return r, i end
+  end
+end
+
+function Editor:markChanged()
+  self.dirty, self.reset, self.error = true, false, nil
+end
+
+function Editor:add(def)
+  local area = self.area
+  local offset = #self.draft * 20
+  local x = (area.w - def.width) / 2 + offset
+  local y = (area.h - def.height) / 2 + offset
+  local r = Layout.fit(def, area, { id = def.id, x = x, y = y, w = def.width, h = def.height })
+  self.draft[#self.draft + 1] = r
+  self.selected = r.id
+  self:markChanged()
+  self:paint()
+end
+
+function Editor:remove()
+  local _, index = self:selection()
+  if not index then return end
+  table.remove(self.draft, index)
+  local nextRect = self.draft[math.min(index, #self.draft)]
+  self.selected = nextRect and nextRect.id
+  self:markChanged()
+  self:paint()
+end
+
+function Editor:resetConfig()
+  self.draft = self.desktop:rectangles(self.port, true)
+  self.selected = self.draft[1] and self.draft[1].id
+  self.dirty, self.reset, self.error = true, true, nil
+  self:paint()
+end
+
+function Editor:finish(save)
+  if self.pending then return end
+  self.pending = true
+  self.ctx.backend:add_idle(function()
+    if self.desktop.editor ~= self then return end
+    self.pending = nil
+    if save then
+      local draft = self.draft
+      if self.reset then draft = nil end
+      local ok, err = self.desktop:save(self.output, draft)
+      if not ok then
+        self.error = "Not saved. See shell log."
+        util.log("error", "desktop layout save: %s", tostring(err))
+        self:paint()
+        return
+      end
+    end
+    self.desktop:cancelEdit()
+  end)
+end
+
+function Editor:screenBox(r)
+  local c, scale = self.canvas, self.scale
+  local x, y = round(r.x * scale), round(r.y * scale)
+  return box(c.x + x, c.y + y,
+    math.max(1, round((r.x + r.w) * scale) - x), math.max(1, round((r.y + r.h) * scale) - y))
+end
+
+function Editor:grip(r)
+  local w, h = math.min(GRIP, r.w), math.min(GRIP, r.h)
+  return box(r.x + r.w - w, r.y + r.h - h, w, h)
+end
+
+function Editor:drawCard(r)
+  local rect = self:screenBox(r)
+  local selected = r.id == self.selected
+  local bg = self:rect(self.graphics, rect, selected and colors.accent_bg or colors.bg,
+    selected and colors.accent or colors.border, self.rounding)
+  local def = self.desktop.definitions[r.id]
+  local caption = self:label(bg, def.title, 9, 6, rect.w - 18, "body")
+  local grip
+  if selected then
+    local g = self:grip(rect)
+    grip = self:rect(self.graphics, g, colors.accent, nil, 4)
+  end
+  self.nodes[r.id] = { bg = bg, caption = caption, grip = grip }
+end
+
+local function geometry(r)
+  return ("%d, %d  ·  %d × %d"):format(r.x, r.y, r.w, r.h)
+end
+
+function Editor:paint()
+  self.graphics:clear_children()
+  self.buttons, self.nodes = {}, {}
+  local w, h, c = self.monitor.w, self.monitor.h, self.canvas
+  local x, sidebar = PAD, SIDEBAR
+  local g = self.graphics
+
+  self:label(g, "Edit desktop", x, 18, sidebar, "title")
+  self:label(g, self.port, x, 50, sidebar, "caption")
+  local selected = self:selection()
+  self:label(g, selected and self.desktop.definitions[selected.id].title or "No widget selected", x, 96, sidebar, "body")
+  self.detail = self:label(g, selected and geometry(selected) or "Select one in the preview", x, 124, sidebar, "caption")
+  self:button(box(x, 150, sidebar, 34), "Remove widget", selected and function() self:remove() end)
+  self:label(g, "Add widget", x, 201, sidebar, "title")
+
+  local present = {}
+  for _, r in ipairs(self.draft) do present[r.id] = true end
+  local available = {}
+  for id, def in pairs(self.desktop.definitions) do
+    if not present[id] then available[#available + 1] = def end
+  end
+  table.sort(available, function(a, b)
+    if a.title == b.title then return a.id < b.id end
+    return a.title < b.title
+  end)
+  local startY = 234
+  local rows = math.max(1, (h - startY - 124) // 39)
+  if #available > rows then rows = math.max(1, rows - 1) end
+  local pages = math.max(1, math.ceil(#available / rows))
+  self.page = math.min(self.page, pages)
+  for i = 1, rows do
+    local def = available[(self.page - 1) * rows + i]
+    if not def then break end
+    self:button(box(x, startY + (i - 1) * 39, sidebar, 34), "+  " .. def.title, function() self:add(def) end)
+  end
+  if #available == 0 then
+    local status = next(self.desktop.definitions) and "All widgets added" or "No widgets enabled"
+    self:label(g, status, x, startY, sidebar, "caption")
+  elseif pages > 1 then
+    local y = startY + rows * 39
+    self:button(box(x, y, 77, 30), "Prev", self.page > 1 and function() self.page = self.page - 1; self:paint() end or nil)
+    self:label(g, ("%d/%d"):format(self.page, pages), x + 82, y + 6, 50, "caption")
+    self:button(box(x + sidebar - 77, y, 77, 30), "Next", self.page < pages and function() self.page = self.page + 1; self:paint() end or nil)
+  end
+
+  local y = h - 92
+  self:button(box(x, y, sidebar, 34), "Reset to config", function() self:resetConfig() end)
+  self:button(box(x, y + 38, 82, 34), "Cancel", function() self:finish(false) end)
+  self:button(box(x + 90, y + 38, sidebar - 90, 34), "Save",
+    self.dirty and function() self:finish(true) end or nil, "primary")
+  if self.error then
+    self:label(g, self.error, x, 71, sidebar, "caption", colors.warning)
+  end
+
+  local baseX = PAD * 2 + SIDEBAR
+  self:label(g, ("%d × %d usable desktop"):format(self.area.w, self.area.h), baseX, 22, w - baseX - PAD, "title")
+  self:label(g, "Drag to move. Drag the highlighted corner to resize.", baseX, 55, w - baseX - PAD, "caption")
+  self:label(g, "Tab selects · Arrows move · Shift + arrows resize", baseX, 76, w - baseX - PAD, "caption")
+  self:rect(g, c, colors.bg_deep, colors.border, self.rounding)
+  if #self.draft == 0 then
+    self:label(g, "Add a widget to start", c.x + 16, c.y + 16, c.w - 32, "caption")
+  end
+  for _, r in ipairs(self.draft) do if r ~= selected then self:drawCard(r) end end
+  if selected then self:drawCard(selected) end
+end
+
+function Editor:adjust(index, origin, dx, dy, resize)
+  local def = self.desktop.definitions[origin.id]
+  local r
+  if resize then
+    r = Layout.resize(def, self.area, origin, origin.w + dx, origin.h + dy)
+  else
+    r = Layout.fit(def, self.area, { id = origin.id, x = origin.x + dx, y = origin.y + dy, w = origin.w, h = origin.h })
+  end
+  local prev = self.draft[index]
+  if r.x == prev.x and r.y == prev.y and r.w == prev.w and r.h == prev.h then return end
+  self.draft[index] = r
+  self:markChanged()
+  local node, rect = self.nodes[r.id], self:screenBox(r)
+  local ht = self.ht
+  if resize then
+    node.bg:rebuild():size(self:size(rect.w, rect.h)):commence()
+    node.caption:rebuild():clamp_size(ht.vec2(math.max(24, rect.w - 18), 38)):commence()
+  end
+  node.bg:set_absolute_position(ht.vec2(rect.x, rect.y))
+  if node.grip then
+    local grip = self:grip(rect)
+    node.grip:set_absolute_position(ht.vec2(grip.x, grip.y))
+  end
+  self.detail:set_text(geometry(r))
+end
+
+function Editor:pointerMove(p)
+  self.mouse = { x = p.x, y = p.y }
+  local drag = self.drag
+  if drag then
+    self:adjust(drag.index, drag.from, (p.x - drag.x) / self.scale, (p.y - drag.y) / self.scale, drag.resize)
+  end
+end
+
+function Editor:pointerButton(button, down)
+  if button ~= 1 or self.pending then return end
+  local p = self.mouse
+  if not down then
+    local release = self.pressed
+    self.pressed = nil
+    if self.drag then self.drag = nil; self:paint() end
+    if release and Layout.hit(release.bounds, p.x, p.y) then release.click() end
+    return
+  end
+  for _, b in ipairs(self.buttons) do
+    if Layout.hit(b.bounds, p.x, p.y) then self.pressed = b; return end
+  end
+  local r, i = self:selection()
+  if not r or not Layout.hit(self:screenBox(r), p.x, p.y) then
+    r, i = nil, nil
+    for n = #self.draft, 1, -1 do
+      local item = self.draft[n]
+      if Layout.hit(self:screenBox(item), p.x, p.y) then r, i = item, n; break end
+    end
+  end
+  if not r then return end
+  local grip = self:grip(self:screenBox(r))
+  local resize = r.id == self.selected and Layout.hit(grip, p.x, p.y)
+  if r.id ~= self.selected then self.selected = r.id; self:paint() end
+  self.drag = { index = i, from = r, x = p.x, y = p.y, resize = resize }
+end
+
+function Editor:key(ev)
+  if not ev.down or self.pending then return end
+  local sym, keys = ev.xkb_keysym, Modal.KEY
+  if sym == keys.ESCAPE then self:finish(false); return end
+  if self.drag or self.pressed then return end
+  if sym == keys.RETURN and self.dirty then self:finish(true); return end
+  if sym == 0xffff then self:remove(); return end -- Delete
+  local r, index = self:selection()
+  if sym == keys.TAB and #self.draft > 0 then
+    self.selected = self.draft[(index or 0) % #self.draft + 1].id
+    self:paint()
+  elseif r then
+    local dx = sym == keys.LEFT and -8 or (sym == keys.RIGHT and 8 or 0)
+    local dy = sym == keys.UP and -8 or (sym == keys.DOWN and 8 or 0)
+    if dx == 0 and dy == 0 then return end
+    local shift = ((ev.modifiers or 0) & (self.ht.HT_MODIFIER_SHIFT or 0)) ~= 0
+    self:adjust(index, r, dx, dy, shift)
+    self:paint()
+  end
+end
+
+function Editor:open()
+  local ht = self.ht
+  self.win = assert(ht.WindowBuilder.begin():type(ht.HT_WINDOW_LAYER)
+    :app_title("Desktop layout"):app_class("ht-desktop-editor")
+    :preferred_output(self.output):preferred_size(ht.vec2(0, 0))
+    :layer(3):anchor(15):exclusive_zone(-1):kb_interactive(1):commence())
+  local root = self.win:root()
+  local backdrop = util.hex(ht, colors.bg)
+  local full = ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1)
+  self.graphics = ht.RectangleBuilder.begin():size(full)
+    :color(function() return backdrop end):border_thickness(0):commence()
+  root:add_child(self.graphics)
+  local hit = ht.NullBuilder.begin():size(full):commence()
+  hit:set_receives_mouse(true)
+  root:add_child(hit)
+  hit:set_mouse_enter(function(p) if p then self:pointerMove(p) end end)
+  hit:set_mouse_move(function(p) self:pointerMove(p) end)
+  hit:set_mouse_button(function(button, down) self:pointerButton(button, down) end)
+  hit:set_mouse_leave(function()
+    self.pressed = nil
+    if self.drag then self.drag = nil; self:paint() end
+  end)
+  self.conns[#self.conns + 1] = self.win:on_keyboard_key(function(ev) self:key(ev) end)
+  local function close() self.desktop:cancelEdit() end
+  self.conns[#self.conns + 1] = self.win:on_layer_closed(close)
+  self.conns[#self.conns + 1] = self.output:on_removed(close)
+  self:paint()
+  self.win:open()
+end
+
+function Editor:close()
+  for _, c in ipairs(self.conns) do pcall(function() c:disconnect() end) end
+  self.conns = {}
+  if self.win then self.win:close(); self.win = nil end
+end
+
+return Editor

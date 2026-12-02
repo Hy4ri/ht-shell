@@ -25,6 +25,10 @@ local colors = require("colors")
 
 return {
   rounding = 8,
+  -- Optional desktop cards from enabled plugins, independent of bar layout.
+  -- desktop = { widgets = {
+  --   "clock", "control_center", "media",
+  -- } },
   -- panels = { volume = "bar", launcher = "center" }, -- override placement per panel
   wallpaper = {
     dir = "~/Pictures/wallpapers",

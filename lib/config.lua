@@ -13,6 +13,7 @@ local M = {}
 -- Defaults. config.lua is deep-merged on top (arrays replace).
 local function defaults()
   return {
+    desktop = { widgets = {} },
     rounding = theme.DEFAULT,  -- the one corner radius used everywhere
     bar = {
       position = "top",        -- top | bottom | left | right

@@ -4,6 +4,9 @@ return {
   api = 1,
   id = "bar",
   actions = {
+    edit_desktop = function(shell, output)
+      if shell.desktop then shell.desktop.edit(output) end
+    end,
     toggle = function(shell)
       if shell.bar then shell.bar.toggle() end
     end,
