@@ -502,6 +502,29 @@ local tinted = icons.svgFile(tmpSvg, "#aabbcc")
 assert(tinted and tinted:find('stroke="#aabbcc"', 1, true) and not tinted:find("currentColor", 1, true))
 os.remove(tmpSvg)
 
+-- The stock laptop battery is one fixed-width icon, even at 0 or 100.
+local stockBattery = reactive("battery", "battery")
+local batteryWidth = icons.svgWidth(icons.batteryReadout(0, false), 24)
+for pct = 0, 100 do
+  local readout = icons.batteryReadout(pct, false)
+  local charging = icons.batteryReadout(pct, true)
+  assert(readout == icons.batteryReadout(pct, false) and readout.path ~= charging.path)
+  assert(icons.svgWidth(readout, 24) == batteryWidth and icons.svgWidth(charging, 24) == batteryWidth)
+  if pct > 0 then assert(readout.path ~= icons.batteryReadout(pct - 1, false).path) end
+end
+local laptop = { is_laptop = true, percentage = 9, state = "discharging" }
+local batteryState = { laptop = { laptop } }
+stockBattery.update(batteryState)
+assert(stockBattery.presentation[1] == icons.batteryReadout(9, false))
+assert(stockBattery.presentation[2] == nil and stockBattery.presentation[3] == colors.warning)
+laptop.state = "charging"
+stockBattery.update(batteryState)
+assert(stockBattery.presentation[1] == icons.batteryReadout(9, true))
+assert(stockBattery.presentation[2] == nil and stockBattery.presentation[3] == nil)
+local textBattery = reactive("battery", "battery", nil, { show_icon = false })
+textBattery.update(batteryState)
+assert(textBattery.presentation[2] == "9%")
+
 -- Clock, prayers, and battery honor svg:<name> overrides cleanly.
 local clockSeen
 local clockMod = assert(loadfile("plugins/clock/init.lua"))()

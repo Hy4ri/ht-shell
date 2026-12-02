@@ -76,21 +76,26 @@ local batteryGlyphs = {
   ["7"] = "m0 0h5l-3.5 11",
   ["8"] = "m2.5 5.5q-2.5 0-2.5-2.75t2.5-2.75 2.5 2.75-2.5 2.75-2.5 2.75 2.5 2.75 2.5-2.75-2.5-2.75z",
   ["9"] = "m.5 10.5q4.5 1.5 4.5-4.5v-3q0-3-2.5-3t-2.5 3 2.5 3q2.5 0 2.5-2",
-  ["%"] = "m.25 11l4.5-11m-4.25 1v1m4 7v1",
 }
 local batteryReadouts = { {}, {} }
 function M.batteryReadout(pct, charging)
   local variants = batteryReadouts[charging and 2 or 1]
   if variants[pct] then return variants[pct] end
-  local value = string.format("%d%%", pct)
-  local path = { "M1.5 3.5H35v17H1.5zM38.5 9v6" }
-  if charging then path[#path + 1] = "M37 12h3" end
-  local x = 18.25 - ((#value - 1) * 8 + 5) / 2
+  -- Let the silhouette imply percent. Keep the same width even at 100 or
+  -- while charging, when the digits share the body with a small bolt.
+  local value = string.format("%d", pct)
+  local path = {
+    "M5 3.5h22a3.5 3.5 0 0 1 3.5 3.5v10a3.5 3.5 0 0 1-3.5 3.5H5a3.5 3.5 0 0 1-3.5-3.5V7A3.5 3.5 0 0 1 5 3.5z",
+    "M30.5 9.5h1.25q1.25 0 1.25 1.25v2.5q0 1.25-1.25 1.25H30.5",
+  }
+  if charging then path[#path + 1] = "M27 8.5l-2.5 4h3.5l-2.5 3" end
+  local advance = 7
+  local x = (charging and 13 or 16) - ((#value - 1) * advance + 5) / 2
   for char in value:gmatch(".") do
     path[#path + 1] = ("M%.2f 6.5%s"):format(x, batteryGlyphs[char]):gsub(",", ".")
-    x = x + 8
+    x = x + advance
   end
-  local icon = { path = table.concat(path), view_width = 42, stroke_width = 1.45 }
+  local icon = { path = table.concat(path), view_width = 34, stroke_width = 1.75 }
   variants[pct] = icon
   return icon
 end
