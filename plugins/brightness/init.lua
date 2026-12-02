@@ -109,7 +109,7 @@ return {
     title = "Brightness",
     width = 420,
     height = 420,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local bri = shell.brightness or {}
       view:bind(bri, function(v, st)

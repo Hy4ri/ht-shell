@@ -111,7 +111,7 @@ return {
     title = "Volume",
     width = 420,
     height = 480,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local audio = shell.audio or {}
       local MAX_LABEL = 40

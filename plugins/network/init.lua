@@ -79,7 +79,7 @@ return {
     title = "Network",
     width = 420,
     height = 480,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local net = shell.network or {}
       if net.refresh then net.refresh(true) end

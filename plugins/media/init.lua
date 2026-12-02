@@ -259,7 +259,7 @@ return {
     title = "Media",
     width = 420,
     height = 360,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local media = shell.media or {}
       view:bind(media, function(v, st)

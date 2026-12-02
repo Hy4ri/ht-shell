@@ -22,7 +22,8 @@ function M.start(app, configPath)
     app.panel.onOpen = function(id) if id == "clipboard" then clipboard.setPanelOpen(true) end end
     app.panel.onClose = function(id) if id == "clipboard" then clipboard.setPanelOpen(false) end end
   end
-  app.plugins = Plugin.load(app.config or {}, { configPath = configPath })
+  app.plugins = (app.preferences and app.preferences.plugins)
+    or Plugin.load(app.config or {}, { configPath = configPath })
   WidgetSpec.bind(app.plugins)
   app.seats = Plugin.seats(app.plugins, app.config and app.config.slots)
   for _, id in ipairs(app.plugins.order) do

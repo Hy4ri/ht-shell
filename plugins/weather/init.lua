@@ -67,7 +67,7 @@ return {
     title = "Weather",
     width = 420,
     height = 520,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local weather = shell.weather or {}
       local function fmtTemp(c, units)

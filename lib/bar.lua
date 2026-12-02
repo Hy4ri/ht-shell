@@ -10,6 +10,7 @@
 local Widget = require("lib.widget")
 local util = require("lib.util")
 local theme = require("lib.theme")
+local hypr = require("lib.hypr")
 
 local Bar = {}
 Bar.__index = Bar
@@ -137,6 +138,33 @@ function Bar:addWidget(section, raw)
   self.sections[section]:add_child(w.el)
   self.widgets[#self.widgets + 1] = w
   w.attached = true
+end
+
+-- Map the live widget bounds in the bar surface onto its output. Use the
+-- widget center on the long axis and the inward bar edge on the short axis.
+function Bar:panelAnchor(widget)
+  if self.dead or not widget.attached then return nil end
+  local monitors = hypr.state and hypr.state.output_sizes
+  local monitor = monitors and monitors[self.port]
+  local section = self.sections[widget.section]
+  if not monitor or not section then return nil end
+  local axis = self.vertical and "y" or "x"
+  local length = widget.el:size()[axis]
+  if length <= 0 then return nil end
+  local cfg = self.app.config.bar
+  local m = cfg.margin
+  local along = (self.vertical and m.top or m.left) + length / 2
+  for _, el in ipairs({ self.bg, self.area, section, widget.el }) do
+    along = along + el:pos_from_parent()[axis]
+  end
+  local size = self.bg:size()[self.vertical and "x" or "y"]
+  local side = cfg.position
+  if size <= 0 then return nil end
+  local edge = side == "top" and (m.top + size)
+    or side == "bottom" and (monitor.h - m.bottom - size)
+    or side == "left" and (m.left + size)
+    or (monitor.w - m.right - size)
+  return { side = side, along = along, edge = edge, w = monitor.w, h = monitor.h }
 end
 
 -- Keep center at the output midpoint if possible. On a crowded bar, use

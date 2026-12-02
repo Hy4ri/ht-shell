@@ -45,7 +45,7 @@ return {
     title = "Idle",
     width = 380,
     height = 280,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local idle = shell.idle or {}
       view:bind(idle, function(v, st)

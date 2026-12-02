@@ -570,11 +570,134 @@ local function testTriggers()
   eq(#fired, 7) -- unlink is the consume operation
 end
 
+local function testPanelPosition()
+  local Config = require("lib.config")
+  local Settings = require("lib.settings")
+  local Panel = require("lib.panel")
+  local Modal = require("lib.modal")
+  local Bar = require("lib.bar")
+  local Target = require("lib.target")
+  local hypr = require("lib.hypr")
+
+  local cfgPath, prefsPath = os.tmpname(), os.tmpname()
+  os.remove(prefsPath)
+  local file = assert(io.open(cfgPath, "wb"))
+  file:write("return { panels = { weather = 'center', volume = 'invalid' } }")
+  file:close()
+
+  local cfg, prefs = Config.load(cfgPath, prefsPath)
+  eq(cfg.panels.volume, nil)
+  eq(prefs.fieldById["panel.position"], nil)
+  eq(prefs.fieldById["panels.volume"].base, "bar")
+  eq(prefs.fieldById["panels.weather"].base, "center")
+  eq(prefs.fieldById["panels.launcher"].base, "center")
+  eq(prefs.fieldById["panels.power"].base, "center")
+  assert(not prefs.validate({ ["panels.volume"] = "click" }))
+  local _, revision = Settings.read(prefs.path)
+  assert(Settings.commit(prefs, { ["panels.volume"] = "center", ["panel.position"] = "click" }, revision))
+  local reloaded = Config.load(cfgPath, prefsPath)
+  eq(reloaded.panels.volume, "center")
+  eq(reloaded.panels.weather, "center")
+  eq(reloaded.panels.power, nil)
+  eq((prefs.build({})).panels.volume, nil)
+  os.remove(cfgPath)
+  os.remove(prefsPath)
+
+  local function checkPosition(side, along, edge, x, y)
+    local p = Panel.computePosition({ side = side, along = along, edge = edge, w = 1920, h = 1080 }, 420, 405)
+    eq(p.x, x)
+    eq(p.y, y)
+  end
+  checkPosition("top", 1860, 44, 1920 - 420 - 8, 50)
+  checkPosition("top", 20, 44, 8, 50)
+  checkPosition("top", 1000, 44, 1000 - 210, 50)
+  checkPosition("bottom", 1860, 1036, 1920 - 420 - 8, 1036 - 405 - 6)
+  checkPosition("left", 900, 50, 56, 1080 - 405 - 8)
+  checkPosition("right", 500, 1870, 1870 - 420 - 6, math.floor(500 - 405 / 2))
+
+  local w, h = Modal.cardSize({ title = "Volume", width = 420, height = 360 })
+  eq(w, 420)
+  eq(h, 360 + Modal.THEME.header + 1)
+  w, h = Modal.cardSize({ title = "Control Center", header = false, width = 740, height = 520 })
+  eq(w, 740)
+  eq(h, 520)
+
+  local captured, originalNew, originalState = {}, Modal.new, hypr.state
+  Modal.new = function(_, opts)
+    captured[#captured + 1] = opts
+    return { body = {}, open = function() end, close = function() end }
+  end
+  hypr.state = { output_sizes = { ["eDP-1"] = { w = 1920, h = 1080 } } }
+  local outA = { port = function() return "eDP-1" end }
+  local outB = { port = function() return "HDMI-A-3" end }
+  local app = {
+    ctx = { ht = { WindowBuilder = {} } },
+    config = { panels = {}, bar = { position = "top", margin = { left = 10, top = 7 } } },
+    plugins = { byId = { demo = { panel = { placement = "bar", title = "Demo" } } } },
+  }
+  local panel = Panel.new(app)
+  local function el(x, y, width, height)
+    return {
+      pos_from_parent = function() return { x = x, y = y } end,
+      size = function() return { x = width, y = height } end,
+    }
+  end
+  local bar = setmetatable({
+    app = app, output = outA, port = "eDP-1",
+    bg = el(0, 0, 1910, 34), area = el(4, 4),
+    sections = { center = el(870, 0) },
+  }, Bar)
+  local clickOutput
+  local widget = setmetatable({
+    ctx = {}, bar = bar, section = "center", attached = true, el = el(40, 0, 60, 26),
+    handlers = { {
+      left_click = function() panel:toggle("demo", clickOutput) end,
+      hover = function() panel:toggle("demo", clickOutput) end,
+    } },
+  }, Target)
+
+  widget:emit("left_click", { x = 1 })
+  eq(captured[1].output, outA)
+  eq(captured[1].position.x, 10 + 4 + 870 + 40 + 30 - 210)
+  eq(captured[1].position.y, 7 + 34 + 6)
+  eq(captured[1].positioner(420, 100).x, captured[1].position.x)
+  eq(captured[1].positioner(420, 100).y, captured[1].position.y)
+  eq(app.barClick, nil)
+  panel:close()
+
+  widget:emit("left_click", { x = 59 })
+  eq(captured[2].position.x, captured[1].position.x)
+  panel:close()
+
+  panel:toggle("demo", outA)
+  eq(captured[3].position, nil)
+  panel:close()
+
+  widget:emit("hover", { x = 1 })
+  eq(captured[4].position, nil)
+  panel:close()
+
+  clickOutput = outB
+  widget:emit("left_click")
+  eq(captured[5].position, nil)
+  eq(captured[5].output, outB)
+  panel:close()
+
+  clickOutput = nil
+  app.config.panels.demo = "center"
+  widget:emit("left_click")
+  eq(captured[6].position, nil)
+  panel:close()
+
+  Modal.new, hypr.state = originalNew, originalState
+end
+
 testTarget()
 testBarLayout()
 testConfig()
 testSettings()
 testModalScroll()
+testPanelPosition()
 testApp()
 local function testPower()
   package.loaded["lib.power"] = nil
@@ -936,131 +1059,6 @@ local function testColorRoles()
     end
   end
   p:close()
-end
-
-local function testPanelPosition()
-  local Config = require("lib.config")
-  local Settings = require("lib.settings")
-  local Panel = require("lib.panel")
-  local Modal = require("lib.modal")
-
-  -- Default config and invalid fallback.
-  local cfgPath = os.tmpname()
-  local prefsPath = os.tmpname()
-  os.remove(prefsPath)
-  local function writeCfg(body)
-    local f = assert(io.open(cfgPath, "wb"))
-    f:write(body)
-    f:close()
-  end
-
-  writeCfg("return {}")
-  local cfg, prefs = Config.load(cfgPath, prefsPath)
-  eq(cfg.panel.position, "center")
-
-  -- Settings persistence for panel.position.
-  local field = prefs.fieldById["panel.position"]
-  assert(field, "panel.position setting field missing")
-  local _, rev = Settings.read(prefs.path)
-  local ok, err = Settings.commit(prefs, { ["panel.position"] = "click" }, rev)
-  assert(ok, tostring(err))
-  local reloaded = Config.load(cfgPath, prefsPath)
-  eq(reloaded.panel.position, "click")
-
-  -- Invalid config value falls back to center.
-  os.remove(prefsPath)
-  writeCfg("return { panel = { position = 'floating' } }")
-  local fallbackCfg = Config.load(cfgPath, prefsPath)
-  eq(fallbackCfg.panel.position, "center")
-  os.remove(cfgPath)
-  os.remove(prefsPath)
-
-  -- Top bar: right-side click clamps to right edge directly under bar.
-  local topBar = { position = "top", size = 34, margin = { top = 0, bottom = 0, left = 0, right = 0 } }
-  local pRight = Panel.computePosition({ x = 1860, y = 17, w = 1920, h = 1080 }, 420, 405, topBar)
-  eq(pRight.x, 1920 - 420 - 8)
-  eq(pRight.y, 34 + 6)
-
-  -- Top bar: left-side click clamps to left edge directly under bar.
-  local pLeft = Panel.computePosition({ x = 20, y = 17, w = 1920, h = 1080 }, 420, 405, topBar)
-  eq(pLeft.x, 8)
-  eq(pLeft.y, 34 + 6)
-
-  -- Top bar: middle click centers horizontally on click X.
-  local pMid = Panel.computePosition({ x = 1000, y = 17, w = 1920, h = 1080 }, 420, 405, topBar)
-  eq(pMid.x, 1000 - 210)
-  eq(pMid.y, 34 + 6)
-
-  -- Off-bar click centers panel around cursor, clamped inside safe area.
-  local pFree = Panel.computePosition({ x = 1200, y = 600, w = 1920, h = 1080 }, 420, 405, topBar)
-  eq(pFree.x, 1200 - 210)
-  eq(pFree.y, math.floor(600 - 405 / 2))
-
-  -- Bottom bar: right-side click sits above bar.
-  local botBar = { position = "bottom", size = 34, margin = { top = 0, bottom = 0, left = 0, right = 0 } }
-  local pBot = Panel.computePosition({ x = 1860, y = 1065, w = 1920, h = 1080 }, 420, 405, botBar)
-  eq(pBot.x, 1920 - 420 - 8)
-  eq(pBot.y, 1080 - 34 - 405 - 6)
-
-  -- Left and right vertical bars.
-  local leftBar = { position = "left", size = 40, margin = { top = 0, bottom = 0, left = 0, right = 0 } }
-  local pVertL = Panel.computePosition({ x = 20, y = 900, w = 1920, h = 1080 }, 420, 405, leftBar)
-  eq(pVertL.x, 40 + 6)
-  eq(pVertL.y, 1080 - 405 - 8)
-
-  local rightBar = { position = "right", size = 40, margin = { top = 0, bottom = 0, left = 0, right = 0 } }
-  local pVertR = Panel.computePosition({ x = 1900, y = 500, w = 1920, h = 1080 }, 420, 405, rightBar)
-  eq(pVertR.x, 1920 - 40 - 420 - 6)
-  eq(pVertR.y, math.floor(500 - 405 / 2))
-
-  -- Modal.cardSize includes header chrome only when header is shown.
-  local w1, h1 = Modal.cardSize({ title = "Volume", width = 420, height = 360 })
-  eq(w1, 420)
-  eq(h1, 360 + Modal.THEME.header + 1)
-  local w2, h2 = Modal.cardSize({ title = "Control Center", header = false, width = 740, height = 520 })
-  eq(w2, 740)
-  eq(h2, 520)
-
-  -- Panel:toggle passes position to Modal.new only in click mode on matching output.
-  local captured = {}
-  local origNew = Modal.new
-  Modal.new = function(_, opts)
-    captured[#captured + 1] = opts
-    return { body = {}, open = function() end, close = function() end }
-  end
-  local outA = { port = function() return "eDP-1" end }
-  local app = {
-    ctx = { ht = { WindowBuilder = {} } },
-    config = { panel = { position = "click" }, bar = topBar },
-    plugins = {
-      byId = {
-        demo = { panel = { title = "Demo", width = 420, height = 360, open = function() end } },
-      },
-    },
-  }
-  local panel = Panel.new(app)
-  panel.queryAnchor = function() return { x = 1860, y = 17, w = 1920, h = 1080, output = "eDP-1" } end
-
-  panel:toggle("demo", outA)
-  assert(captured[1] and captured[1].position, "click mode must pass position")
-  eq(captured[1].position.x, 1920 - 420 - 8)
-  eq(captured[1].position.y, 40)
-  panel:close()
-
-  -- Different output falls back to centered (position = nil).
-  panel.queryAnchor = function() return { x = 1860, y = 17, w = 1920, h = 1080, output = "HDMI-A-3" } end
-  panel:toggle("demo", outA)
-  eq(captured[2].position, nil)
-  panel:close()
-
-  -- Center mode never sets position.
-  app.config.panel.position = "center"
-  panel.queryAnchor = function() return { x = 1860, y = 17, w = 1920, h = 1080, output = "eDP-1" } end
-  panel:toggle("demo", outA)
-  eq(captured[3].position, nil)
-  panel:close()
-
-  Modal.new = origNew
 end
 
 local function testRounding()
@@ -1584,7 +1582,6 @@ testRounding()
 testColorRoles()
 testModalHeaderClose()
 testModalInputSizing()
-testPanelPosition()
 testSettingsWindow()
 testSettingsReorderAndPersist()
 testTriggers()

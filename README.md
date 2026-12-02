@@ -27,6 +27,14 @@ values are listed. Closing the panel keeps the running shell up. Preferences sti
 Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`.
 Layout, event handlers, and per-monitor wallpaper defaults belong there.
 
+In **Settings → Shell → Panel placement**, choose **Next to bar widget** or
+**Screen center** for each enabled panel. Bar panels open under the widget that
+was clicked (inward on bottom or side bars), not under the pointer. The launcher,
+power menu, Settings, and other pickers default to screen center. Keyboard
+shortcuts and other opens without a bar click stay centered. To set Lua defaults,
+use e.g. `panels = { volume = "center", weather = "bar" }`. The old global
+`panel.position` option no longer applies.
+
 In **Settings → Shell → Colors**, view each color as a swatch and edit its hex value.
 Use `#RRGGBB` or `#RRGGBBAA`, then Save and restart ht-shell to apply the palette.
 **Reset section** restores the defaults from `colors.lua` on the next Save and restart.
@@ -179,7 +187,7 @@ return {
     title = "Foo",
     width = 420,
     height = 360,
-    placement = "center", -- or "near"
+    placement = "bar", -- or "center" (default)
     open = function(view, shell)
       view:text("Foo")
       view:button("Close", { onClick = function() shell.panel.close() end })

@@ -52,68 +52,21 @@ end
 local EDGE_PAD = 8
 local BAR_GAP = 6
 
--- Query logical cursor and monitor geometry from Hyprland for click-anchored placement.
-local function queryAnchor()
-  local out = util.capture(
-    "hyprctl repl 'local c=hl.get_cursor_pos(); local m=hl.get_monitor_at_cursor(); "
-    .. "return string.format(\"%d %d %d %d %d %d %.4f %d %s\", math.floor(c.x), math.floor(c.y), "
-    .. "math.floor(m.x), math.floor(m.y), math.floor(m.width), math.floor(m.height), m.scale or 1, "
-    .. "math.floor(m.transform or 0), tostring(m.name or \"\"))' 2>/dev/null"
-  )
-  local cx, cy, mx, my, mw, mh, scale, transform, name =
-    out:match("(-?%d+)%s+(-?%d+)%s+(-?%d+)%s+(-?%d+)%s+(%d+)%s+(%d+)%s+([%d%.]+)%s+(%d+)%s*(%S*)")
-  if not cx then return nil end
-  scale = tonumber(scale) or 1
-  if scale <= 0 then scale = 1 end
-  local w, h = math.floor(tonumber(mw) / scale), math.floor(tonumber(mh) / scale)
-  if (tonumber(transform) or 0) % 2 == 1 then w, h = h, w end
-  return {
-    x = tonumber(cx) - tonumber(mx),
-    y = tonumber(cy) - tonumber(my),
-    w = w,
-    h = h,
-    output = name ~= "" and name or nil,
-  }
-end
-
-function Panel.computePosition(anchor, cardW, cardH, barCfg)
-  if not anchor or not anchor.w or not anchor.h or anchor.w <= 0 or anchor.h <= 0 then return nil end
-  barCfg = barCfg or {}
-  local pos = barCfg.position or "top"
-  local barSize = barCfg.size or 32
-  local m = barCfg.margin or {}
-
-  local minX, maxX = EDGE_PAD, math.max(EDGE_PAD, anchor.w - cardW - EDGE_PAD)
-  local minY, maxY = EDGE_PAD, math.max(EDGE_PAD, anchor.h - cardH - EDGE_PAD)
+function Panel.computePosition(anchor, cardW, cardH)
   local x, y
-
-  if pos == "top" then
-    local barEdge = barSize + (m.top or 0) + (m.bottom or 0)
-    minY = math.max(EDGE_PAD, barEdge + BAR_GAP)
-    maxY = math.max(minY, anchor.h - cardH - EDGE_PAD)
-    x = math.floor(anchor.x - cardW / 2)
-    y = (anchor.y <= barEdge + BAR_GAP) and minY or math.floor(anchor.y - cardH / 2)
-  elseif pos == "bottom" then
-    local barEdge = barSize + (m.bottom or 0) + (m.top or 0)
-    maxY = math.max(minY, anchor.h - barEdge - cardH - BAR_GAP)
-    x = math.floor(anchor.x - cardW / 2)
-    y = (anchor.y >= anchor.h - barEdge - BAR_GAP) and maxY or math.floor(anchor.y - cardH / 2)
-  elseif pos == "left" then
-    local barEdge = barSize + (m.left or 0) + (m.right or 0)
-    minX = math.max(EDGE_PAD, barEdge + BAR_GAP)
-    maxX = math.max(minX, anchor.w - cardW - EDGE_PAD)
-    x = (anchor.x <= barEdge + BAR_GAP) and minX or math.floor(anchor.x - cardW / 2)
-    y = math.floor(anchor.y - cardH / 2)
+  if anchor.side == "top" then
+    x, y = anchor.along - cardW / 2, anchor.edge + BAR_GAP
+  elseif anchor.side == "bottom" then
+    x, y = anchor.along - cardW / 2, anchor.edge - BAR_GAP - cardH
+  elseif anchor.side == "left" then
+    x, y = anchor.edge + BAR_GAP, anchor.along - cardH / 2
   else
-    local barEdge = barSize + (m.right or 0) + (m.left or 0)
-    maxX = math.max(minX, anchor.w - barEdge - cardW - BAR_GAP)
-    x = (anchor.x >= anchor.w - barEdge - BAR_GAP) and maxX or math.floor(anchor.x - cardW / 2)
-    y = math.floor(anchor.y - cardH / 2)
+    x, y = anchor.edge - BAR_GAP - cardW, anchor.along - cardH / 2
   end
-
-  x = math.max(minX, math.min(maxX, x))
-  y = math.max(minY, math.min(maxY, y))
-  return { x = x, y = y }
+  local function clamp(value, span, size)
+    return math.max(EDGE_PAD, math.min(math.floor(value), span - size - EDGE_PAD))
+  end
+  return { x = clamp(x, anchor.w, cardW), y = clamp(y, anchor.h, cardH) }
 end
 
 function Panel:toggle(id, output)
@@ -122,7 +75,8 @@ function Panel:toggle(id, output)
     return
   end
   if self.openId then self:close() end
-  output = resolve(self.app, output, PREFER_FOCUSED[id])
+  local click = self.app.barClick
+  output = resolve(self.app, output or (click and click.bar.output), PREFER_FOCUSED[id])
   local plugin = self.app.plugins and self.app.plugins.byId[id]
   if not plugin or not plugin.panel then
     util.log("error", "panel %s is not provided", tostring(id))
@@ -150,14 +104,13 @@ function Panel:toggle(id, output)
         self:close()
       end,
     }
-    local mode = self.app.config and self.app.config.panel and self.app.config.panel.position or "center"
-    if mode == "click" then
-      local anchor = (self.queryAnchor or queryAnchor)()
-      local port = output and output.port and output:port() or nil
-      if anchor and (not port or not anchor.output or anchor.output == port) then
-        local barCfg = self.app.config and self.app.config.bar
+    local placements = self.app.config and self.app.config.panels
+    local mode = placements and placements[id] or plugin.panel.placement
+    if mode == "bar" and click and output and output:port() == click.bar.port then
+      local anchor = click.bar:panelAnchor(click)
+      if anchor then
         modalOpts.positioner = function(w, h)
-          return Panel.computePosition(anchor, w, h, barCfg)
+          return Panel.computePosition(anchor, w, h)
         end
         local cardW, cardH = Modal.cardSize(modalOpts)
         modalOpts.position = modalOpts.positioner(cardW, cardH)

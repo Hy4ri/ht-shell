@@ -51,7 +51,7 @@ return {
     title = "Notifications",
     width = 420,
     height = 520,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local notes = shell.notifications or {}
       view:bind(notes, function(v, st)

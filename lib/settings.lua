@@ -52,7 +52,6 @@ local shell = {
   {"General", "", {
     field("font.family", "text?", "Font family (blank = default)"),
     field("format_24h", typedChoices("boolean", {"false", "12-hour"}, {"true", "24-hour"}), "Clock format"),
-    field("panel.position", choices({"center", "Center"}, {"click", "At click"}), "Panel position"),
     field("rounding", number(0, 128), "Corner radius (px)"),
   }, "Pick a system font from the list or type any Pango font description. Blank uses the toolkit default."},
   {"Wallpaper", "wallpaper", {
@@ -458,7 +457,7 @@ end
 
 -- Build bindings from the underlying Lua layout, not the rearranged layout. This
 -- lets a hidden/moved instance retain its original Lua options and callbacks.
-function M.model(config, values)
+function M.model(config, values, plugins)
   local model = {groups = {Bar = {}, Widgets = {}, Shell = {}}, fields = {}, fieldById = {}, catalog = widgets}
   local positions = group(model, "Bar", "Widget positions",
     "Bar order matches these columns. The same widget can be added more than once.")
@@ -476,6 +475,19 @@ function M.model(config, values)
     "Edit the shell palette. Save, then restart ht-shell to apply changes.", nil, nil, 2)
   for _, role in ipairs(Palette.fields) do
     add(model, palette, role.id, field(role.key, "color", role.label), role.default)
+  end
+  local panels
+  local panelRule = choices({"bar", "Next to bar widget"}, {"center", "Screen center"})
+  for _, id in ipairs(plugins and plugins.order or {}) do
+    local panel = plugins.byId[id].panel
+    if panel and id:match("^[%w_.-]+$") then
+      panels = panels or group(model, "Shell", "Panel placement",
+        "Bar clicks use these settings. Other opens are centered.", nil, nil, 3)
+      add(model, panels, "panels." .. id, field(id, panelRule, panel.title or id),
+        config.panels[id] or (panel.placement == "bar" and "bar" or "center"), function(v)
+          config.panels = util.merge(config.panels, { [id] = v })
+        end)
+    end
   end
   model.colorsPending = Palette.pending(values or {})
 
@@ -765,7 +777,7 @@ function M.read(path)
   local rest = data:sub(#HEADER + 1)
   if rest ~= "" and rest:sub(-1) ~= "\n" then return nil, "Incomplete settings file." end
   for line in rest:gmatch("([^\n]*)\n") do
-    local k, v = line:match("^([%w_.]+)\t(%x*)$")
+    local k, v = line:match("^([%w_.-]+)\t(%x*)$")
     if not k or #v % 2 ~= 0 or values[k] then return nil, "Invalid settings record." end
     values[k] = (v:gsub("..", function(s) return string.char(tonumber(s, 16)) end))
   end

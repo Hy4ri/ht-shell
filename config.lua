@@ -25,6 +25,7 @@ local colors = require("colors")
 
 return {
   rounding = 8,
+  -- panels = { volume = "bar", launcher = "center" }, -- override placement per panel
   wallpaper = {
     dir = "~/Pictures/wallpapers",
     path = "~/Pictures/wallpapers/cat_window_night.png",

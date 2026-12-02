@@ -3,6 +3,7 @@ local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local Settings = require("lib.settings")
+local Plugin = require("lib.plugin")
 local Rotation = require("lib.wallpaper_rotation")
 
 local M = {}
@@ -55,9 +56,7 @@ local function defaults()
     font = {
       family = nil,          -- nil = toolkit palette default (Sans Serif); any Pango font description
     },
-    panel = {
-      position = "center",   -- center | click
-    },
+    panels = {},              -- [plugin id] = "bar" | "center"
     hypr = { poll_ms = 100 },
     audio = {
       poll_ms = 2000,
@@ -162,7 +161,7 @@ local function defaults()
 end
 
 local VALID_POS = { top = true, bottom = true, left = true, right = true }
-local VALID_PANEL_POS = { center = true, click = true }
+local VALID_PANEL_POS = { center = true, bar = true }
 
 local function load(configPath, settingsPath, activatePalette)
   local path = settingsPath or Settings.path(configPath)
@@ -224,13 +223,11 @@ local function load(configPath, settingsPath, activatePalette)
     config.bar.margin = base.bar.margin
   end
   config.bar.margin = util.merge(base.bar.margin, config.bar.margin)
-  if type(config.panel) ~= "table" then
-    util.log("warn", "panel invalid, using defaults")
-    config.panel = util.merge(base.panel)
-  end
-  if not VALID_PANEL_POS[config.panel.position] then
-    util.log("warn", "panel.position %q invalid, using center", tostring(config.panel.position))
-    config.panel.position = "center"
+  for id, mode in pairs(config.panels) do
+    if not VALID_PANEL_POS[mode] then
+      util.log("warn", "panels.%s invalid, using plugin default", tostring(id))
+      config.panels[id] = nil
+    end
   end
   if config.font.family ~= nil and
       (type(config.font.family) ~= "string" or not config.font.family:find("%S")) then
@@ -243,11 +240,14 @@ local function load(configPath, settingsPath, activatePalette)
     config.wallpaper.rotation_seconds = 0
   end
 
+  local plugins = Plugin.load(config, { configPath = configPath })
+
   -- Each apply starts from the Lua baseline, including widget instance IDs.
   -- Use copy-on-write bindings so the original tables and callbacks stay intact.
   local function build(values)
     local effective = util.merge(config)
-    local preferences = Settings.model(effective, values)
+    local preferences = Settings.model(effective, values, plugins)
+    preferences.plugins = plugins
     preferences.path, preferences.build = path, build
     preferences.saved = util.merge(values)
     preferences.apply(values)

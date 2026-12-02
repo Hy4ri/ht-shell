@@ -48,7 +48,7 @@ return {
     title = "Prayers",
     width = 380,
     height = 420,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local prayers = shell.prayers or {}
       view:bind(prayers, function(v, st)

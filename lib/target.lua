@@ -234,7 +234,18 @@ function Target:emit(name, ev)
   end
   local h, owner = self:findHandler(name)
   if h == nil then return false end
-  owner:runHandler(h, ev, name)
+  local app = root.bar and root.bar.app
+  if app and (name == "click" or name:sub(-6) == "_click") then
+    -- Scope the source to this synchronous dispatch, including action aliases
+    -- and custom handlers that call shell.panel directly.
+    local previous = app.barClick
+    app.barClick = root
+    local ok, err = pcall(owner.runHandler, owner, h, ev, name)
+    app.barClick = previous
+    if not ok then error(err, 0) end
+  else
+    owner:runHandler(h, ev, name)
+  end
   return true
 end
 

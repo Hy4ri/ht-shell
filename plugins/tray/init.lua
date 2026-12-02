@@ -86,7 +86,7 @@ return {
     title = "Tray",
     width = 320,
     height = 360,
-    placement = "near",
+    placement = "bar",
     open = function(view, shell)
       local tray = shell.tray or {}
       view:bind(tray, function(v, st)

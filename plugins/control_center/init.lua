@@ -865,7 +865,7 @@ return {
     height = HEIGHT,
     padding = PAD,
     gap = GAP,
-    placement = "center",
+    placement = "bar",
     open = openPanel,
   },
 }

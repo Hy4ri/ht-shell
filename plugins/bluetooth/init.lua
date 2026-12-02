@@ -72,7 +72,7 @@ return {
     title = "Bluetooth",
     width = 420,
     height = 480,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local bt = shell.bluetooth or {}
       view:bind(bt, function(v, st)

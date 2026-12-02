@@ -117,6 +117,10 @@ function M.validate(id, mod)
   for _, seat in ipairs(mod.provides or {}) do
     if not SEATS[seat] then return nil, "unknown seat " .. tostring(seat) end
   end
+  -- "near" was the documented spelling for widget-adjacent placement.
+  if type(mod.panel) == "table" and mod.panel.placement == "near" then
+    mod.panel.placement = "bar"
+  end
   M.widgetOf(mod)
   return mod
 end

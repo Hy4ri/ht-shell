@@ -79,7 +79,7 @@ return {
     title = "Battery",
     width = 380,
     height = 380,
-    placement = "center",
+    placement = "bar",
     open = function(view, shell)
       local bat = shell.battery or {}
       view:bind(bat, function(v, st)
