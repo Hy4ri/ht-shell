@@ -876,6 +876,29 @@ local function openWindow(view, shell)
       return
     end
 
+    if field.rule == "monitor-target" then
+      local options = {
+        {value = "active", label = "Active monitor"},
+        {value = "all", label = "All monitors"},
+      }
+      local matched = raw == "active" or raw == "all"
+      for _, port in ipairs(shell.outputNames and shell.outputNames() or {}) do
+        options[#options + 1] = {value = port, label = port}
+        if raw == port then matched = true end
+      end
+      if not matched and raw and raw ~= "" then
+        options[#options + 1] = {value = raw, label = raw .. " (disconnected)"}
+      end
+      row.right:select(options, {
+        width = CTRL_W, height = 34, value = raw,
+        onChange = function(value)
+          setDraft(field, value)
+          paint(formOffsetFn())
+        end,
+      })
+      return
+    end
+
     local items = fieldOptions(field)
     if items then
       local allowCustom = type(field.rule) == "table" and field.rule.allowCustom == true

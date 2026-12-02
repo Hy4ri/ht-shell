@@ -64,7 +64,7 @@ function M.start(app, services, focusedPort)
       end
     end
     if changed and not app.isLocked() then
-      app.levelOsd:show("Brightness", changed.percent, false, changed.connector)
+      app.levelOsd:show("Brightness", changed.percent, false)
     end
   end)
 end

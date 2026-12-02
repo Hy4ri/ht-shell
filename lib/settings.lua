@@ -6,6 +6,7 @@ local Rotation = require("lib.wallpaper_rotation")
 local IdleSchedule = require("lib.idle_schedule")
 local Palette = require("lib.palette")
 local ScreenPosition = require("lib.screen_position")
+local OverlayOutputs = require("lib.overlay_outputs")
 local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
@@ -104,6 +105,7 @@ local shell = {
   }, "Seconds since last input. Avoid duplicate idle rules.", "toggleIdle", "Keep Awake controls"},
   {"Notifications", "notifications", {
     field("show_toasts", "boolean", "Show pop-ups"), field("toast_position", screenPosition, "Pop-up position"),
+    field("toast_output", "monitor-target", "Monitor"),
     field("dnd_allow_critical", "boolean", "Allow critical in DND"),
     field("max_items", number(1, 1000), "History limit"), field("max_toasts", number(1, 20), "Visible pop-up limit"),
     field("toast_width", number(160, 960), "Pop-up width (px)"), field("default_timeout_ms", number(0, 600000)),
@@ -112,6 +114,7 @@ local shell = {
   {"Level OSD", "osd", {
     field("enabled", "boolean", "Show level OSD"),
     field("position", screenPosition, "Position"),
+    field("output", "monitor-target", "Monitor"),
     field("timeout_ms", number(100, 10000), "Duration (ms)"),
   }, "Volume, mute, and brightness indicator."},
   {"Screenshot", "screenshot", {
@@ -349,6 +352,9 @@ local function parse(rule, raw)
   elseif rule == "date" then
     if pcall(os.date, raw) then return true, raw end
     return false, nil, "Invalid strftime format."
+  elseif rule == "monitor-target" then
+    if OverlayOutputs.valid(raw) then return true, raw end
+    return false, nil, "Choose Active monitor, All monitors, or a named monitor."
   elseif rule == "name" then
     if raw:match("^[%w_.-]+$") then return true, raw end
     return false, nil, "Use letters, digits, dots, underscores or hyphens."

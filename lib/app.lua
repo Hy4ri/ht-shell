@@ -37,18 +37,6 @@ local surfaces = {
   { "screenshot", require("lib.screenshot") },
 }
 
-local function resolveOutput(backend, explicit, preferFocused)
-  if explicit then return explicit end
-  local outputs = backend:get_outputs()
-  local focused = preferFocused and hypr.state and hypr.state.focused
-  if focused and focused ~= "" then
-    for _, output in ipairs(outputs) do
-      if output:port() == focused then return output end
-    end
-  end
-  return outputs[1]
-end
-
 local function startServices(backend, ctx, config)
   hypr.init(backend, config.hypr.poll_ms)
   tray.init(backend)
@@ -107,6 +95,7 @@ local function mountOutputs(app)
   app.outputConnection = backend:on_output_added(function(output)
     attachOutput(app, output)
     app.wallpaperRotation:sync()
+    app.notificationToasts:sync(notifications.get())
     nightlight.reapply()
     brightness.rescan(true)
   end)
@@ -194,17 +183,10 @@ function M.start(ht, backend, config, trace, preferences)
     app[field] = class.new(app)
   end
 
-  app.levelOsd = LevelOsd.new(app, function(port)
-    if port then
-      for _, output in ipairs(backend:get_outputs()) do
-        if output:port() == port then return output end
-      end
-    end
-    return resolveOutput(backend, nil, true)
-  end)
+  app.levelOsd = LevelOsd.new(app)
 
   function app.openTrayItemMenu(output, item)
-    output = resolveOutput(backend, output)
+    output = output or backend:get_outputs()[1]
     if output and item then app.trayMenu:toggleItemMenu(output, item) end
   end
 
