@@ -5,8 +5,72 @@ local icons = require("lib.bar_icons")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local Thumbnails = require("lib.thumbnails")
+local hasTextLayout, fitText = pcall(require, "text_layout")
 
 local M = {}
+
+local function escapeMarkup(text)
+  return (tostring(text or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+local function normalizePlain(str)
+  return (tostring(str or "")
+    :gsub("\r\n", "\n")
+    :gsub("\r", "\n")
+    :gsub("\t", "  ")
+    :gsub("[%z\1-\9\11-\31]", ""))
+end
+
+local function wrapPlain(str, maxChars, maxLines)
+  local rows = {}
+  local limit = math.max(8, maxChars or 48)
+  local cap = math.max(1, maxLines or 400)
+  local truncated = false
+  local function pushLine(line)
+    if #rows >= cap then
+      truncated = true
+      return false
+    end
+    rows[#rows + 1] = line
+    return true
+  end
+  for part in (str .. "\n"):gmatch("([^\n]*)\n") do
+    if part == "" then
+      if not pushLine("") then break end
+    else
+      local rest = part
+      while #rest > 0 do
+        local ok, len = pcall(utf8.len, rest)
+        if ok and len and len <= limit then
+          if not pushLine(rest) then break end
+          rest = ""
+        elseif not ok and #rest <= limit then
+          if not pushLine(rest) then break end
+          rest = ""
+        else
+          local cut = (ok and utf8.offset(rest, limit + 1)) or (limit + 1)
+          local chunk = rest:sub(1, cut - 1)
+          local space = chunk:match("^(.*)%s+%S*$")
+          if space and #space > 0 then
+            chunk = space
+            rest = rest:sub(#space + 1):gsub("^%s+", "")
+          else
+            rest = rest:sub(cut)
+          end
+          if not pushLine(chunk) then break end
+        end
+      end
+      if truncated then break end
+    end
+  end
+  if #rows > 1 and str:sub(-1) == "\n" and rows[#rows] == "" and not truncated then
+    rows[#rows] = nil
+  end
+  if truncated and #rows > 0 then
+    rows[#rows] = rows[#rows] .. "…"
+  end
+  return rows, truncated
+end
 
 local function plain(kind, props)
   return { kind = kind, props = props or {} }
@@ -475,6 +539,62 @@ local function make(ctx, parent, root, extra)
   function view:text(str, opts)
     opts = opts or {}
     local toolkit = ht()
+    if opts.wrap then
+      local role = opts.role or "body"
+      local clean = normalizePlain(str)
+      local wrapW = math.max(40, tonumber(opts.width) or 340)
+      local maxLines = math.max(1, tonumber(opts.maxLines) or 400)
+      local fontPt = opts.font_pt or (role == "caption" and 10 or (role == "title" and 14 or 12))
+      local lineFallbackH = role == "title" and 26 or (role == "caption" and 18 or 20)
+      local totalH = 0
+      if toolkit and hasTextLayout and clean ~= "" then
+        local family = opts.font_family
+        if not family and ctx and ctx.palette and ctx.palette.var then
+          local okFam, fam = pcall(function() return ctx.palette:var("font_family") end)
+          if okFam and type(fam) == "string" and fam ~= "" then family = fam end
+        end
+        family = family or (ctx and ctx.defaultFont) or "Sans Serif"
+        local colHex = opts.color or (role == "caption" and colors.muted or colors.fg)
+        local col = util.hex(toolkit, colHex)
+        local rows, measuredH = fitText(clean, family, fontPt, wrapW, maxLines)
+        totalH = measuredH or 0
+        for _, row in ipairs(rows or {}) do
+          local lineText, lineH = row[1], math.max(14, row[2] or lineFallbackH)
+          local size = fillHeight(lineH)
+          if lineText == "" then
+            add(toolkit.NullBuilder.begin():size(size):commence())
+          else
+            add(toolkit.TextBuilder.begin()
+              :text(escapeMarkup(lineText))
+              :color(function() return col end)
+              :font_family(family)
+              :font_size(toolkit.font_size(toolkit.HT_FONT_ABSOLUTE, fontPt))
+              :align(opts.align or toolkit.HT_FONT_ALIGN_LEFT)
+              :size(size)
+              :commence())
+          end
+        end
+      else
+        local rows = wrapPlain(clean, math.max(16, math.floor(wrapW / 7.5)), maxLines)
+        totalH = math.max(1, #rows) * lineFallbackH
+        if toolkit then
+          for _, lineText in ipairs(rows) do
+            if lineText == "" then
+              add(toolkit.NullBuilder.begin():size(fillHeight(lineFallbackH)):commence())
+            else
+              add(Modal.text(toolkit, escapeMarkup(lineText), {
+                role = role,
+                color = opts.color,
+                align = opts.align,
+                vcenter = false,
+              }))
+            end
+          end
+        end
+      end
+      addNode(math.max(lineFallbackH, totalH))
+      return remember(plain("text", { text = str, role = role, color = opts.color, wrap = true }))
+    end
     local el = nil
     if toolkit then
       local renderOpts = opts
@@ -571,6 +691,7 @@ local function make(ctx, parent, root, extra)
     return remember(plain("button", {
       label = label,
       onClick = click,
+      onHover = opts.onHover,
       variant = opts.variant,
       preview = opts.preview,
       icon = opts.icon,

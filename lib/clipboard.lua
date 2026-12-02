@@ -85,6 +85,14 @@ function M.itemPath(item)
   return storeDir .. "/items/" .. item.id .. "." .. extFor(item.kind, item.mime)
 end
 
+local DIRECT_IMAGE_MIMES = {
+  ["image/png"] = true,
+  ["image/jpeg"] = true,
+  ["image/webp"] = true,
+}
+
+local DEFAULT_PREVIEW_BYTES = 32768
+
 function M.thumbPath(item)
   if not item or item.kind ~= "image" or not storeDir then return nil end
   local thumb = storeDir .. "/thumbs/" .. item.id .. ".png"
@@ -92,6 +100,44 @@ function M.thumbPath(item)
   local raw = M.itemPath(item)
   if fileExists(raw) then return raw end
   return nil
+end
+
+function M.previewImagePath(item)
+  if not item or item.kind ~= "image" then return nil end
+  if type(item.path) == "string" and item.path ~= "" then return item.path end
+  if not storeDir then return nil end
+  if DIRECT_IMAGE_MIMES[item.mime] then
+    local raw = M.itemPath(item)
+    if fileExists(raw) then return raw end
+  end
+  return M.thumbPath(item)
+end
+
+function M.readText(item, maxBytes)
+  if not item or item.kind == "image" then return nil, false end
+  local limit = tonumber(maxBytes) or DEFAULT_PREVIEW_BYTES
+  local raw = nil
+  local path = M.itemPath(item)
+  if path then
+    local f = io.open(path, "r")
+    if f then
+      raw = f:read(limit + 1)
+      f:close()
+    end
+  end
+  if raw == nil then
+    raw = item.text or item.preview or ""
+  end
+  local truncated = false
+  if limit > 0 and #raw > limit then
+    truncated = true
+    local cut = limit
+    while cut > 0 and (raw:byte(cut + 1) or 0) >= 0x80 and (raw:byte(cut + 1) or 0) < 0xC0 do
+      cut = cut - 1
+    end
+    raw = raw:sub(1, cut)
+  end
+  return raw, truncated
 end
 
 function M.truncate(s, maxChars)

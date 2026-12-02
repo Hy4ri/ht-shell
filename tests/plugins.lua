@@ -940,16 +940,64 @@ do
   local clipPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "clipboard" } }).byId.clipboard
   local clipView = Controls.view({}, nil)
   local clips, copied = {}, nil
-  for i = 1, 100 do clips[i] = { id = i, preview = "Clipboard entry " .. i } end
+  clips[1] = {
+    id = "1_aaa",
+    kind = "text",
+    mime = "text/plain;charset=utf-8",
+    bytes = 42,
+    preview = "Short line",
+    text = "Full multi-line text\nSecond line <tag> & more",
+  }
+  clips[2] = {
+    id = "2_bbb",
+    kind = "image",
+    mime = "image/png",
+    bytes = 2048,
+    width = 640,
+    height = 480,
+    preview = "PNG 640x480",
+    path = "/tmp/clip-preview-2.png",
+  }
+  for i = 3, 100 do
+    clips[i] = { id = i .. "_ccc", kind = "text", preview = "Clipboard entry " .. i, text = "Full entry " .. i }
+  end
   clipPlugin.panel.open(clipView, { clipboard = stubSvc({ available = true, items = clips }, {
     copy = function(id) copied = id end,
+    readText = function(item) return item.text or item.preview or "", false end,
+    previewImagePath = function(item) return item.path end,
+    formatBytes = function(n) return tostring(n) .. " B" end,
   }) })
-  local viewport = clipView._nodes[2]
+  local mainRow = clipView._nodes[2]
+  assertEq(mainRow._kind, "row", "clipboard uses a two-pane row")
+  local viewport = mainRow._nodes[1]
+  local previewPane = mainRow._nodes[3]
   assertEq(viewport.kind, "scroll", "history is in a bounded viewport")
-  assertEq(viewport:measureHeight(), 340, "history stays within the panel")
+  assertEq(viewport:measureHeight(), 384, "history stays within the panel")
   assertEq(#viewport._items, 100, "all retained entries are rendered")
+  assertEq(previewPane._kind, "column", "preview pane sits on the right")
+  local textScroll = previewPane._nodes[2]
+  assertEq(textScroll.kind, "scroll", "full text preview is scrollable")
+  assertEq(textScroll._items[1].props.text, "Full multi-line text\nSecond line <tag> & more",
+    "default preview shows full text of first item")
+
+  -- Hovering an image entry switches the right pane to an image preview
+  findBtn(viewport, "PNG 640x480").props.onHover(true)
+  local imgItem = nil
+  for _, item in ipairs(previewPane._items) do
+    if item.kind == "image" then imgItem = item end
+  end
+  assert(imgItem ~= nil, "hovering image item renders image preview")
+  assertEq(imgItem.props.path, "/tmp/clip-preview-2.png", "image preview uses item image path")
+
+  -- Leaving hover keeps the preview visible so users can move into the preview pane
+  findBtn(viewport, "PNG 640x480").props.onHover(false)
+  assertEq(previewPane._items[2].kind, "image", "leaving hover keeps current preview sticky")
+
+  -- Clicking an entry copies it and updates preview to its full text
   findBtn(viewport, "Clipboard entry 100").props.onClick()
-  assertEq(copied, 100, "oldest visible entry can be copied")
+  assertEq(copied, "100_ccc", "oldest visible entry can be copied")
+  assertEq(previewPane._nodes[2]._items[1].props.text, "Full entry 100",
+    "selecting another text item updates full text preview")
 
   local function findIcon(view, name)
     for _, item in ipairs(view._items) do
