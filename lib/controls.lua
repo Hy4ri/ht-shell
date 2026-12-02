@@ -276,9 +276,11 @@ local function make(ctx, parent, root, extra)
     return nav:onKey(ev.xkb_keysym) == true
   end
 
+  -- Root binds clear their content on every update, including the first paint.
+  -- Keep the keyboard listener for the lifetime of the view, not its contents.
+  local unsubscribeKeys
   if view == owner and modal and modal.onKey then
-    local unsub = modal:onKey(function(ev) return view:handleKey(ev) end)
-    if unsub then resources[unsub] = scope end
+    unsubscribeKeys = modal:onKey(function(ev) return view:handleKey(ev) end)
   end
 
   local function createListNav(scrollList, targetView)
@@ -299,15 +301,17 @@ local function make(ctx, parent, root, extra)
       if count == 0 then self.index = 0; return false end
       nextIdx = math.max(1, math.min(count, nextIdx))
       local oldIdx = self.index
-      if nextIdx == oldIdx then return true end
-      self.index = nextIdx
-      local oldItem = self.items[oldIdx]
       local newItem = self.items[nextIdx]
-      if oldItem and oldItem.repaint then pcall(oldItem.repaint) end
-      if newItem and newItem.repaint then pcall(newItem.repaint) end
-      if self.scroll and self.scroll.scroll and newItem then
+      if nextIdx ~= oldIdx then
+        self.index = nextIdx
+        local oldItem = self.items[oldIdx]
+        if oldItem and oldItem.repaint then pcall(oldItem.repaint) end
+        if newItem.repaint then pcall(newItem.repaint) end
+      end
+      if self.scroll and self.scroll.scroll then
         pcall(Modal.revealSpan, self.scroll, newItem.top, newItem.height)
       end
+      if newItem.onNavigate then newItem.onNavigate() end
       return true
     end
     function nav:onKey(sym)
@@ -438,6 +442,10 @@ local function make(ctx, parent, root, extra)
   end
 
   function view:destroy()
+    if unsubscribeKeys then
+      unsubscribeKeys()
+      unsubscribeKeys = nil
+    end
     if self._unsubscribers then
       for _, unsubscribe in ipairs(self._unsubscribers) do pcall(unsubscribe) end
       self._unsubscribers = nil
@@ -647,7 +655,7 @@ local function make(ctx, parent, root, extra)
         focusedFn = function() return gnav.index == idx end
       elseif view._nav then
         local top = #view._nodes == 0 and 0 or (view:measureContentHeight() + view._gap)
-        navEntry = { onClick = click, top = top, height = opts.height or 36 }
+        navEntry = { onClick = click, onNavigate = opts.onNavigate, top = top, height = opts.height or 36 }
         local idx = view._nav:add(navEntry)
         focusedFn = function() return view._nav.index == idx end
       end

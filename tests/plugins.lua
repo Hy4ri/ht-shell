@@ -1474,27 +1474,45 @@ do
 
   -- Clipboard: arrows only navigate clips (never Clear), Enter copies and closes.
   local clipboard = assert(loadfile("plugins/clipboard/init.lua"))().panel
-  local clipView = Controls.view({}, nil)
+  local keyHandler, publish
+  local clipView = Controls.view({}, nil, {
+    onKey = function(_, fn)
+      keyHandler = fn
+      return function() keyHandler = nil end
+    end,
+  })
   local cleared, copied, clipClosed = false, nil, 0
+  local state = {
+    available = true,
+    items = {
+      { id = "c1", text = "First clip" },
+      { id = "c2", text = "Second clip" },
+    },
+  }
   clipboard.open(clipView, {
     clipboard = {
-      get = function()
-        return {
-          available = true,
-          items = {
-            { id = "c1", text = "First clip" },
-            { id = "c2", text = "Second clip" },
-          },
-        }
-      end,
+      subscribe = function(fn) publish = fn; fn(state) end,
       clear = function() cleared = true end,
       copy = function(id) copied = id end,
     },
     panel = { close = function() clipClosed = clipClosed + 1 end },
   })
-  assert(press(clipView, Modal.KEY.DOWN), "clipboard DOWN selects second clip")
-  assert(press(clipView, Modal.KEY.RETURN), "clipboard RETURN copies selected clip")
+  local function clipKey(sym)
+    return assert(keyHandler, "modal key listener survives clipboard repaint")({ down = true, xkb_keysym = sym })
+  end
+  local function shownText()
+    local pane = clipView._nodes[2]._nodes[3]
+    return pane._nodes[2]._items[1].props.text
+  end
+  assert(clipKey(Modal.KEY.DOWN), "clipboard DOWN selects second clip")
+  assertEq(shownText(), "Second clip", "keyboard navigation updates preview without copying")
+  assert(not copied and clipClosed == 0)
+  publish(state)
+  assertEq(shownText(), "First clip", "refreshed preview matches the reset keyboard selection")
+  assert(clipKey(Modal.KEY.DOWN) and clipKey(Modal.KEY.RETURN))
   assert(not cleared and copied == "c2" and clipClosed == 1, "clipboard copies and closes without clearing")
+  clipView:destroy()
+  assert(not keyHandler, "destroy unregisters modal key handler")
 
   -- Wallpaper: 2D grid navigation (5 columns) moves across tiles, Enter applies and closes.
   local wallpaper = assert(loadfile("plugins/wallpaper/init.lua"))().panel
