@@ -896,6 +896,8 @@ local function testSettingsReorderAndPersist()
     function v:column() return makeView() end
     function v:scroll() return makeView() end
     function v:split() return { left = makeView(), right = makeView() } end
+    function v:select() end
+    function v:swatch() return { set = function() end } end
     function v:form()
       local f = { width = 200 }
       function f:row() return { left = makeView(), right = makeView() } end
@@ -1130,6 +1132,8 @@ local function testFontPicker()
     function v:split() return { left = makeView(), right = makeView() } end
     function v:row() return makeView() end
     function v:column() return makeView() end
+    function v:select() end
+    function v:swatch() return { set = function() end } end
     function v:form(opts)
       local form = { width = opts and opts.width or 200 }
       function form:row() return { left = makeView(), right = makeView() } end
@@ -1370,10 +1374,10 @@ return {
   -- Exercise Settings UI dropdown + custom command input
   os.remove(prefsPath)
   local _, uiPrefs = Config.load(configPath, prefsPath)
-  local buttons, inputs = {}, {}
+  local buttons, inputs, selects = {}, {}, {}
   local function makeView()
     local v = {}
-    function v:clear() end
+    function v:clear() selects = {} end
     function v:text() end
     function v:icon() end
     function v:separator() end
@@ -1385,6 +1389,9 @@ return {
       buttons[#buttons + 1] = item
       return item
     end
+    function v:select(items, opts)
+      selects[#selects + 1] = { items = items, opts = opts }
+    end
     function v:input(opts)
       local item = { opts = opts or {} }
       inputs[#inputs + 1] = item
@@ -1393,6 +1400,7 @@ return {
     function v:split() return { left = makeView(), right = makeView() } end
     function v:row() return makeView() end
     function v:column() return makeView() end
+    function v:swatch() return { set = function() end } end
     function v:form(opts)
       local form = { width = opts and opts.width or 200 }
       function form:row() return { left = makeView(), right = makeView() } end
@@ -1406,10 +1414,11 @@ return {
   local function findButton(label)
     for i = #buttons, 1, -1 do if buttons[i].label == label then return buttons[i] end end
   end
-  local function findButtons(label)
-    local out = {}
-    for _, b in ipairs(buttons) do if b.label == label then out[#out + 1] = b end end
-    return out
+  local function choose(select, label)
+    for _, item in ipairs(select.items) do
+      if item.label == label then select.opts.onChange(item.value); return end
+    end
+    error("Missing click action: " .. label)
   end
   local function findInput(placeholder)
     for i = #inputs, 1, -1 do if inputs[i].opts.placeholder == placeholder then return inputs[i] end end
@@ -1428,23 +1437,13 @@ return {
   local mediaBtn = findButton("Media")
   buttons, inputs = {}, {}
   mediaBtn.opts.onClick()
-  local defaults = findButtons("Default  ▾")
-  assert(#defaults >= 3, "Media should have 3 click dropdowns defaulting to Default")
-  -- Expand Left click (first Default dropdown) and choose Next track
+  assert(#selects >= 3 and selects[1].opts.value == "" and selects[2].opts.value == "",
+    "Media click actions should default to Default")
+  assert(not findButton("Next track"), "options must not be form buttons")
   buttons, inputs = {}, {}
-  defaults[1].opts.onClick()
-  local nextTrackBtn = findButton("Next track")
-  assert(nextTrackBtn, "Left click dropdown should offer Next track")
+  choose(selects[1], "Next track")
   buttons, inputs = {}, {}
-  nextTrackBtn.opts.onClick()
-  -- Expand Right click (now first remaining Default dropdown) and choose Custom command...
-  defaults = findButtons("Default  ▾")
-  buttons, inputs = {}, {}
-  defaults[1].opts.onClick()
-  local customBtn = findButton("Custom command...")
-  assert(customBtn, "Click dropdown should offer Custom command...")
-  buttons, inputs = {}, {}
-  customBtn.opts.onClick()
+  choose(selects[2], "Custom command…")
   local cmdInput = findInput("Shell command (e.g. pavucontrol)")
   assert(cmdInput, "Custom command input should render")
   cmdInput.opts.onChange("playerctl play-pause")
@@ -1517,6 +1516,8 @@ local function testIconPicker()
     function v:split() return { left = makeView(), right = makeView() } end
     function v:row() return makeView() end
     function v:column() return makeView() end
+    function v:select() end
+    function v:swatch() return { set = function() end } end
     function v:form(opts)
       local form = { width = opts and opts.width or 200 }
       function form:row() return { left = makeView(), right = makeView() } end

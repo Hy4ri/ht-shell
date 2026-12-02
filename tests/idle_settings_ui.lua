@@ -6,12 +6,12 @@ local model = Settings.model({ layout = {}, idle = {
   enabled = false, dim_percent = 20, triggers = Schedule.defaults(),
 }}, {})
 model.saved = {}
-local buttons, inputs, texts = {}, {}, {}
+local buttons, inputs, texts, selects = {}, {}, {}, {}
 local view = {}
 local width, height, resize = 980, 660, nil
 function view:size() return width, height end
 function view:onResize(fn) resize = fn end
-function view:clear() buttons, inputs, texts = {}, {}, {} end
+function view:clear() buttons, inputs, texts, selects = {}, {}, {}, {} end
 function view:text(label)
   texts[#texts + 1] = label
   return {set = function(_, value) texts[#texts + 1] = value end}
@@ -19,6 +19,9 @@ end
 function view:button(label, opts)
   buttons[label] = buttons[label] or {}
   buttons[label][#buttons[label] + 1] = opts
+end
+function view:select(items, opts)
+  selects[#selects + 1] = {items = items, opts = opts}
 end
 function view:input(opts) inputs[#inputs + 1] = opts end
 function view:scroll() return self end
@@ -42,6 +45,13 @@ local function click(label, i)
   assert(opts.enabled ~= false, label .. " disabled")
   opts.onClick()
 end
+local function choose(index, value)
+  local select = assert(selects[index])
+  for _, item in ipairs(select.items) do
+    if item.value == value then select.opts.onChange(value); return end
+  end
+  error("Missing option: " .. value)
+end
 local function hasText(part)
   for _, text in ipairs(texts) do if text:find(part, 1, true) then return true end end
 end
@@ -54,9 +64,9 @@ local saved = assert(Schedule.decode(writes[1]["idle.triggers"]))
 assert(saved[3].action == "sleep" and not saved[3].enabled)
 
 click("Add trigger")
-click("Lock  ▾", 2)
-assert(buttons["Run shell command"] and buttons["Shut down"])
-click("Run shell command")
+assert(#selects == 4 and selects[4].opts.value == "lock")
+assert(not buttons["Run shell command"] and not buttons["Shut down"], "options must not be form rows")
+choose(4, "command")
 click("Save")
 assert(#writes == 1 and hasText("single-line shell command"))
 for _, opts in ipairs(inputs) do
@@ -67,8 +77,7 @@ assert(#writes == 2)
 saved = assert(Schedule.decode(writes[2]["idle.triggers"]))
 assert(saved[2].action == "command" and saved[2].command == "printf '%s' 'a:b'")
 
-click("Shell command  ▾")
-click("Shut down")
+choose(2, "shutdown")
 click("On") -- master default is still off
 click("Save")
 assert(#writes == 2 and buttons["Save schedule"] and hasText("Enable automatic shutdown?"))
@@ -85,9 +94,7 @@ assert(hasText("Triggers  9 / 10") and buttons["Add trigger"][1].enabled)
 width, height = 640, 460
 assert(resize)(width, height)
 assert(buttons["Add trigger"][1].enabled)
-click("Lock  ▾")
-assert(buttons["Run command"] and not buttons["Run shell command"])
-assert(2 * buttons["Run command"][1].width + 8 <= 413)
-click("Run command")
-assert(buttons["Command  ▾"])
+assert(selects[1].items[5].label == "Run command" and selects[1].opts.width < 190)
+choose(1, "command")
+assert(selects[1].opts.value == "command")
 print("idle settings UI: ok")

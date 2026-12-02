@@ -200,11 +200,9 @@ local function openWindow(view, shell)
     problems = nil,
     note = nil,
     noteWarn = false,
-    expanded = nil,
     customField = nil,
     confirmClose = false,
     confirmIdleShutdown = false,
-    idleMenu = nil,
     revealTrigger = nil,
     selectedPlaceKey = nil,
     addingCol = nil,
@@ -427,9 +425,7 @@ local function openWindow(view, shell)
       return
     end
     state.saved, state.draft = copyMap(data), data
-    state.idleMenu = nil
     state.problems = nil
-    state.expanded = nil
     local current = shell.preferences and shell.preferences()
     state.note = current and current.colorsPending and "Saved. Restart ht-shell to apply colors."
       or "Saved and applied."
@@ -833,68 +829,26 @@ local function openWindow(view, shell)
       local activeKey = (rawStr ~= "" and rawStr) or inheritedKey or ""
       local activeHex = (activeKey ~= "" and colors[activeKey]) or colors.transparent
       local activeLabel = labelByKey[activeKey] or (activeKey ~= "" and activeKey or "None")
-      local display = (isOptional and rawStr == "" and inheritedKey)
-        and ("Default · " .. activeLabel) or activeLabel
-      local expanded = state.expanded == field.id
-
-      local hasSwatch = type(row.right.swatch) == "function"
-      if hasSwatch then
-        row.right:swatch(activeHex, { width = 34, height = 34, hex_only = true })
+      local options = {}
+      if isOptional and inheritedKey then
+        local inheritedLabel = labelByKey[inheritedKey] or inheritedKey
+        options[#options + 1] = { value = "", label = "Default · " .. inheritedLabel }
       end
-      row.right:button(display .. (expanded and "  ▴" or "  ▾"), {
-        width = hasSwatch and (CTRL_W - 42) or CTRL_W, height = 34,
-        variant = "secondary",
-        alignLeft = true,
-        onClick = function()
-          state.expanded = not expanded and field.id or nil
+      if not labelByKey[rawStr] and not (isOptional and inheritedKey and rawStr == "") then
+        options[#options + 1] = { value = rawStr, label = activeLabel }
+      end
+      for _, item in ipairs(vars) do
+        options[#options + 1] = { value = item.key, label = item.label }
+      end
+
+      row.right:swatch(activeHex, { width = 34, height = 34, hex_only = true })
+      row.right:select(options, {
+        width = CTRL_W - 42, height = 34, value = rawStr,
+        onChange = function(key)
+          setDraft(field, key)
           paint(formOffsetFn())
         end,
       })
-
-      if expanded then
-        if isOptional and inheritedKey then
-          local inhHex = colors[inheritedKey] or colors.transparent
-          local inhLabel = labelByKey[inheritedKey] or inheritedKey
-          local optRow = form:row()
-          local isDefault = rawStr == ""
-          local optHasSwatch = type(optRow.right.swatch) == "function"
-          if optHasSwatch then
-            optRow.right:swatch(inhHex, { width = 32, height = 32, hex_only = true })
-          end
-          optRow.right:button("Default (" .. inhLabel .. ")", {
-            width = optHasSwatch and (CTRL_W - 40) or CTRL_W, height = 32,
-            variant = isDefault and "secondary" or "ghost",
-            selected = isDefault,
-            alignLeft = true,
-            onClick = function()
-              setDraft(field, "")
-              state.expanded = nil
-              paint(formOffsetFn())
-            end,
-          })
-        end
-        for _, item in ipairs(vars) do
-          local optRow = form:row()
-          local selected = rawStr == item.key
-          local optHasSwatch = type(optRow.right.swatch) == "function"
-          if optHasSwatch then
-            optRow.right:swatch(colors[item.key] or colors.transparent, {
-              width = 32, height = 32, hex_only = true,
-            })
-          end
-          optRow.right:button(item.label, {
-            width = optHasSwatch and (CTRL_W - 40) or CTRL_W, height = 32,
-            variant = selected and "secondary" or "ghost",
-            selected = selected,
-            alignLeft = true,
-            onClick = function()
-              setDraft(field, item.key)
-              state.expanded = nil
-              paint(formOffsetFn())
-            end,
-          })
-        end
-      end
       return
     end
 
@@ -940,62 +894,32 @@ local function openWindow(view, shell)
           })
         end
       else
-        local expanded = state.expanded == field.id
-        local rawStr = tostring(raw)
-        local matched = false
-        local display = rawStr ~= "" and rawStr or "Choose..."
+        local rawStr = tostring(raw or "")
+        local options, matched = {}, false
         for _, item in ipairs(items) do
-          if item[1] == rawStr then
-            display = item[2]
-            matched = true
-            break
-          end
+          options[#options + 1] = { value = item[1], label = item[2] }
+          if item[1] == rawStr then matched = true end
         end
         local isCustom = allowCustom and ((not matched and rawStr ~= "") or state.customField == field.id)
-        if isCustom then
-          display = "Custom command"
+        local custom = {}
+        if allowCustom then
+          options[#options + 1] = { value = custom, label = "Custom command…" }
         end
-        row.right:button(display .. (expanded and "  ▴" or "  ▾"), {
-          width = CTRL_W, height = 34,
-          variant = "secondary",
-          alignLeft = true,
-          onClick = function()
-            state.expanded = not expanded and field.id or nil
+        if not matched and not isCustom then
+          table.insert(options, 1, { value = rawStr, label = rawStr ~= "" and rawStr or "Choose…" })
+        end
+        row.right:select(options, {
+          width = CTRL_W, height = 34, value = isCustom and custom or rawStr,
+          onChange = function(value)
+            if value == custom then
+              state.customField = field.id
+            else
+              if state.customField == field.id then state.customField = nil end
+              setDraft(field, value)
+            end
             paint(formOffsetFn())
           end,
         })
-        if expanded then
-          for _, item in ipairs(items) do
-            local optRow = form:row()
-            local selected = not (state.customField == field.id) and item[1] == rawStr
-            optRow.right:button(item[2], {
-              width = CTRL_W, height = 32,
-              variant = selected and "secondary" or "ghost",
-              selected = selected,
-              alignLeft = true,
-              onClick = function()
-                if state.customField == field.id then state.customField = nil end
-                setDraft(field, item[1])
-                state.expanded = nil
-                paint(formOffsetFn())
-              end,
-            })
-          end
-          if allowCustom then
-            local customOptRow = form:row()
-            customOptRow.right:button("Custom command...", {
-              width = CTRL_W, height = 32,
-              variant = isCustom and "secondary" or "ghost",
-              selected = isCustom,
-              alignLeft = true,
-              onClick = function()
-                state.customField = field.id
-                state.expanded = nil
-                paint(formOffsetFn())
-              end,
-            })
-          end
-        end
         if isCustom then
           local cmdRow = form:row()
           cmdRow.left:text("Command", {
@@ -1076,7 +1000,11 @@ local function openWindow(view, shell)
     local compact = form.width < 500
     local delayWidth, toggleWidth = compact and 72 or 96, compact and 50 or 56
     local actionWidth = math.min(224, form.width - delayWidth - toggleWidth - 156)
-    local menuWidth = math.min(224, math.floor((form.width - 8) / 2))
+    local actions = {}
+    for _, option in ipairs(spec.options) do
+      local label = option[1] == "command" and actionWidth < 190 and "Run command" or option[2]
+      actions[#actions + 1] = { value = option[1], label = label }
+    end
     local n, reveal = preceding, nil
     local function nextRow()
       n = n + 1
@@ -1093,7 +1021,7 @@ local function openWindow(view, shell)
       variant = "secondary", onClick = function()
         rows[#rows + 1] = { after = "300", action = "lock", enabled = true }
         change()
-        state.idleMenu, state.revealTrigger = nil, #rows
+        state.revealTrigger = #rows
         paint(offsetFn())
       end,
     })
@@ -1110,13 +1038,12 @@ local function openWindow(view, shell)
         onChange = function(value) trigger.after = value; change() end,
       })
       row.left:text("s", { role = "caption", color = tone })
-      local label = "Choose action"
-      for _, option in ipairs(spec.options) do if trigger.action == option[1] then label = option[2]; break end end
-      if trigger.action == "command" then label = actionWidth < 190 and "Command" or "Shell command" end
-      local expanded = state.idleMenu == index
-      row.right:button(label .. (expanded and "  ▴" or "  ▾"), { width = actionWidth, height = 34,
-        alignLeft = true, variant = "secondary", onClick = function()
-          state.idleMenu = not expanded and index or nil
+      row.right:select(actions, { width = actionWidth, height = 34, value = trigger.action,
+        onChange = function(action)
+          if action == trigger.action then return end
+          trigger.action = action
+          change()
+          state.revealTrigger = index
           paint(offsetFn())
         end,
       })
@@ -1130,26 +1057,8 @@ local function openWindow(view, shell)
       row.right:button("Remove", { width = 88, height = 34, variant = "ghost", onClick = function()
         table.remove(rows, index)
         change()
-        state.idleMenu = nil
         paint(offsetFn())
       end })
-      if expanded then
-        local menu
-        for position, option in ipairs(spec.options) do
-          if position % 2 == 1 then menu = nextRow().right end
-          local action, title = option[1], option[2]
-          if action == "command" and menuWidth < 213 then title = "Run command" end
-          menu:button(title, { width = menuWidth, height = 32, alignLeft = true,
-            variant = "secondary", selected = action == trigger.action, onClick = function()
-              trigger.action = action
-              change()
-              state.idleMenu, state.revealTrigger = nil, index
-              paint(offsetFn())
-            end,
-          })
-        end
-        reveal = n
-      end
       if trigger.action == "command" then
         local command = nextRow()
         command.left:text("Shell command", { role = "caption", color = tone })
@@ -1351,7 +1260,6 @@ local function openWindow(view, shell)
         onClick = function()
           if state.category == cat then return end
           state.category = cat
-          state.expanded = nil
           state.customField = nil
           state.fontPicker = false
           state.iconPicker = nil
@@ -1449,9 +1357,7 @@ local function openWindow(view, shell)
           onClick = function()
             if chosen == i then return end
             state.selected[state.category] = i
-            state.expanded = nil
             state.customField = nil
-            state.idleMenu = nil
             state.fontPicker = false
             state.iconPicker = nil
             state.addingCol = nil
@@ -1592,9 +1498,7 @@ local function openWindow(view, shell)
               state.draft[f.id] = nil
             end
           end
-          state.expanded = nil
           state.customField = nil
-          state.idleMenu = nil
           state.note = nil
           state.noteWarn = false
           paint(activeForm and activeForm:getOffset() or 1)
