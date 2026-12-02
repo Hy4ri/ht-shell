@@ -763,7 +763,13 @@ local function make(ctx, parent, root, extra)
         if owner._nav == nav then owner._nav = nil end
       end] = scope
     end
-    if not toolkit or not body then return end
+    if not toolkit or not body then
+      local visible = math.min(count, math.ceil(height / math.max(1, stride)) + 1)
+      for i = 1, visible do
+        render(make(ctx, nil, owner, { kind = "row", gap = gap, gridNav = nav }), i)
+      end
+      return
+    end
     local contentW = width - 12
     list = Modal.scrollList(toolkit, body, {
       width = width, content_width = contentW, height = height, gap = gap,

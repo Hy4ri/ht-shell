@@ -35,13 +35,20 @@ return {
     height = 480,
     placement = "center",
     open = function(view, shell)
+      local COLS = 8
+      local TILE = 40
+      local GAP = 6
       local emoji = shell.emoji or {}
-      local list
+      local results
       local painting = false
+      local function pick(entry)
+        if emoji.copy then emoji.copy(entry) end
+        if shell.panel and shell.panel.close then shell.panel.close() end
+      end
       local function paint(query)
         if painting then return end
         painting = true
-        list:clear()
+        results:clear()
         local rows = {}
         if query and query ~= "" and emoji.search then
           rows = emoji.search(query) or {}
@@ -50,23 +57,37 @@ return {
           if #rows == 0 and emoji.all then rows = emoji.all() or {} end
         end
         if #rows == 0 then
-          list:text("No matching emoji", { role = "caption" })
+          results:text("No matching emoji", { role = "caption" })
         else
-          for i, entry in ipairs(rows) do
-            if i > 60 then break end
-            local glyph = entry.e or entry.emoji or entry.char or entry[1] or "?"
-            local name = entry.n or entry.name or ""
-            local label = name ~= "" and (glyph .. "  " .. name) or glyph
-            list:button(label, {
-              alignLeft = true,
-              onClick = function()
-                if emoji.copy then emoji.copy(entry) end
-                if shell.panel and shell.panel.close then shell.panel.close() end
+          results:scrollRows(math.ceil(#rows / COLS), {
+            width = 388,
+            height = 360,
+            rowHeight = TILE,
+            gap = GAP,
+            nav = {
+              cols = COLS,
+              count = #rows,
+              onActivate = function(index)
+                local entry = rows[index]
+                if entry then pick(entry) end
               end,
-            })
-          end
+            },
+          }, function(row, index)
+            for i = (index - 1) * COLS + 1, math.min(index * COLS, #rows) do
+              local entry = rows[i]
+              local glyph = entry.e or entry.emoji or entry.char or entry[1] or "?"
+              row:button(glyph, {
+                variant = "default",
+                alignLeft = false,
+                width = TILE,
+                height = TILE,
+                navIndex = i,
+                onClick = function() pick(entry) end,
+              })
+            end
+          end)
         end
-        list:relayout()
+        results:relayout()
         painting = false
       end
       view:input({
@@ -75,7 +96,7 @@ return {
         autofocus = true,
         onChange = function(txt) paint(txt) end,
       })
-      list = view:scroll({ width = 388, height = 360, gap = 4, nav = true })
+      results = view:column()
       paint("")
     end,
   },

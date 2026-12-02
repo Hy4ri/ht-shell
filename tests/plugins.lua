@@ -798,8 +798,9 @@ do
       copy = function(entry) copied = entry end,
     },
   })
-  local grinBtn = findBtn(eView, "😀  grinning face")
-  assert(grinBtn, "emoji panel renders glyph + name from e/n fields")
+  local grinBtn = findBtn(eView, "😀")
+  assert(grinBtn and grinBtn.props.label == "😀", "emoji panel renders glyph-only square tile")
+  assert(not findBtn(eView, "grinning face"), "emoji panel omits text label")
   assert(not findBtn(eView, "?"), "emoji panel must not render ? fallback")
   grinBtn.props.onClick()
   assertEq(copied and copied.e, "😀", "emoji panel click copies entry")
@@ -1466,11 +1467,12 @@ do
   assert(press(wpView, Modal.KEY.RETURN), "wallpaper RETURN applies selected tile")
   assert(wpApplied == "/w/6.png" and wpClosed == 1, "wallpaper applies #6 and closes")
 
-  -- Emoji: arrow navigation + Enter copies and closes.
+  -- Emoji: 2D grid arrow navigation + Enter copies and closes.
   local emoji = assert(loadfile("plugins/emoji/init.lua"))().panel
   local emojiView = Controls.view({}, nil)
   local emojiCopied, emojiClosed = nil, 0
-  local emojis = { { e = "😀", n = "grin" }, { e = "🔥", n = "fire" } }
+  local emojis = {}
+  for i = 1, 10 do emojis[i] = { e = tostring(i), n = "emoji " .. i } end
   emoji.open(emojiView, {
     emoji = {
       recents = function() return emojis end,
@@ -1478,9 +1480,11 @@ do
     },
     panel = { close = function() emojiClosed = emojiClosed + 1 end },
   })
-  assert(press(emojiView, Modal.KEY.DOWN), "emoji DOWN moves to second item")
+  assert(press(emojiView, Modal.KEY.RIGHT), "emoji RIGHT moves to col 2")
+  assert(press(emojiView, Modal.KEY.DOWN), "emoji DOWN moves down one row (+8 -> #10)")
+  assert(press(emojiView, Modal.KEY.LEFT), "emoji LEFT moves to #9")
   assert(press(emojiView, Modal.KEY.KP_ENTER), "emoji KP_ENTER copies selected item")
-  assert(emojiCopied == emojis[2] and emojiClosed == 1, "emoji copies and closes")
+  assert(emojiCopied == emojis[9] and emojiClosed == 1, "emoji copies #9 and closes")
 
   -- Power: arrow navigation + Enter runs action and closes.
   local power = assert(loadfile("plugins/power/init.lua"))().panel
