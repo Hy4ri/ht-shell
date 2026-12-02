@@ -1634,6 +1634,7 @@ do
     if record then
       function builder:color(fn) record.fill = fn; return self end
       function builder:border_color(fn) record.border = fn; return self end
+      function builder:size(size) record.size = size; return self end
     end
     return builder
   end
@@ -1642,7 +1643,8 @@ do
       return ("#%02x%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5),
         math.floor(b * 255 + 0.5), math.floor(a * 255 + 0.5))
     end,
-    dynamic_size = function() end, font_size = function() end, vec2 = function() end,
+    dynamic_size = function(_, _, w, h) return { w = w, h = h } end,
+    font_size = function() end, vec2 = function() end,
     HT_POSITION_FLAG_LEFT = 1, HT_POSITION_FLAG_VCENTER = 2, Animation = {},
     RowLayoutBuilder = { begin = function() return paintBuilder() end },
     TextBuilder = { begin = function() return paintBuilder() end },
@@ -1656,6 +1658,9 @@ do
   local accent, surface = palette.accent_bg .. "ff", palette.surface .. "ff"
   powerView = Controls.view({ ht = toolkit }, nil)
   power.open(powerView, powerShell)
+  assertEq(power.width, 462, "the centered panel fits six wider buttons")
+  assertEq(paints[1].size.w, 64, "power buttons are 64 px wide")
+  assertEq(paints[1].size.h, 56, "power buttons are 56 px tall")
   assertEq(paints[1].fill(), accent, "focused Lock uses the selected fill")
   assertEq(paints[1].border(), accent, "focused Lock uses the selected border")
   assert(press(powerView, Modal.KEY.RIGHT) and press(powerView, Modal.KEY.RIGHT))
