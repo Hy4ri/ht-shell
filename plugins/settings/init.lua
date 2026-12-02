@@ -129,7 +129,7 @@ local function paintMinimal(view, shell, draft, problems, note)
   local bad = {}
   for _, problem in ipairs(problems or {}) do bad[problem.id] = problem end
   for _, field in ipairs(prefs and prefs.fields or {}) do
-    if shown(field, problems) then
+    if field.rule ~= "idle-triggers" and shown(field, problems) then
       local raw = draft[field.id]
       if raw == nil then raw = field.base or "" end
       local problem = bad[field.id]
@@ -203,6 +203,9 @@ local function openWindow(view, shell)
     expanded = nil,
     customField = nil,
     confirmClose = false,
+    confirmIdleShutdown = false,
+    idleMenu = nil,
+    revealTrigger = nil,
     selectedPlaceKey = nil,
     addingCol = nil,
     formOffset = 1,
@@ -364,7 +367,7 @@ local function openWindow(view, shell)
 
   local paint
 
-  local function saveChanges()
+  local function saveChanges(confirmedShutdown)
     local prefs = shell.preferences and shell.preferences()
     if not prefs or not prefs.validate then
       state.note = "Not saved. Settings are not loaded."
@@ -386,6 +389,7 @@ local function openWindow(view, shell)
           state.category = where.category
           state.selected[where.category] = where.group
           if firstId:match("^colors%.") then errorOffset = where.row + 1 end
+          if firstId == "idle.triggers" then state.revealTrigger = found and found[1].row end
         end
       end
       paint(errorOffset)
@@ -397,7 +401,17 @@ local function openWindow(view, shell)
       paint(state.formOffset)
       return
     end
-    local saved, saveErr, firstSaveId, saveProblems = shell.saveSettings(state.draft)
+    if confirmedShutdown ~= true and prefs.idleTriggers and prefs.idleTriggers.confirmShutdown(state.draft, state.saved) then
+      state.confirmIdleShutdown = true
+      paint(state.formOffset)
+      return
+    end
+    local data = copyMap(state.draft)
+    if data["idle.triggers"] and prefs.idleTriggers then
+      data["idle.triggers"] = prefs.idleTriggers.sortDraft(data["idle.triggers"])
+      if data["idle.triggers"] == prefs.fieldById["idle.triggers"].base then data["idle.triggers"] = nil end
+    end
+    local saved, saveErr, firstSaveId, saveProblems = shell.saveSettings(data)
     if not saved then
       state.problems = saveProblems
       state.note = "Not saved. " .. tostring(saveErr)
@@ -412,7 +426,8 @@ local function openWindow(view, shell)
       paint(1)
       return
     end
-    state.saved = copyMap(state.draft)
+    state.saved, state.draft = copyMap(data), data
+    state.idleMenu = nil
     state.problems = nil
     state.expanded = nil
     local current = shell.preferences and shell.preferences()
@@ -1054,6 +1069,104 @@ local function openWindow(view, shell)
     end
   end
 
+  local function paintIdleTriggers(head, form, prefs, problem, offsetFn, preceding)
+    local field, spec = prefs.fieldById["idle.triggers"], prefs.idleTriggers
+    local rows, err = spec.decode(state.draft[field.id])
+    if not rows then rows = {} end
+    local compact = form.width < 500
+    local delayWidth, toggleWidth = compact and 72 or 96, compact and 50 or 56
+    local actionWidth = math.min(224, form.width - delayWidth - toggleWidth - 156)
+    local menuWidth = math.min(224, math.floor((form.width - 8) / 2))
+    local n, reveal = preceding, nil
+    local function nextRow()
+      n = n + 1
+      return form:row()
+    end
+    local function change()
+      setDraft(field, spec.encode(rows))
+      local keep = {}
+      for _, p in ipairs(state.problems or {}) do if p.id ~= field.id then keep[#keep + 1] = p end end
+      state.problems = keep
+    end
+    head.left:text(("Triggers  %d / %d"):format(#rows, spec.limit), { role = "heading" })
+    head.right:button("Add trigger", { width = 140, height = 34, enabled = #rows < spec.limit,
+      variant = "secondary", onClick = function()
+        rows[#rows + 1] = { after = "300", action = "lock", enabled = true }
+        change()
+        state.idleMenu, state.revealTrigger = nil, #rows
+        paint(offsetFn())
+      end,
+    })
+    if #rows == 0 then
+      nextRow().left:text(err or "No triggers. Add one to run an action after inactivity.", { role = "caption" })
+    end
+    for index, trigger in ipairs(rows) do
+      local row = nextRow()
+      if state.revealTrigger == index then reveal = n end
+      local invalid = problem and problem.row == index
+      local tone = invalid and warnColor() or (trigger.enabled and colors.fg or colors.muted)
+      row.left:text("At", { role = "body", color = tone })
+      row.left:input({ width = delayWidth, height = 34, value = trigger.after, placeholder = "Seconds",
+        onChange = function(value) trigger.after = value; change() end,
+      })
+      row.left:text("s", { role = "caption", color = tone })
+      local label = "Choose action"
+      for _, option in ipairs(spec.options) do if trigger.action == option[1] then label = option[2]; break end end
+      if trigger.action == "command" then label = actionWidth < 190 and "Command" or "Shell command" end
+      local expanded = state.idleMenu == index
+      row.right:button(label .. (expanded and "  ▴" or "  ▾"), { width = actionWidth, height = 34,
+        alignLeft = true, variant = "secondary", onClick = function()
+          state.idleMenu = not expanded and index or nil
+          paint(offsetFn())
+        end,
+      })
+      row.right:button(trigger.enabled and "On" or "Off", { width = toggleWidth, height = 34,
+        variant = "secondary", selected = trigger.enabled, onClick = function()
+          trigger.enabled = not trigger.enabled
+          change()
+          paint(offsetFn())
+        end,
+      })
+      row.right:button("Remove", { width = 88, height = 34, variant = "ghost", onClick = function()
+        table.remove(rows, index)
+        change()
+        state.idleMenu = nil
+        paint(offsetFn())
+      end })
+      if expanded then
+        local menu
+        for position, option in ipairs(spec.options) do
+          if position % 2 == 1 then menu = nextRow().right end
+          local action, title = option[1], option[2]
+          if action == "command" and menuWidth < 213 then title = "Run command" end
+          menu:button(title, { width = menuWidth, height = 32, alignLeft = true,
+            variant = "secondary", selected = action == trigger.action, onClick = function()
+              trigger.action = action
+              change()
+              state.idleMenu, state.revealTrigger = nil, index
+              paint(offsetFn())
+            end,
+          })
+        end
+        reveal = n
+      end
+      if trigger.action == "command" then
+        local command = nextRow()
+        command.left:text("Shell command", { role = "caption", color = tone })
+        command.right:input({ width = math.min(440, form.width - 152), height = 34, value = trigger.command or "",
+          placeholder = "Command to run as your user", onChange = function(value) trigger.command = value; change() end,
+        })
+        if state.revealTrigger == index then reveal = n end
+      end
+      if invalid then
+        nextRow().left:text(problem.message, { role = "caption", color = warnColor(), clamp = form.width - 16 })
+        if state.revealTrigger == index then reveal = n end
+      end
+    end
+    state.revealTrigger = nil
+    return reveal
+  end
+
   local function paintPluginsPane(pane, plugins, chosenIdx, contentH)
     local order = plugins and plugins.order or {}
     local byId = plugins and plugins.byId or {}
@@ -1177,6 +1290,7 @@ local function openWindow(view, shell)
       variant = "ghost",
       onClick = function()
         if hasChanges(state.draft, state.saved) and not state.confirmClose then
+          state.confirmIdleShutdown = false
           state.confirmClose = true
           paint(state.formOffset)
           return
@@ -1184,6 +1298,21 @@ local function openWindow(view, shell)
         if shell.panel and shell.panel.close then shell.panel.close("settings") end
       end,
     })
+
+    if state.confirmIdleShutdown then
+      view:separator()
+      view:spacer(24)
+      view:text("Enable automatic shutdown?", { role = "heading" })
+      view:text("This can power off your computer while you are away. Saving does not shut it down now.", { role = "caption" })
+      view:spacer(8)
+      local confirmation = view:split(40, 10)
+      confirmation.left:button("Keep editing", { width = 136, height = 36, variant = "secondary",
+        onClick = function() state.confirmIdleShutdown = false; paint(state.formOffset) end })
+      confirmation.left:button("Save schedule", { width = 172, height = 36, variant = "danger",
+        onClick = function() state.confirmIdleShutdown = false; saveChanges(true) end })
+      if view.relayout then view:relayout() end
+      return
+    end
 
     if state.confirmClose then
       view:separator()
@@ -1322,6 +1451,7 @@ local function openWindow(view, shell)
             state.selected[state.category] = i
             state.expanded = nil
             state.customField = nil
+            state.idleMenu = nil
             state.fontPicker = false
             state.iconPicker = nil
             state.addingCol = nil
@@ -1378,6 +1508,35 @@ local function openWindow(view, shell)
 
         if activeGroupObj.layoutEditor then
           paintPositions(pane, prefs, contentH)
+        elseif activeGroupObj.idleEditor then
+          -- Keep Add visible; at minimum height, scroll the general controls
+          -- with the triggers so more than one trigger row can fit.
+          local fixedHeight = ROW_H * 2
+          local pinControls = contentH - fixedHeight - 40 - GAP * 2 >= ROW_H * 4
+          local function paintIdleControls(form, offsetFn)
+            local count = 0
+            for _, field in ipairs(activeGroupObj.fields) do
+              if field.rule ~= "idle-triggers" then
+                paintFieldRow(form, field, bad, offsetFn, prefs)
+                count = count + 1
+              end
+            end
+            return count
+          end
+          if pinControls then
+            local fixed = pane:form({ width = PANE_W, height = fixedHeight, rowHeight = ROW_H })
+            paintIdleControls(fixed, function() return state.formOffset end)
+            fixed:finish(1)
+          end
+          local head = pane:split(40, 8)
+          local listH = contentH - 40 - GAP - (pinControls and (fixedHeight + GAP) or 0)
+          local form = pane:form({ width = PANE_W, height = math.max(ROW_H, listH), rowHeight = ROW_H })
+          activeForm = form
+          local function offsetFn() return form:getOffset() end
+          local preceding = pinControls and 0 or paintIdleControls(form, offsetFn)
+          local reveal = paintIdleTriggers(head, form, prefs, bad["idle.triggers"], offsetFn, preceding)
+          form:finish(state.formOffset)
+          if reveal and form.reveal then form:reveal(reveal) end
         else
           local form = pane:form({ width = PANE_W, height = contentH, rowHeight = ROW_H })
           activeForm = form
@@ -1435,6 +1594,7 @@ local function openWindow(view, shell)
           end
           state.expanded = nil
           state.customField = nil
+          state.idleMenu = nil
           state.note = nil
           state.noteWarn = false
           paint(activeForm and activeForm:getOffset() or 1)
@@ -1445,7 +1605,7 @@ local function openWindow(view, shell)
     footer.right:button("Save", {
       width = 104, height = 34,
       variant = dirty and "primary" or "secondary",
-      onClick = saveChanges,
+      onClick = function() saveChanges(false) end,
     })
 
     if view.relayout then view:relayout() end

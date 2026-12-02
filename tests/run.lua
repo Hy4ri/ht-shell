@@ -387,6 +387,7 @@ local function testApp()
       configure = function(...) note("configure " .. name, ...) end,
       subscribe = function(fn) fn({}) end }
   end
+  require("lib.idle").startActions = function(...) note("idle actions", ...) end
   local hypr = require("lib.hypr")
   hypr.state = { focused = "second" }
   require("lib.nightlight").reapply = function() note("reapply") end
@@ -465,7 +466,8 @@ local function testApp()
     eq(calls[i][2], name == "audio" and app.ctx or backend)
   end
   for i, name in ipairs(views) do eq(calls[#names + i][1], "new " .. name) end
-  eq(#calls, #names + #views + 3) -- two wallpapers, one allowed bar; media initialized once
+  eq(#calls, #names + #views + 4) -- two wallpapers, one allowed bar, then idle actions
+  eq(calls[#calls][1], "idle actions"); eq(calls[#calls][2], backend); eq(calls[#calls][3], c.idle)
   assert(app.bars.first and app.wallpapers.first and app.wallpapers.second)
   eq(app.bars.second, nil)
   eq(app.outputConnection, connection)

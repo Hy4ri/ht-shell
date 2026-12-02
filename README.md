@@ -21,6 +21,41 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
   notifications, including history and Do Not Disturb. Set
   `notifications = { system_alerts = false }` to turn these alerts off.
 
+## Idle actions
+
+In **Settings → Shell → Idle actions**, edit up to **10** triggers. Each row has
+its own delay in seconds, action, and On/Off switch. Choices are **Lock**, **Dim**,
+**Sleep**, **Shut down**, or **Run shell command**. The starter schedule locks at
+**5 minutes**, dims to **20%** at **10 minutes**, and sleeps at **30 minutes**.
+Automation is off until you enable it. To lock and dim without sleeping, turn off
+or remove the Sleep row. Enabling a Shut down trigger requires confirmation when saving.
+
+The equivalent Lua configuration:
+
+```lua
+idle = {
+  enabled = true,
+  dim_percent = 20,
+  triggers = {
+    { after = 300, action = "lock" },
+    { after = 600, action = "dim" },
+    { after = 1800, action = "sleep", enabled = false },
+    { after = 1200, action = "command", command = "notify-send 'Still idle'" },
+  },
+},
+```
+
+`after` is 1–86400 whole seconds. Triggers run once per uninterrupted idle period,
+in time order, with list order breaking ties. Input resets the timers and restores
+temporary brightness on supported displays without unlocking the session. Keep
+Awake and compositor idle inhibitors block all triggers. Sleep only runs when
+Hyprland has already confirmed the session is locked, so put Lock earlier. Logind
+handles power permissions and inhibitors. The policy sends at most one power
+request (Sleep or Shut down) in an idle period and stops that batch once it does.
+Put commands before a power action scheduled for the same second. Commands run
+as your user.
+Disable any overlapping hypridle rules before enabling this policy.
+
 ## Settings
 
 Run `./plugins/settings/settings.lua`, or bind it in Hyprland. The settings plugin opens one panel. Edit a

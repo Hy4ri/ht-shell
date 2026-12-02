@@ -35,6 +35,7 @@ local panelOpen = false
 local lastSig = nil
 local listeners = {}
 local savedBeforeDim = {}
+local idleDim = nil
 
 local function clamp(n, lo, hi)
   if n < lo then return lo end
@@ -384,11 +385,15 @@ function M.minPercent()
 end
 
 local function writeBacklight(d, raw)
+  local key = d.id or d.device
   if d.path and writeFile(d.path .. "/brightness", raw) then
+    if backlightWriteTimers[key] then
+      backlightWriteTimers[key]:cancel()
+      backlightWriteTimers[key], pendingBacklightRaw[key] = nil, nil
+    end
     return true
   end
   if not safeName(d.device) then return false end
-  local key = d.id or d.device
   if backend and backend.add_timer then
     pendingBacklightRaw[key] = raw
     if not backlightWriteTimers[key] then
@@ -417,15 +422,14 @@ local function writeBacklight(d, raw)
   return ok == true or ok == 0
 end
 
-local function writeDdc(d)
+local function writeDdc(d, raw)
   local bus = d.bus
   local function flush()
     ddcWriteTimers[bus] = nil
-    local targetVal = d.current
     local cmd = string.format(
       "ddcutil --bus %d --skip-ddc-checks --noverify setvcp 10 %d >/dev/null 2>&1 &",
       bus,
-      targetVal
+      raw
     )
     os.execute(cmd)
   end
@@ -443,25 +447,62 @@ local function writeDdc(d)
   return true
 end
 
-function M.setPercent(target, pct)
-  local d = type(target) == "table" and target or M.find(target)
-  if not d or not d.max or d.max <= 0 or (d.kind == "ddc" and cfg.ddc == false) then return false end
+local function setRaw(d, raw, pct)
+  local ok
+  if d.kind == "backlight" then ok = writeBacklight(d, raw)
+  elseif d.kind == "ddc" and cfg.ddc ~= false then ok = writeDdc(d, raw) end
+  if not ok then return false end
+  d.current = raw
+  d.percent = pct or toPercent(raw, d.max)
+  emit(false)
+  return true
+end
 
+local function asRaw(d, pct)
   local minPct = d.kind == "backlight" and M.minPercent() or 0
   local clamped = clamp(math.floor((tonumber(pct) or 0) + 0.5), minPct, 100)
-  local raw = clamp(math.floor(d.max * clamped / 100 + 0.5), minPct > 0 and 1 or 0, d.max)
+  return clamp(math.floor(d.max * clamped / 100 + 0.5), minPct > 0 and 1 or 0, d.max), clamped
+end
 
-  d.current = raw
-  d.percent = clamped
-  emit(false)
+function M.setPercent(target, pct)
+  local d = type(target) == "table" and target or M.find(target)
+  if not d or not d.max or d.max <= 0 then return false end
+  if idleDim and d.id then idleDim[d.id] = nil end
+  return setRaw(d, asRaw(d, pct))
+end
 
-  if d.kind == "backlight" then
-    writeBacklight(d, raw)
-    return true
-  elseif d.kind == "ddc" then
-    return writeDdc(d)
+-- A separate snapshot from manual dim: preserve exact hardware values, skip
+-- displays already darker, and give user brightness changes priority.
+function M.beginIdleDim(pct)
+  if idleDim then return idleDim end
+  M.refreshSysfs()
+  local saved = {}
+  idleDim = saved
+  for _, d in ipairs(state.displays) do
+    if d.id and d.current and d.max and d.max > 0 then
+      local raw = asRaw(d, pct)
+      local previous = pendingBacklightRaw[d.id] or d.current
+      if previous > raw and setRaw(d, raw) then
+        saved[d.id] = { previous = previous, dimmed = raw, max = d.max }
+      end
+    end
   end
-  return false
+  return saved
+end
+
+function M.endIdleDim(saved)
+  if idleDim ~= saved then return end
+  idleDim = nil
+  M.refreshSysfs()
+  for id, entry in pairs(saved) do
+    local d = M.find(id)
+    if d and d.max == entry.max then
+      local current = pendingBacklightRaw[id] or d.current
+      if current == entry.dimmed or (d.kind == "ddc" and ddcWriteTimers[d.bus]) then
+        setRaw(d, entry.previous)
+      end
+    end
+  end
 end
 
 function M.adjust(target, delta)

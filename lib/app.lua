@@ -297,7 +297,7 @@ function M.start(ht, backend, config, trace, preferences)
     for _, entry in ipairs({
       {"weather", weather}, {"prayers", prayers}, {"nightlight", nightlight},
       {"clipboard", clipboard}, {"emoji", emoji}, {"launcher", launcher},
-      {"notifications", notifications}, {"audio", audio}, {"brightness", brightness},
+      {"notifications", notifications}, {"audio", audio}, {"brightness", brightness}, {"idle", idle},
     }) do
       local name, service = table.unpack(entry)
       if changed(old[name], nextConfig[name]) then service.configure(nextConfig[name], old[name]) end
@@ -320,6 +320,17 @@ function M.start(ht, backend, config, trace, preferences)
   SystemFeedback.start(app, { audio = audio, brightness = brightness, network = network, bluetooth = bluetooth },
     function() return hypr.state and hypr.state.focused end)
   mountOutputs(app)
+  idle.startActions(backend, config.idle, {
+    lock = function()
+      if not app.lockScreen:canAuthenticate() then
+        util.log("warn", "idle: skipping automatic lock: authentication helper unavailable")
+      elseif not app.lock() then
+        util.log("warn", "idle: automatic lock request failed")
+      end
+    end,
+    dim = brightness.beginIdleDim,
+    restore = brightness.endIdleDim,
+  })
   return app
 end
 

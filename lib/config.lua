@@ -5,6 +5,7 @@ local util = require("lib.util")
 local theme = require("lib.theme")
 local Settings = require("lib.settings")
 local Plugin = require("lib.plugin")
+local IdleSchedule = require("lib.idle_schedule")
 local Rotation = require("lib.wallpaper_rotation")
 local ScreenPosition = require("lib.screen_position")
 
@@ -60,6 +61,11 @@ local function defaults()
     },
     panels = {},              -- [plugin id] = "bar" | "center"
     hypr = { poll_ms = 100 },
+    idle = {
+      enabled = false,    -- opt in after disabling any overlapping idle daemon
+      triggers = IdleSchedule.defaults(),
+      dim_percent = 20,
+    },
     audio = {
       poll_ms = 2000,
       panel_poll_ms = 1000,
@@ -256,6 +262,10 @@ local function load(configPath, settingsPath, activatePalette)
     util.log("warn", "notifications.toast_position %q invalid, using %s", tostring(config.notifications.toast_position), base.notifications.toast_position)
   end
   config.notifications.toast_position = toastPos
+
+  local triggers, triggerErr = IdleSchedule.normalize(config.idle.triggers)
+  if not triggers then util.log("warn", "idle triggers disabled: %s", triggerErr) end
+  config.idle = util.merge(config.idle, {triggers = IdleSchedule.ordered(triggers or {}, true)})
 
   local plugins = Plugin.load(config, { configPath = configPath })
 

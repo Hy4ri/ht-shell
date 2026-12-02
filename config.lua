@@ -26,6 +26,8 @@ local colors = require("colors")
 return {
   rounding = 8,
   -- panels = { volume = "bar", launcher = "center" }, -- override placement per panel
+  -- Opt in if no other daemon owns these actions. Seconds since last input.
+  -- idle = { enabled = true }, -- 5 min lock, 10 min dim, 30 min sleep
   wallpaper = {
     dir = "~/Pictures/wallpapers",
     path = "~/Pictures/wallpapers/cat_window_night.png",

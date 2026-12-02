@@ -60,6 +60,7 @@ fi
 
 build_c_helper unixsock "" "${1:-}"
 build_c_helper idle_inhibit "$WL_FLAGS" "${1:-}"
+build_c_helper idle_notify "$WL_FLAGS" "${1:-}"
 build_c_helper ctm "$WL_FLAGS" "${1:-}"
 build_c_helper auth "" "${1:-}"
 build_c_helper filewatch "" "${1:-}"
