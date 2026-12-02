@@ -34,6 +34,51 @@ return {
       if shell.notify then shell.notify("Prayers: refreshing...") end
     end,
   },
+  desktop = {
+    title = "Prayer Times",
+    icon = "prayer",
+    unframed = true,
+    width = 260,
+    height = 248,
+    min_width = 220,
+    min_height = 232,
+    setup = function(view, shell, _, bounds)
+      local prayers = shell.prayers or {}
+      local width = bounds and bounds.content_width or 236
+      view:bind(prayers, function(v, st)
+        st = st or {}
+        if st.ready and st.next_prayer then
+          local left = prayers.formatRemaining and prayers.formatRemaining(st.next_prayer.remaining_sec) or ""
+          v:text(tostring(st.next_prayer.name or "Next Prayer"), { font_pt = 27, clamp = width, clampHeight = 37, color = colors.active })
+          v:text(left ~= "" and ("in " .. left .. (st.next_prayer.tomorrow and "  ·  Tomorrow" or "")) or "", { color = colors.active, clamp = width })
+        elseif st.loading then
+          v:heading("Prayer Times", { clamp = width })
+          v:text("Loading prayer times...", { role = "caption", color = colors.muted, clamp = width })
+        elseif st.error then
+          v:heading("Prayer Times", { clamp = width })
+          v:text(tostring(st.error), { role = "caption", color = colors.warning, clamp = width })
+        else
+          v:heading("Prayer Times", { clamp = width })
+          v:text("No prayer times available", { role = "caption", color = colors.muted, clamp = width })
+        end
+
+        local list = st.prayers or {}
+        if #list > 0 then
+          local schedule = v:column({ gap = 3 })
+          for _, entry in ipairs(list) do
+            local formatted = (prayers.formatClock and entry.time)
+              and prayers.formatClock(entry.time, st.format_24h)
+              or tostring(entry.time or "--:--")
+            local color = entry.is_next and colors.active
+              or (entry.passed and colors.muted or colors.fg)
+            local row = schedule:row(8)
+            row:text(tostring(entry.name or entry.key or ""), { width = width // 2, role = "caption", color = color })
+            row:text(formatted, { width = width - width // 2 - 8, role = "caption", color = color })
+          end
+        end
+      end)
+    end,
+  },
   panel = {
     title = "Prayers",
     width = 380,

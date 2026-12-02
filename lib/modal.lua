@@ -225,16 +225,26 @@ function Modal.button(ht, label, opts)
   if hasText or not iconEl then
     local iconPad = iconEl and (iconPx + 18) or 0
     local clampW = (fill and 480 or w) - (alignLeft and 24 or 12) - iconPad
-    txt = ht.TextBuilder.begin()
-      :text(label)
-      :color(function()
-        if not enabled then return fgRest end
-        return (hovered or pressed or isFocused()) and fgHov or fgRest
-      end)
-      :font_size(opts.font_pt and ht.font_size(ht.HT_FONT_ABSOLUTE, opts.font_pt)
-        or ht.font_size(opts.font_size or (setPreview and ht.HT_FONT_SMALL) or ht.HT_FONT_TEXT))
-      :clamp_size(ht.vec2(math.max(24, clampW), h))
-      :commence()
+    local function buttonLabel(ink)
+      return ht.TextBuilder.begin():text(label):color(ink)
+        :font_size(opts.font_pt and ht.font_size(ht.HT_FONT_ABSOLUTE, opts.font_pt)
+          or ht.font_size(opts.font_size or (setPreview and ht.HT_FONT_SMALL) or ht.HT_FONT_TEXT))
+        :clamp_size(ht.vec2(math.max(24, clampW), h)):commence()
+    end
+    if opts.text_shadow and not (setPreview or alignLeft or iconEl) then
+      local ink = util.hex(ht, colors.bg_deep)
+      for x = -1, 1, 2 do
+        local edge = buttonLabel(function() return ink end)
+        edge:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+        edge:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+        edge:set_absolute_position(ht.vec2(x, 1))
+        box:add_child(edge)
+      end
+    end
+    txt = buttonLabel(function()
+      if not enabled then return fgRest end
+      return (hovered or pressed or isFocused()) and fgHov or fgRest
+    end)
     txt:set_position_mode(ht.HT_POSITION_ABSOLUTE)
     if setPreview then
       txt:set_position_flag(ht.HT_POSITION_FLAG_HCENTER | ht.HT_POSITION_FLAG_BOTTOM, true)
@@ -302,16 +312,19 @@ function Modal.text(ht, str, opts)
   local role = TEXT_ROLES[opts.role or "body"] or TEXT_ROLES.body
   local col = util.hex(ht, opts.color or role.color)
   local font = opts.font_size or ht[role.font] or ht.HT_FONT_TEXT
-  local b = ht.TextBuilder.begin()
-    :text(str or "")
-    :color(function() return col end)
-    :align(opts.align or ht.HT_FONT_ALIGN_LEFT)
-    :font_size(opts.font_pt and ht.font_size(ht.HT_FONT_ABSOLUTE, opts.font_pt) or ht.font_size(font))
-  if not opts.width and opts.fill ~= false then
-    b:size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0))
+  local function label(ink)
+    local b = ht.TextBuilder.begin()
+      :text(str or "")
+      :color(function() return ink end)
+      :align(opts.align or ht.HT_FONT_ALIGN_LEFT)
+      :font_size(opts.font_pt and ht.font_size(ht.HT_FONT_ABSOLUTE, opts.font_pt) or ht.font_size(font))
+    if not opts.width and opts.fill ~= false then
+      b:size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_AUTO, 1, 0))
+    end
+    if opts.clamp then b:clamp_size(opts.clamp) end
+    return b:commence()
   end
-  if opts.clamp then b:clamp_size(opts.clamp) end
-  local el = b:commence()
+  local el = label(col)
   if opts.width then
     local cell = ht.NullBuilder.begin()
       :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width, opts.height))
@@ -331,11 +344,25 @@ function Modal.text(ht, str, opts)
       mark:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
       cell:add_child(mark)
     end
+    local flags = opts.center and ht.HT_POSITION_FLAG_CENTER
+      or (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
+    local shadows
+    if opts.shadow then
+      shadows = {}
+      local ink = util.hex(ht, colors.bg_deep)
+      for x = -1, 1 do
+        local edge = label(ink)
+        edge:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+        edge:set_position_flag(flags, true)
+        edge:set_absolute_position(ht.vec2(x, x == 0 and -1 or 1))
+        cell:add_child(edge)
+        shadows[#shadows + 1] = edge
+      end
+    end
     el:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-    el:set_position_flag(opts.center and ht.HT_POSITION_FLAG_CENTER
-      or (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER), true)
+    el:set_position_flag(flags, true)
     cell:add_child(el)
-    return cell, el
+    return cell, el, shadows
   end
   -- VCENTER pulls the text out of the column and centers it. Only absolute rows want it.
   if opts.vcenter then

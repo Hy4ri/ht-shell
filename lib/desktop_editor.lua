@@ -1,5 +1,6 @@
 -- Transient, single-output layout editor. Preview geometry and mounted cards
 -- share the same logical coordinate system; only Save changes the desktop.
+local Icons = require("lib.bar_icons")
 local colors = require("colors")
 local Layout = require("lib.desktop_layout")
 local Modal = require("lib.modal")
@@ -61,11 +62,20 @@ function Editor:label(parent, str, x, y, w, role, color)
   }), x, y)
 end
 
-function Editor:button(r, label, onClick, variant)
+function Editor:icon(parent, name, x, y, px)
+  local icon = Icons[name]
+  if not icon or not self.ht.ImageBuilder then return false end
+  local el = self.ht.ImageBuilder.begin():data(Icons.svg(icon, colors.active, px)):size(self:size(px, px)):commence()
+  self:put(parent, el, x, y)
+  return true
+end
+
+function Editor:button(r, label, onClick, variant, role, iconName)
   local active = onClick ~= nil
   local fill = active and (variant == "primary" and colors.accent_bg or colors.surface) or colors.bg_deep
   self:rect(self.graphics, r, fill, variant == "primary" and active and colors.accent or colors.border, self.rounding)
-  self:label(self.graphics, label, r.x + 10, r.y + 7, r.w - 20, "body", active and colors.fg or colors.muted)
+  local offset = self:icon(self.graphics, iconName, r.x + 10, r.y + 9, 16) and 34 or 10
+  self:label(self.graphics, label, r.x + offset, r.y + 7, r.w - offset - 10, role or "body", active and colors.fg or colors.muted)
   if active then self.buttons[#self.buttons + 1] = { bounds = r, click = onClick } end
 end
 
@@ -147,13 +157,14 @@ function Editor:drawCard(r)
   local bg = self:rect(self.graphics, rect, selected and colors.accent_bg or colors.bg,
     selected and colors.accent or colors.border, self.rounding)
   local def = self.desktop.definitions[r.id]
-  local caption = self:label(bg, def.title, 9, 6, rect.w - 18, "body")
+  local offset = rect.w >= 62 and self:icon(bg, def.icon, 8, 8, 16) and 30 or 9
+  local caption = self:label(bg, def.title, offset, 6, rect.w - offset - 9, "body")
   local grip
   if selected then
     local g = self:grip(rect)
     grip = self:rect(self.graphics, g, colors.accent, nil, 4)
   end
-  self.nodes[r.id] = { bg = bg, caption = caption, grip = grip }
+  self.nodes[r.id] = { bg = bg, caption = caption, captionX = offset, grip = grip }
 end
 
 local function geometry(r)
@@ -172,7 +183,18 @@ function Editor:paint()
   local selected = self:selection()
   self:label(g, selected and self.desktop.definitions[selected.id].title or "No widget selected", x, 96, sidebar, "body")
   self.detail = self:label(g, selected and geometry(selected) or "Select one in the preview", x, 124, sidebar, "caption")
-  self:button(box(x, 150, sidebar, 34), "Remove widget", selected and function() self:remove() end)
+  local toggle = selected and self.desktop.definitions[selected.id].toggle
+  if toggle then
+    local on = self.desktop:toggleValue(selected)
+    self:button(box(x, 150, 86, 34), "Remove", function() self:remove() end, nil, "caption")
+    self:button(box(x + 94, 150, sidebar - 94, 34), toggle.title .. (on and " on" or " off"), function()
+      selected.toggle = not on
+      self:markChanged()
+      self:paint()
+    end, on and "primary" or nil)
+  else
+    self:button(box(x, 150, sidebar, 34), "Remove widget", selected and function() self:remove() end)
+  end
   self:label(g, "Add widget", x, 201, sidebar, "title")
 
   local present = {}
@@ -193,7 +215,8 @@ function Editor:paint()
   for i = 1, rows do
     local def = available[(self.page - 1) * rows + i]
     if not def then break end
-    self:button(box(x, startY + (i - 1) * 39, sidebar, 34), "+  " .. def.title, function() self:add(def) end)
+    self:button(box(x, startY + (i - 1) * 39, sidebar, 34), def.icon and def.title or "+  " .. def.title,
+      function() self:add(def) end, nil, nil, def.icon)
   end
   if #available == 0 then
     local status = next(self.desktop.definitions) and "All widgets added" or "No widgets enabled"
@@ -232,7 +255,8 @@ function Editor:adjust(index, origin, dx, dy, resize)
   if resize then
     r = Layout.resize(def, self.area, origin, origin.w + dx, origin.h + dy)
   else
-    r = Layout.fit(def, self.area, { id = origin.id, x = origin.x + dx, y = origin.y + dy, w = origin.w, h = origin.h })
+    r = Layout.fit(def, self.area, { id = origin.id, x = origin.x + dx, y = origin.y + dy,
+      w = origin.w, h = origin.h, toggle = origin.toggle })
   end
   local prev = self.draft[index]
   if r.x == prev.x and r.y == prev.y and r.w == prev.w and r.h == prev.h then return end

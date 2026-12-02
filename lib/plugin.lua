@@ -109,8 +109,7 @@ end
 function M.validate(id, mod)
   if mod.api ~= 1 then return nil, "api must be 1" end
   if mod.id ~= nil and mod.id ~= id then return nil, "id does not match folder" end
-  local desktop = mod.desktop
-  if desktop ~= nil then
+  local function validateDesktop(desktop)
     if type(desktop) ~= "table" or type(desktop.setup) ~= "function" then
       return nil, "desktop needs a setup function"
     end
@@ -125,6 +124,33 @@ function M.validate(id, mod)
     end
     if (desktop.min_width or 0) > (desktop.width or 248) or (desktop.min_height or 0) > (desktop.height or 120) then
       return nil, "desktop minimum size cannot exceed its default size"
+    end
+    if desktop.icon ~= nil and type(desktop.icon) ~= "string" then
+      return nil, "desktop.icon must be a stock icon name"
+    end
+    if desktop.unframed ~= nil and type(desktop.unframed) ~= "boolean" then
+      return nil, "desktop.unframed must be a boolean"
+    end
+    local toggle = desktop.toggle
+    if toggle ~= nil and (type(toggle) ~= "table" or type(toggle.key) ~= "string" or toggle.key == ""
+        or type(toggle.title) ~= "string" or toggle.title == ""
+        or (toggle.default ~= nil and type(toggle.default) ~= "boolean")) then
+      return nil, "desktop.toggle needs a key, title and optional boolean default"
+    end
+    return true
+  end
+  if mod.desktop ~= nil then
+    local ok, err = validateDesktop(mod.desktop)
+    if not ok then return nil, err end
+  end
+  if mod.desktops ~= nil then
+    if type(mod.desktops) ~= "table" then return nil, "desktops must be a map" end
+    for name, spec in pairs(mod.desktops) do
+      if type(name) ~= "string" or not name:match("^[%w][%w_%-]*$") then
+        return nil, "desktops must use simple variant names"
+      end
+      local ok, err = validateDesktop(spec)
+      if not ok then return nil, "desktops." .. name .. ": " .. err end
     end
   end
   mod.id = id

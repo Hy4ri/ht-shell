@@ -8,6 +8,17 @@ assert(not Plugin.validate("invalid", { api = 1, desktop = true }))
 assert(not Plugin.validate("invalid", { api = 1, desktop = { setup = function() end, width = 0 } }))
 local desktopOnly = assert(Plugin.validate("other", { api = 1, desktop = { setup = function() end } }))
 assert(not desktopOnly.widget)
+local multi = assert(Plugin.validate("multi", {
+  api = 1,
+  desktop = { setup = function() end },
+  desktops = { card = { title = "Card", setup = function() end,
+    toggle = { key = "graph", title = "Graph", default = false },
+  } },
+}))
+assert(not Plugin.validate("bad", { api = 1, desktops = { ["with.dot"] = { setup = function() end } } }))
+assert(not Plugin.validate("bad", { api = 1, desktop = { setup = function() end, toggle = { key = "graph" } } }))
+local variants = Desktop.resolve({ widgets = { "multi", "multi.card" } }, { byId = { multi = multi } })
+assert(#variants == 2 and variants[2].id == "multi.card" and variants[2].toggle.key == "graph")
 
 local warnings = {}
 local cards = Desktop.resolve({ widgets = {

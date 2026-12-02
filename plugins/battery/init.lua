@@ -50,6 +50,54 @@ end
 return {
   api = 1,
   id = "battery",
+  desktop = {
+    title = "Battery",
+    icon = "battery",
+    unframed = true,
+    width = 260,
+    height = 148,
+    min_width = 190,
+    min_height = 120,
+    setup = function(view, shell, _, bounds)
+      local bat = shell.battery or {}
+      local width = bounds.content_width
+      view:bind(bat, function(v, st)
+        local stack = v:column({ gap = 2 })
+        stack:text("POWER", { role = "caption", color = colors.sec_fg, clamp = width })
+        local laptop = (st.laptop and st.laptop[1]) or st.primary
+        local peripherals = st.devices or {}
+        if not laptop and #peripherals == 0 then
+          v:text("No battery detected", { role = "caption", color = colors.muted, clamp = width })
+          return
+        end
+        if laptop then
+          local pct = laptop.percentage
+          local stateStr = (bat.formatState and laptop.state) and bat.formatState(laptop.state) or nil
+          local line = type(pct) == "number" and ("%d%%"):format(pct) or "Charge unavailable"
+          local low = laptop.state ~= "charging" and type(pct) == "number" and pct <= 20
+          stack:text(line, { font_pt = 26, color = low and colors.warning or colors.fg, clamp = width })
+          if stateStr and stateStr ~= "" and stateStr ~= "Unknown" then
+            stack:text(stateStr, { role = "caption", clamp = width })
+          end
+        end
+        if #peripherals == 0 then return end
+        local devices = v:column({ gap = 3 })
+        local slots = math.max(1, math.min(3, (bounds.height - 108) // 19))
+        for i = 1, math.min(#peripherals, slots) do
+          local item = peripherals[i]
+          local label = item.name or (bat.formatKind and bat.formatKind(item.kind)) or "Device"
+          local ipct = item.percentage
+          local line = (type(ipct) == "number" and ("%d%%"):format(ipct) or "--") .. "  ·  " .. label
+          local istate = (bat.formatState and item.state) and bat.formatState(item.state) or nil
+          if istate and istate ~= "" and istate ~= "Unknown" then
+            line = line .. " (" .. istate .. ")"
+          end
+          local ilow = item.state ~= "charging" and type(ipct) == "number" and ipct <= 20
+          devices:text(line, { role = "caption", color = ilow and colors.warning or colors.muted, clamp = width })
+        end
+      end)
+    end,
+  },
   widget = {
     defaults = {
       show_icon = true,
@@ -124,7 +172,7 @@ return {
           v:text("Devices", { role = "caption", color = colors.muted })
           for _, item in ipairs(others) do
             local label = item.name or (bat.formatKind and bat.formatKind(item.kind)) or "Device"
-            local ipct = item.percent or item.percentage
+            local ipct = item.percentage
             local line = string.format("%s  ·  %s%%", label, tostring(ipct or "--"))
             local istate = (bat.formatState and item.state) and bat.formatState(item.state) or nil
             if istate and istate ~= "" and istate ~= "Unknown" then

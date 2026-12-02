@@ -29,6 +29,63 @@ end
 return {
   api = 1,
   id = "weather",
+  desktop = {
+    title = "Weather",
+    icon = "partly_cloudy",
+    unframed = true,
+    width = 280,
+    height = 205,
+    min_width = 200,
+    min_height = 190,
+    setup = function(view, shell, _, bounds)
+      local weather = shell.weather or {}
+      local width = bounds.content_width
+      local function fmtTemp(c, units)
+        if weather.formatTemp then return weather.formatTemp(c, units) end
+        return c ~= nil and (tostring(c) .. "°") or "--°"
+      end
+      local function fmtShort(c, units)
+        if weather.formatTempShort then return weather.formatTempShort(c, units) end
+        return fmtTemp(c, units)
+      end
+      view:bind(weather, function(v, st)
+        local stack = v:column({ gap = 3 })
+        local loc = (st.location and st.location ~= "") and st.location or "WEATHER"
+        stack:text(loc, { role = "caption", color = colors.active, clamp = width })
+        local cur = st.current
+        if cur then
+          local compact = bounds.height < 202
+          stack:text(fmtTemp(cur.temp_c, st.units), { font_pt = compact and 28 or 34,
+            clamp = width, clampHeight = compact and 32 or 40 })
+          if cur.label and cur.label ~= "" then stack:text(cur.label, { role = "caption", clamp = width }) end
+          local forecast = stack:column({ gap = 2 })
+          local daily = st.daily or {}
+          local today = daily[1]
+          if today then
+            local hi = fmtShort(today.temp_max_c, st.units)
+            local lo = fmtShort(today.temp_min_c, st.units)
+            forecast:text("Today  " .. hi .. " / " .. lo, { role = "caption", color = colors.muted, clamp = width })
+          end
+          for i = 2, math.min(#daily, 4) do
+            local d = daily[i]
+            local hi = fmtShort(d.temp_max_c, st.units)
+            local lo = fmtShort(d.temp_min_c, st.units)
+            local line = string.format("%-5s %s / %s", tostring(d.day or d.date or "--"), hi, lo)
+            if d.label and d.label ~= "" and width >= 230 then
+              line = line .. "  ·  " .. d.label
+            end
+            forecast:text(line, { role = "caption", clamp = width })
+          end
+        elseif st.loading then
+          stack:text("Loading weather...", { role = "caption", color = colors.muted, clamp = width })
+        elseif st.error then
+          stack:text(tostring(st.error), { role = "caption", color = colors.warning, clamp = width })
+        else
+          stack:text("Weather unavailable", { role = "caption", color = colors.muted, clamp = width })
+        end
+      end)
+    end,
+  },
   widget = {
     defaults = {
       show_icon = true,

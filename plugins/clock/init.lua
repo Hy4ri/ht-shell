@@ -31,7 +31,7 @@ local function periodTitle(year, month, mode)
     year == lastYear and tostring(year) or ("%d / %d"):format(year, lastYear)
 end
 
-local function monthGrid(view, year, month, today, weekStart, compact, drill)
+local function monthGrid(view, year, month, today, weekStart, compact, drill, textOnly)
   local width, gap = compact and 21 or 40, compact and 1 or 3
   local span = width * 7 + gap * 6
   local current = year == today.year and month == today.month
@@ -48,7 +48,7 @@ local function monthGrid(view, year, month, today, weekStart, compact, drill)
     row:text(label, {
       width = width, height = compact and 18 or 28, center = true,
       role = "caption", font_pt = compact and 10 or 12, color = color,
-      badge = mark and { size = compact and 18 or 26, bg = colors.accent_bg, border = colors.accent } or nil,
+      badge = mark and not textOnly and { size = compact and 18 or 26, bg = colors.accent_bg, border = colors.accent } or nil,
     })
   end
   local header = card:row(gap)
@@ -68,7 +68,7 @@ local function monthGrid(view, year, month, today, weekStart, compact, drill)
         local weekday = (weekStart - 1 + col) % 7 + 1
         local weekend = weekday == 1 or weekday == 7
         local mark = current and day == today.day
-        cell(week, tostring(day), mark and colors.fg or (weekend and colors.sec_fg or colors.fg), mark)
+        cell(week, tostring(day), mark and (textOnly and colors.active or colors.fg) or (weekend and colors.sec_fg or colors.fg), mark)
       elseif not compact then
         cell(week, tostring(day < 1 and prevLast + day or day - last), colors.muted)
       else
@@ -176,14 +176,18 @@ return {
   api = 1,
   desktop = {
     title = "Clock",
+    icon = "clock",
+    unframed = true,
     height = 104,
     min_width = 172,
     min_height = 92,
     setup = function(view, shell, opts, bounds)
       local width = bounds.content_width
-      local font = math.max(16, math.min(30, math.floor(width / 6.6)))
-      local time = view:text("", { font_pt = font, clamp = width, clampHeight = 50 })
-      local date = view:text("", { role = "caption", clamp = width })
+      local maxLine = math.min(57, bounds.height - 47)
+      local font = math.max(18, math.min(42, maxLine - 10, width // 6))
+      local dial = view:column({ gap = 1 })
+      local time = dial:text("", { font_pt = font, clamp = width, clampHeight = maxLine, color = colors.active })
+      local date = dial:text("", { role = "caption", clamp = width, color = colors.fg })
       view:every(1000, function()
         local now = os.time()
         time:set(opts.format and os.date(opts.format, now)
@@ -191,6 +195,55 @@ return {
         date:set(os.date(opts.date_format or "%A, %d %B", now))
       end, true)
     end,
+  },
+  desktops = {
+    calendar = {
+      title = "Calendar",
+      icon = "calendar",
+      unframed = true,
+      width = 326,
+      height = 276,
+      min_width = 316,
+      min_height = 260,
+      setup = function(view, _shell, opts, bounds)
+        opts = opts or {}
+        local function resolveWeekStart(val)
+          if val == 1 or val == 2 or val == 7 then return val end
+          if type(val) == "string" then
+            local s = val:lower()
+            if s == "sun" or s == "sunday" then return 1 end
+            if s == "mon" or s == "monday" then return 2 end
+            if s == "sat" or s == "saturday" then return 7 end
+          end
+          return weekStart
+        end
+
+        local lastYear, lastMonth, lastDay, lastWeekStart
+        local function paintIfNeeded()
+          local now = os.date("*t")
+          local ws = resolveWeekStart(opts.week_start)
+          if now.year == lastYear and now.month == lastMonth
+            and now.day == lastDay and ws == lastWeekStart then
+            return
+          end
+          lastYear, lastMonth, lastDay, lastWeekStart = now.year, now.month, now.day, ws
+
+          view:redraw()
+          local contentWidth = (bounds and bounds.content_width) or 298
+          local header = view:row(0)
+          header:text(MONTHS[now.month] .. " " .. tostring(now.year), {
+            width = contentWidth,
+            height = 24,
+            font_pt = 17,
+            color = colors.active,
+            clamp = contentWidth,
+          })
+          monthGrid(view, now.year, now.month, now, ws, false, nil, true)
+        end
+
+        view:every(60000, paintIfNeeded, true)
+      end,
+    },
   },
   style = { bg = "surface", fg = "fg" },
   defaults = {

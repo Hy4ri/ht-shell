@@ -272,6 +272,24 @@ Open **Control Center → Edit desktop** on the monitor you want to change, or r
 card to move it and drag the highlighted bottom-right corner to resize it. Select a
 card to remove it, or pick an available widget from the add list. **Save**
 applies the changes immediately; **Cancel** or Escape leaves the layout unchanged.
+Select a **CPU** or **RAM** card to turn its **Graph** on or off. Each graph shows
+up to 60 seconds of recent samples; the setting is saved per card and monitor.
+
+| Card | Config ID |
+| --- | --- |
+| Clock | `clock` |
+| Calendar | `clock.calendar` |
+| Weather | `weather` |
+| Battery | `battery` |
+| Prayer Times | `prayers` |
+| Network | `network` |
+| CPU | `control_center` |
+| RAM | `control_center.ram` |
+| Media | `media` |
+
+The former **CPU and RAM** card keeps its saved position and now shows CPU only.
+Add **RAM** separately. To default to graph mode in Lua, use
+`{ "control_center", options = { graph = true } }` (or the RAM ID).
 
 Each monitor saves its layout independently, including an empty layout. **Reset to
 config** restores the Lua defaults for that monitor when you save. Cards are off
@@ -281,7 +299,7 @@ by default on untouched monitors. To set the initial layout in Lua, add:
 desktop = {
   widgets = {
     "clock",
-    "control_center", -- CPU and RAM usage
+    "control_center", -- CPU usage
     "media",         -- track info and MPRIS transport
   },
 },
@@ -291,8 +309,8 @@ This puts all three cards in a bottom-right stack on every output. Use
 `{ "clock", position = "top-left", outputs = { "eDP-1" }, options = { format = "%H:%M" } }`
 to move and customize an individual card. Positions are `top-left`, `top-right`, `bottom-left`,
 
-and `bottom-right`. The list runs from the chosen screen edge inward. List an enabled
-plugin once; it can also stay in the bar and keep its panel. Cards appear above the
+and `bottom-right`. The list runs from the chosen screen edge inward. List each card from an enabled
+plugin at most once; it can also stay in the bar and keep its panel. Cards appear above the
 wallpaper, behind app windows, and do not reserve workspace space. Restart the shell
 after editing the list.
 
@@ -310,6 +328,14 @@ desktop = {
 },
 ```
 
+For additional cards, add a `desktops` map of variant names to card specs.
+For example, `desktops.calendar` on the clock plugin is registered as `clock.calendar`.
+A card can declare one editor setting with `toggle = { key = "graph", title = "Graph", default = false }`;
+the host passes the chosen value as `opts.graph`.
+Stock cards use unframed text. For a custom card, set `unframed = true` to drop
+the frame, and `icon = "clock"` (or another stock icon name) to show an icon in
+the editor only.
+
 The host owns the layer, frame, theme, and padding. Size your content to the fixed
 card dimensions. `width` and `height` can each be set from 48 to 2048. Set
 `title` to name the card in the editor and `min_width` / `min_height` to support shrinking.
@@ -324,7 +350,10 @@ Use `view:subscribe(service, fn)` to update existing controls in place, or
 `view:bind(service, render)` to rebuild a view on updates. Timers and subscriptions
 are released on card teardown. `shell.system` exposes shared CPU and RAM readings:
 `cpu_percent`, `memory_percent`, `memory_used_kib`, and `memory_total_kib`.
-A missing field means no valid sample yet. RAM usage is total minus available memory.
+A missing reading means no valid sample yet. RAM usage is total minus available memory.
+`cpu_history` and `memory_history` contain up to 60 one-second samples as percentages,
+oldest to newest, with `false` for gaps. Render them with
+`view:sparkline({ width = bounds.content_width, height = 36 }):set(samples)`.
 
 ## Shell internals
 

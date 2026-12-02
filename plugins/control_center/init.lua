@@ -844,28 +844,53 @@ local function openTabAction(tabId)
   end
 end
 
+local function usageCard(kind)
+  local cpu = kind == "CPU"
+  return {
+    title = kind,
+    icon = cpu and "cpu" or "memory",
+    unframed = true,
+    height = 148,
+    min_width = 180,
+    min_height = 122,
+    toggle = { key = "graph", title = "Graph", default = false },
+    setup = function(view, shell, opts, bounds)
+      local width = bounds.content_width
+      local ink = cpu and colors.active or colors.sec_fg
+      local stack = view:column({ gap = 1 })
+      stack:text(kind == "CPU" and "PROCESSOR" or "MEMORY", { role = "caption", color = ink, clamp = width })
+      local small = bounds.height < 140
+      local valueHeight = small and 34 or 44
+      local value = stack:text("", { font_pt = small and 25 or 34, clamp = width, clampHeight = valueHeight })
+      local detail = stack:text(" ", { role = "caption", width = width, height = 20 })
+      local graph
+      if opts.graph == true then
+        graph = stack:sparkline({ width = width, height = math.max(12, math.min(120, bounds.height - 73 - valueHeight)),
+          color = ink, background = false })
+      end
+      view:subscribe(shell.system, function(st)
+        local percent = cpu and st.cpu_percent or (not cpu and st.memory_percent)
+        value:set(percent and ("%.0f%%"):format(percent) or "No sample")
+        if cpu then
+          detail:set(graph and "Last 60 seconds" or "Across all cores")
+        elseif st.memory_used_kib then
+          detail:set(("%.1f / %.1f GiB used"):format(st.memory_used_kib / 1048576, st.memory_total_kib / 1048576))
+        else
+          detail:set("RAM unavailable")
+        end
+        if graph then
+          if cpu then graph:set(st.cpu_history) else graph:set(st.memory_history) end
+        end
+      end)
+    end,
+  }
+end
+
 return {
   api = 1,
   id = "control_center",
-  desktop = {
-    title = "CPU and RAM",
-    height = 132,
-    min_width = 180,
-    min_height = 128,
-    setup = function(view, shell, _, bounds)
-      local width = bounds.content_width
-      view:text("SYSTEM USAGE", { role = "caption", clamp = width })
-      local cpu = view:text("", { clamp = width })
-      local memory = view:text("", { clamp = width })
-      local detail = view:text("", { role = "caption", clamp = width })
-      view:subscribe(shell.system, function(st)
-        cpu:set(st.cpu_percent and ("CPU   %.0f%%"):format(st.cpu_percent) or "CPU   No sample")
-        memory:set(st.memory_percent and ("RAM   %.0f%%"):format(st.memory_percent) or "RAM   Unavailable")
-        detail:set(st.memory_percent and ("%.1f / %.1f GiB used"):format(
-          st.memory_used_kib / 1048576, st.memory_total_kib / 1048576) or "")
-      end)
-    end,
-  },
+  desktop = usageCard("CPU"),
+  desktops = { ram = usageCard("RAM") },
   widget = {
     defaults = { tooltip = "Control Center" },
     setup = function(w)
