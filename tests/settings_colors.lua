@@ -19,6 +19,8 @@ assert(group.title == "Colors")
 for _, field in ipairs(Palette.fields) do
   assert(model.fieldById[field.id].base == colors[field.key])
 end
+assert(model.fieldById["colors.bg"] and model.fieldById["colors.bg"].title == "Shell background")
+assert(not model.fieldById["colors.sec_bg"])
 assert(not model.fieldById["colors.transparent"] and not model.fieldById["colors.annotation_red"])
 assert(model.locate("colors.border").title == "Colors")
 local defaults = colors.bg

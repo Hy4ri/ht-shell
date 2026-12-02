@@ -671,7 +671,7 @@ function Screenshot:mountToolbars(surf)
 
   local ht = self.ctx.ht
   local radius = theme.from(self.ctx)
-  local bgCol = util.hex(ht, colors.sec_bg)
+  local bgCol = util.hex(ht, colors.bg)
   local bdCol = util.hex(ht, colors.border)
 
   -- 1) Icon annotation toolbar: Tools | Brush dots | Color swatches | Undo / Clear
@@ -1238,7 +1238,7 @@ function Screenshot:buildSurface(output, port, capturePath, monInfo)
   end
 
   -- 5. Dimension badge
-  local pillBg = util.hex(ht, colors.sec_bg)
+  local pillBg = util.hex(ht, colors.bg)
   local pillBd = util.hex(ht, colors.border)
   local fgCol = util.hex(ht, colors.fg)
   local sizePill = ht.RectangleBuilder.begin()

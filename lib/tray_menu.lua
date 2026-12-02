@@ -171,7 +171,7 @@ function TrayMenu:render()
   local rowW = cardW - PAD * 2 - (needScroll and 10 or 0)
 
   -- Rebuild card geometry & position
-  local cardBg = util.hex(ht, colors.sec_bg)
+  local cardBg = util.hex(ht, colors.bg)
   local cardBorder = util.hex(ht, colors.border)
   pcall(function() self.backdrop:clear_children() end)
 

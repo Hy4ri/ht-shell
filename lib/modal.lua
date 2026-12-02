@@ -27,7 +27,7 @@ local ANCHOR_ALL = 1 | 2 | 4 | 8
 
 Modal.THEME = {
   backdrop       = colors.scrim,
-  bg             = colors.sec_bg,
+  bg             = colors.bg,
   border         = colors.border,
   surface        = colors.surface,
   surface_hover  = colors.hover,
@@ -116,7 +116,7 @@ function Modal.button(ht, label, opts)
   if alignLeft == nil then alignLeft = variant.align_left end
   local hovered, pressed = false, false
   local selected = opts.selected and true or false
-  local bgNorm = util.hex(ht, not enabled and colors.sec_bg or (selected and colors.accent_bg or (opts.bg or variant.bg)))
+  local bgNorm = util.hex(ht, not enabled and colors.bg or (selected and colors.accent_bg or (opts.bg or variant.bg)))
   local bgHov = util.hex(ht, opts.hover or variant.hover)
   local bgAct = util.hex(ht, opts.active or variant.active)
   local fgRest = util.hex(ht, not enabled and colors.muted or (selected and colors.fg or (opts.fg or variant.fg)))

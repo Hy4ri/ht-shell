@@ -1412,7 +1412,7 @@ local function make(ctx, parent, root, extra)
       row:text(item.props.value, { color = colors.fg })
       local chips = well:row(6)
       local palette = {
-        colors.bg, colors.sec_bg, colors.fg, colors.accent,
+        colors.bg, colors.surface, colors.fg, colors.accent,
         colors.warning, colors.active,
       }
       for hue = 0, 300, 30 do palette[#palette + 1] = hslHex(hue, 0.72, 0.48) end

@@ -6,7 +6,6 @@ local util = require("lib.util")
 local M = {}
 local roles = {
   {"bg", "Shell background"},
-  {"sec_bg", "Panel background"},
   {"bg_deep", "Input background"},
   {"surface", "Raised controls"},
   {"fg", "Primary text"},

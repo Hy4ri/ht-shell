@@ -5,8 +5,7 @@
 return {
   -- Backgrounds & surfaces
   bg_deep     = "#080808",   -- recessed wells (inputs)
-  bg          = "#101010",   -- primary background (bar, base)
-  sec_bg      = "#222222",   -- secondary background (cards, modals, toasts, menus)
+  bg          = "#101010",   -- shell background (bar, panels, cards, modals, toasts, menus)
   surface     = "#333333",   -- raised controls (buttons, chips)
 
   -- Text & icons
@@ -14,7 +13,7 @@ return {
   sec_fg      = "#c8c8c8",   -- secondary / metadata text
   muted       = "#a3a3a3",   -- muted / disabled / hint text
 
-  -- Interactive states (stepped above surface so they work on bg, sec_bg, and surface)
+  -- Interactive states (stepped above surface so they work on bg and surface)
   hover       = "#444444",   -- hovered element
   pressed     = "#555555",   -- pressed element
 

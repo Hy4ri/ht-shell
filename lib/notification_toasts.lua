@@ -104,7 +104,7 @@ function NotificationToasts:buildCard(item, layout, w, font)
   local ht = self.ctx.ht
   local isCrit = item.urgency == 2
 
-  local colBg = util.hex(ht, colors.sec_bg)
+  local colBg = util.hex(ht, colors.bg)
   local colBgHov = util.hex(ht, colors.hover)
   local colBorder = util.hex(ht, isCrit and colors.accent or colors.border)
   local colStrong = util.hex(ht, colors.fg)

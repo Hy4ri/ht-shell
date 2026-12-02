@@ -128,7 +128,7 @@ end
 local function applyPalette(palette, ht, radius)
   if not palette or not palette.set_color or not ht then return end
   local map = {
-    background = colors.sec_bg,
+    background = colors.bg,
     base = colors.bg_deep,
     alternate_base = colors.surface,
     text = colors.fg,

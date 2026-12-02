@@ -44,7 +44,7 @@ function Osd:open(output)
     :commence())
 
   local card = ht.RectangleBuilder.begin():size(size(WIDTH, HEIGHT))
-    :color(color(colors.sec_bg)):border_color(color(colors.border)):border_thickness(1)
+    :color(color(colors.bg)):border_color(color(colors.border)):border_thickness(1)
     :rounding(radius):commence()
   win:root():add_child(card)
 
