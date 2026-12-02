@@ -116,8 +116,8 @@ return {
   },
   panel = {
     title = "Network",
-    width = 420,
-    height = 480,
+    width = 360,
+    height = 460,
     open = function(view, shell)
       local net = shell.network or {}
       if net.refresh then net.refresh(true) end
@@ -137,7 +137,7 @@ return {
         end
         local aps = st.wifi_aps or st.access_points or st.aps or {}
         if #aps > 0 then
-          local list = v:scroll({ width = 388, height = 220, gap = 4, nav = true })
+          local list = v:scroll({ width = 336, height = 220, gap = 4, nav = true })
           for _, ap in ipairs(aps) do
             local name = ap.ssid or ap.name or "Network"
             local label = name

@@ -57,8 +57,8 @@ return {
   },
   panel = {
     title = "Bluetooth",
-    width = 420,
-    height = 480,
+    width = 360,
+    height = 460,
     open = function(view, shell)
       local bt = shell.bluetooth or {}
       view:bind(bt, function(v, st)
@@ -80,7 +80,7 @@ return {
         local paired = st.paired or st.devices or {}
         local discovered = st.discovered or {}
         local busy = st.busy or {}
-        local list = v:scroll({ width = 388, height = 300, gap = 4, nav = true })
+        local list = v:scroll({ width = 336, height = 280, gap = 4, nav = true })
         if #paired > 0 then
           list:text("Paired", { role = "caption", color = colors.muted })
           for _, dev in ipairs(paired) do

@@ -39,8 +39,8 @@ return {
   },
   panel = {
     title = "Idle",
-    width = 380,
-    height = 280,
+    width = 300,
+    height = 260,
     open = function(view, shell)
       local idle = shell.idle or {}
       view:bind(idle, function(v, st)

@@ -74,6 +74,7 @@ end
 
 local EDGE_PAD = 8
 local BAR_GAP = 6
+local POPOVER_PAD = 12
 
 function Panel.computePosition(anchor, cardW, cardH)
   local x, y
@@ -90,6 +91,61 @@ function Panel.computePosition(anchor, cardW, cardH)
     return math.max(EDGE_PAD, math.min(math.floor(value), span - size - EDGE_PAD))
   end
   return { x = clamp(x, anchor.w, cardW), y = clamp(y, anchor.h, cardH) }
+end
+
+function Panel.availableHeight(anchor)
+  if not anchor or not anchor.h then return nil end
+  local avail
+  if anchor.side == "top" then
+    avail = anchor.h - anchor.edge - BAR_GAP - EDGE_PAD
+  elseif anchor.side == "bottom" then
+    avail = anchor.edge - BAR_GAP - EDGE_PAD
+  else
+    avail = anchor.h - EDGE_PAD * 2
+  end
+  if avail <= 0 then return nil end
+  return math.max(120, math.floor(avail))
+end
+
+function Panel.modalOptions(id, spec, opts)
+  opts = opts or {}
+  local mode = opts.mode or spec.placement or "bar"
+  local popover = mode == "bar"
+  local header = spec.header
+  if header == nil then header = not popover end
+  local backdrop = spec.backdrop
+  if backdrop == nil and popover then backdrop = false end
+  local padding = spec.padding
+  if padding == nil and popover then padding = POPOVER_PAD end
+  local modalOpts = {
+    title = spec.title or id,
+    header = header,
+    width = spec.width or 420,
+    height = spec.height or 360,
+    min_height = spec.min_height,
+    max_height = spec.max_height,
+    fixed_height = spec.fixed_height,
+    padding = padding,
+    gap = spec.gap,
+    backdrop = backdrop,
+    output = opts.output,
+    namespace = "ht-" .. id,
+    on_close = opts.on_close,
+  }
+  local anchor = popover and opts.anchor or nil
+  if anchor then
+    if not modalOpts.fixed_height then
+      local cap = Panel.availableHeight(anchor)
+      if cap then
+        if modalOpts.height > cap then modalOpts.height = cap end
+        modalOpts.max_height = math.min(modalOpts.max_height or modalOpts.height, cap)
+      end
+    end
+    modalOpts.positioner = function(w, h)
+      return Panel.computePosition(anchor, w, h)
+    end
+  end
+  return modalOpts
 end
 
 function Panel:toggle(id, output)
@@ -158,35 +214,25 @@ function Panel:toggle(id, output)
   local parent
   if self.app.ctx and self.app.ctx.ht and self.app.ctx.ht.WindowBuilder then
     local Modal = require("lib.modal")
-    local modalOpts = {
-      title = plugin.panel.title or id,
-      header = plugin.panel.header,
-      width = plugin.panel.width or 420,
-      height = plugin.panel.height or 360,
-      min_height = plugin.panel.min_height,
-      fixed_height = plugin.panel.fixed_height,
-      padding = plugin.panel.padding,
-      gap = plugin.panel.gap,
-      backdrop = plugin.panel.backdrop,
+    local placements = self.app.config and self.app.config.panels
+    local mode = placements and placements[id] or plugin.panel.placement or "bar"
+    local anchor
+    if mode == "bar" and click and output and output:port() == click.bar.port then
+      anchor = click.bar:panelAnchor(click)
+    end
+    local modalOpts = Panel.modalOptions(id, plugin.panel, {
+      mode = mode,
       output = output,
-      namespace = "ht-" .. id,
+      anchor = anchor,
       on_close = function()
         if self.openId ~= id then return end
         self.modal = nil
         self:close()
       end,
-    }
-    local placements = self.app.config and self.app.config.panels
-    local mode = placements and placements[id] or plugin.panel.placement or "bar"
-    if mode == "bar" and click and output and output:port() == click.bar.port then
-      local anchor = click.bar:panelAnchor(click)
-      if anchor then
-        modalOpts.positioner = function(w, h)
-          return Panel.computePosition(anchor, w, h)
-        end
-        local cardW, cardH = Modal.cardSize(modalOpts)
-        modalOpts.position = modalOpts.positioner(cardW, cardH)
-      end
+    })
+    if modalOpts.positioner then
+      local cardW, cardH = Modal.cardSize(modalOpts)
+      modalOpts.position = modalOpts.positioner(cardW, cardH)
     end
     local modal = Modal.new(self.app.ctx, modalOpts)
     self.modal = modal

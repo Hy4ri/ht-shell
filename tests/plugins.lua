@@ -1709,5 +1709,81 @@ do
   os.remove(created)
 end
 
+-- 15. Bar widget popover defaults, centered modal preservation, placement overrides, and edge clamping.
+do
+  local Panel = require("lib.panel")
+  local allIds = {
+    "weather", "battery", "bluetooth", "brightness", "clock", "control_center",
+    "idle", "media", "network", "nightlight", "notifications", "prayers", "tray", "volume",
+    "launcher", "clipboard", "wallpaper", "emoji", "power", "settings",
+  }
+  local loaded = Plugin.load({ plugins = allIds }, { projectRoot = "." })
+
+  local popoverIds = {
+    "weather", "battery", "bluetooth", "brightness", "clock", "control_center",
+    "idle", "media", "network", "nightlight", "notifications", "prayers", "tray", "volume",
+  }
+  local topAnchor = { side = "top", along = 1280, edge = 34, w = 1360, h = 768 }
+  for _, id in ipairs(popoverIds) do
+    local mod = assert(loaded.byId[id], "loaded " .. id)
+    local opts = Panel.modalOptions(id, mod.panel, { anchor = topAnchor })
+    assertEq(opts.header, false, id .. " popover omits redundant title bar")
+    assertEq(opts.backdrop, false, id .. " popover omits dimming backdrop")
+    assert(type(opts.positioner) == "function", id .. " popover attaches anchor positioner")
+    local pos = opts.positioner(opts.width, opts.height)
+    assert(pos.x >= 8 and pos.x + opts.width <= topAnchor.w - 8, id .. " popover x clamped to output")
+    assertEq(pos.y, 40, id .. " popover sits below top bar")
+  end
+
+  local centeredIds = { "launcher", "clipboard", "wallpaper", "emoji", "power" }
+  for _, id in ipairs(centeredIds) do
+    local mod = assert(loaded.byId[id], "loaded " .. id)
+    local opts = Panel.modalOptions(id, mod.panel, { anchor = topAnchor })
+    assertEq(opts.header, true, id .. " centered modal keeps title bar")
+    assertEq(opts.backdrop, nil, id .. " centered modal keeps dimming backdrop")
+    assertEq(opts.positioner, nil, id .. " centered modal does not anchor to bar")
+  end
+  assertEq(loaded.byId.settings.panel.window, true, "settings stays a standalone window")
+
+  -- Explicit placement override (e.g. config.panels.weather = "center") restores centered modal behavior
+  local weatherOverride = Panel.modalOptions("weather", loaded.byId.weather.panel, {
+    mode = "center",
+    anchor = topAnchor,
+  })
+  assertEq(weatherOverride.positioner, nil, "explicit center override ignores bar anchor")
+  assertEq(weatherOverride.header, true, "explicit center override restores modal header")
+  assertEq(weatherOverride.backdrop, nil, "explicit center override restores modal backdrop")
+
+  -- Explicit plugin header/backdrop overrides on a bar popover are preserved
+  local customPop = Panel.modalOptions("custom_pop", {
+    title = "Custom",
+    header = true,
+    backdrop = "#112233",
+    padding = 16,
+    width = 320,
+    height = 240,
+  }, { anchor = topAnchor })
+  assertEq(customPop.header, true, "explicit header=true preserved on bar popover")
+  assertEq(customPop.backdrop, "#112233", "explicit backdrop preserved on bar popover")
+  assertEq(customPop.padding, 16, "explicit padding preserved on bar popover")
+
+  -- Multi-edge placement and height clamping on short outputs
+  local edges = {
+    { side = "top",    along = 10,   edge = 34,   w = 1360, h = 768, expectX = 8,    expectY = 40 },
+    { side = "bottom", along = 1350, edge = 734,  w = 1360, h = 768, expectX = 992,  expectY = 428 },
+    { side = "left",   along = 760,  edge = 38,   w = 1360, h = 768, expectX = 44,   expectY = 460 },
+    { side = "right",  along = 10,   edge = 1322, w = 1360, h = 768, expectX = 956,  expectY = 8 },
+  }
+  for _, e in ipairs(edges) do
+    local p = Panel.computePosition(e, 360, 300)
+    assertEq(p.x, e.expectX, e.side .. " edge x clamping")
+    assertEq(p.y, e.expectY, e.side .. " edge y clamping")
+  end
+  local shortAnchor = { side = "top", along = 500, edge = 34, w = 800, h = 300 }
+  local shortOpts = Panel.modalOptions("weather", loaded.byId.weather.panel, { anchor = shortAnchor })
+  assertEq(shortOpts.max_height, 252, "short output clamps popover max_height to available space")
+  assertEq(shortOpts.height, 252, "short output clamps popover initial height")
+end
+
 os.execute("rm -rf " .. root)
 print("plugin tests passed")

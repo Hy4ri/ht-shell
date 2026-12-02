@@ -39,8 +39,8 @@ return {
   },
   panel = {
     title = "Notifications",
-    width = 420,
-    height = 520,
+    width = 360,
+    height = 480,
     open = function(view, shell)
       local notes = shell.notifications or {}
       view:bind(notes, function(v, st)
@@ -82,7 +82,7 @@ return {
           onClick = function() if notes.clearAll then notes.clearAll() end end,
         })
         if #items > 0 then
-          local list = v:scroll({ width = 388, height = 300, gap = 6, nav = true })
+          local list = v:scroll({ width = 336, height = 280, gap = 6, nav = true })
           for _, item in ipairs(items) do
             local label = item.summary or item.title or "Note"
             list:button(label, { alignLeft = true, onClick = function()

@@ -119,7 +119,7 @@ return {
   },
   panel = {
     title = "Battery",
-    width = 380,
+    width = 340,
     height = 380,
     open = function(view, shell)
       local bat = shell.battery or {}
