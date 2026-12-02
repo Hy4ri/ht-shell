@@ -638,6 +638,51 @@ Display 1
   eq(cur, 42); eq(max, 100)
   cur, max = bri.parseVcp10("error")
   eq(cur, nil); eq(max, nil)
+
+  -- allow_zero toggle overrides min_percent floor and emits on change
+  local tmpDir = os.tmpname()
+  os.remove(tmpDir)
+  assert(os.execute("mkdir -p " .. tmpDir))
+  local briFile = tmpDir .. "/brightness"
+  local f = assert(io.open(briFile, "w")); f:write("50"); f:close()
+
+  local d = { id = "backlight:test", kind = "backlight", device = "test", path = tmpDir, current = 50, max = 100, percent = 50 }
+  eq(bri.minPercent(), 1)
+  assert(bri.setPercent(d, 0))
+  eq(d.percent, 1); eq(d.current, 1)
+
+  local emits = 0
+  local unsub = bri.subscribe(function() emits = emits + 1 end)
+  emits = 0
+  bri.configure({ allow_zero = true }, { allow_zero = false })
+  eq(bri.minPercent(), 0)
+  eq(emits, 1)
+  assert(bri.setPercent(d, 0))
+  eq(d.percent, 0); eq(d.current, 0)
+  local rf = assert(io.open(briFile, "r")); eq(rf:read("*a"), "0"); rf:close()
+
+  bri.configure({ allow_zero = false, min_percent = 5 }, { allow_zero = true, min_percent = 1 })
+  eq(bri.minPercent(), 5)
+  assert(bri.setPercent(d, 0))
+  eq(d.percent, 5); eq(d.current, 5)
+  unsub()
+  os.execute("rm -rf " .. tmpDir)
+
+  -- Settings exposes brightness.allow_zero boolean field and applies it
+  local Config = require("lib.config")
+  local Settings = require("lib.settings")
+  local cfg = Config.load("/nonexistent/config.lua", "/nonexistent/settings.tsv")
+  eq(cfg.brightness.allow_zero, false)
+  local model = Settings.model(cfg, {})
+  local field = model.fieldById["brightness.allow_zero"]
+  assert(field, "brightness.allow_zero setting exists")
+  eq(field.rule, "boolean")
+  local ok = model.validate({ ["brightness.allow_zero"] = "true" })
+  eq(ok, true)
+  model.apply({ ["brightness.allow_zero"] = "true" })
+  eq(cfg.brightness.allow_zero, true)
+  model.apply({ ["brightness.allow_zero"] = "false" })
+  eq(cfg.brightness.allow_zero, false)
 end
 
 local function testSettingsWindow()

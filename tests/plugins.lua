@@ -614,6 +614,44 @@ do
   cc.panel.open(ccView, mockShell)
   findButton("Settings").props.onClick()
   assertEq(toggledPanel, "settings", "Settings button opens settings panel")
+
+  -- Brightness slider respects minPercent() == 0 in both control center and brightness panel
+  mockShell.brightness.minPercent = function() return 0 end
+  openId = "control_center"
+  cc.panel.open(ccView, mockShell)
+  local function findSlider(items, labelPrefix)
+    for _, it in ipairs(items) do
+      if it.kind == "slider" and it.props then
+        if not labelPrefix or (type(it.props.label) == "string" and it.props.label:find(labelPrefix, 1, true)) then
+          return it
+        end
+      end
+    end
+  end
+  local quickBriSlider = findSlider(ccView._items, "Brightness")
+  assert(quickBriSlider, "control center quick brightness slider exists")
+  assertEq(quickBriSlider.props.min, 0, "control center quick brightness slider min is 0")
+  findButton("Brightness · 65%").props.onClick()
+  local tabBriSlider = findSlider(ccView._items)
+  assert(tabBriSlider, "control center brightness tab slider exists")
+  assertEq(tabBriSlider.props.min, 0, "control center brightness tab slider min is 0")
+
+  local briMod = assert(loadfile("plugins/brightness/init.lua"))()
+  local briView = Controls.view({}, nil)
+  local briShell = {
+    brightness = {
+      get = mockShell.brightness.get,
+      subscribe = function(fn) fn(mockShell.brightness.get()); return function() end end,
+      setPercent = mockShell.brightness.setPercent,
+      toggleDim = mockShell.brightness.toggleDim,
+      step = mockShell.brightness.step,
+      minPercent = function() return 0 end,
+    },
+  }
+  briMod.panel.open(briView, briShell)
+  local panelBriSlider = findSlider(briView._items)
+  assert(panelBriSlider, "brightness panel slider exists")
+  assertEq(panelBriSlider.props.min, 0, "brightness panel slider min is 0")
 end
 
 -- 10. Individual plugin panels render live service data (prayers, emoji, network, idle, media).

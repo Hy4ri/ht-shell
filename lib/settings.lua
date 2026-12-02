@@ -87,11 +87,13 @@ local shell = {
     field("panel_poll_ms", number(100, 60000), "Mixer refresh (ms)"),
   }, nil, "toggleAudio", "Audio mixer"},
   {"Brightness", "brightness", {
-    field("step", number(1, 100), "Brightness step (%)"), field("min_percent", number(0, 50), "Minimum backlight (%)"),
+    field("step", number(1, 100), "Brightness step (%)"),
+    field("allow_zero", "boolean", "Allow zero brightness"),
+    field("min_percent", number(0, 50), "Minimum backlight (%)"),
     field("ddc", "boolean", "External DDC/CI monitors"), field("keyboard", "boolean", "Keyboard backlight"),
     field("poll_ms", number(100, 60000), "Background refresh (ms)"),
     field("panel_poll_ms", number(100, 60000), "Panel refresh (ms)"),
-  }, nil, "toggleBrightness", "Brightness panel"},
+  }, "Allow zero brightness lets display backlight go down to 0%, overriding the minimum backlight floor.", "toggleBrightness", "Brightness panel"},
   {"Notifications", "notifications", {
     field("show_toasts", "boolean", "Show pop-ups"), field("dnd_allow_critical", "boolean", "Allow critical in DND"),
     field("max_items", number(1, 1000), "History limit"), field("max_toasts", number(1, 20), "Visible pop-up limit"),

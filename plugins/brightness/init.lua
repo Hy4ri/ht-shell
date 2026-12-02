@@ -121,7 +121,10 @@ return {
         if target then
           v:slider({
             label = target.name or target.id or "Display",
-            value = target.percent or 0, min = 1, max = 100, step = 5,
+            value = target.percent or 0,
+            min = (bri.minPercent and bri.minPercent()) or 1,
+            max = 100,
+            step = (bri.step and bri.step()) or 5,
             onChange = function(n)
               if bri.setPercent then bri.setPercent(target, n) end
             end,

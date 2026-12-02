@@ -19,6 +19,7 @@ local cfg = {
   panel_poll_ms = 500,
   step = 5,
   min_percent = 1,
+  allow_zero = false,
   ddc = true,
   ddc_debounce_ms = 120,
   keyboard = true,
@@ -378,6 +379,7 @@ function M.step()
 end
 
 function M.minPercent()
+  if cfg.allow_zero then return 0 end
   return cfg.min_percent or 1
 end
 
@@ -445,7 +447,7 @@ function M.setPercent(target, pct)
   local d = type(target) == "table" and target or M.find(target)
   if not d or not d.max or d.max <= 0 or (d.kind == "ddc" and cfg.ddc == false) then return false end
 
-  local minPct = d.kind == "backlight" and (cfg.min_percent or 1) or 0
+  local minPct = d.kind == "backlight" and M.minPercent() or 0
   local clamped = clamp(math.floor((tonumber(pct) or 0) + 0.5), minPct, 100)
   local raw = clamp(math.floor(d.max * clamped / 100 + 0.5), minPct > 0 and 1 or 0, d.max)
 
@@ -480,7 +482,7 @@ end
 function M.toggleDim(target, dimPct)
   local d = type(target) == "table" and target or M.find(target)
   if not d then return false end
-  dimPct = clamp(tonumber(dimPct) or 20, cfg.min_percent or 1, 90)
+  dimPct = clamp(tonumber(dimPct) or 20, M.minPercent(), 90)
   local prev = savedBeforeDim[d.id]
   if prev and (d.percent or 0) <= dimPct + 2 then
     savedBeforeDim[d.id] = nil
@@ -564,8 +566,12 @@ function M.setPanelOpen(open)
 end
 
 function M.configure(opts, previous)
+  previous = previous or {}
+  local prevMin = M.minPercent()
+  local prevDdc = previous.ddc ~= nil and previous.ddc or cfg.ddc
+  local prevKeyboard = previous.keyboard ~= nil and previous.keyboard or cfg.keyboard
   cfg = util.merge(cfg, opts)
-  if cfg.ddc ~= previous.ddc then
+  if cfg.ddc ~= prevDdc then
     if ddcScanTimer then ddcScanTimer:cancel(); ddcScanTimer = nil end
     if cfg.ddc == false then
       for bus, timer in pairs(ddcWriteTimers) do
@@ -575,13 +581,18 @@ function M.configure(opts, previous)
       M.rescan(true) -- scanDdc returns no external displays when disabled
     else
       M.rescan(false)
-      ddcScanTimer = backend:add_timer(20, function()
-        ddcScanTimer = nil
-        M.rescan(true)
-      end)
+      if backend then
+        ddcScanTimer = backend:add_timer(20, function()
+          ddcScanTimer = nil
+          M.rescan(true)
+        end)
+      end
     end
-  elseif cfg.keyboard ~= previous.keyboard then
+  elseif cfg.keyboard ~= prevKeyboard then
     M.rescan(false)
+  end
+  if M.minPercent() ~= prevMin then
+    emit(true)
   end
   schedulePoll()
 end

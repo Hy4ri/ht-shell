@@ -71,6 +71,7 @@ local function defaults()
       panel_poll_ms = 500,
       step = 5,
       min_percent = 1,
+      allow_zero = false,
       ddc = true,
       ddc_debounce_ms = 120,
       keyboard = true,
