@@ -1,19 +1,19 @@
 local colors = require("colors")
 
-local function targetDisplay(w, st)
-  local brightness = w.shell.brightness
-  local port = w.bar and w.bar.output and w.bar.output.port and w.bar.output:port()
-  if port and brightness.forOutput then
-    local d = brightness.forOutput(port)
-    if d then return d end
-  end
-  return st and st.primary
+local function outputPort(output)
+  if type(output) == "string" then return output end
+  return output and output:port()
+end
+
+local function scroll(w, ev, direction)
+  local step = w.opts.step or w.shell.brightness.step()
+  w.shell.brightness.applyAdjust(direction * step * math.max(1, ev and ev.steps or 1), w.output)
 end
 
 local function presentation(w, st)
   local icons = w.shell.icons
   local custom = w.opts and w.opts.icons
-  local d = targetDisplay(w, st)
+  local d = w.shell.brightness.controlDisplay(w.output)
   if not st or not st.available or not d then
     return icons.pick(custom, "unavailable", "brightness_low"), nil, colors.muted
   end
@@ -33,32 +33,16 @@ return {
     end,
     on = {
       right_click = function(w)
-        local d = targetDisplay(w, w.shell.brightness.get())
-        if d then w.shell.brightness.toggleDim(d, w.opts and w.opts.dim_percent or 20) end
+        w.shell.brightness.applyToggleDim(w.opts.dim_percent or 20, w.output)
       end,
       middle_click = function(w) w:action("cycle_keyboard") end,
-      scroll_up = function(w, ev)
-        local d = targetDisplay(w, w.shell.brightness.get())
-        if not d then return end
-        local step = ((w.opts and w.opts.step) or 5) * math.max(1, ev and ev.steps or 1)
-        w.shell.brightness.adjust(d, step)
-      end,
-      scroll_down = function(w, ev)
-        local d = targetDisplay(w, w.shell.brightness.get())
-        if not d then return end
-        local step = ((w.opts and w.opts.step) or 5) * math.max(1, ev and ev.steps or 1)
-        w.shell.brightness.adjust(d, -step)
-      end,
+      scroll_up = function(w, ev) scroll(w, ev, 1) end,
+      scroll_down = function(w, ev) scroll(w, ev, -1) end,
     },
   },
   actions = {
     toggle_dim = function(shell, output)
-      local bri = shell.brightness
-      if not (bri and bri.get and bri.toggleDim) then return end
-      local st = bri.get()
-      local port = type(output) == "table" and output.port and output:port() or output
-      local d = (port and bri.forOutput and bri.forOutput(port)) or (st and st.primary)
-      if d then bri.toggleDim(d, 20) end
+      shell.brightness.applyToggleDim(20, outputPort(output))
     end,
     cycle_keyboard = function(shell)
       local bri = shell.brightness
@@ -73,47 +57,36 @@ return {
       end
     end,
     brightness_up = function(shell, output)
-      local bri = shell.brightness
-      if not (bri and bri.get and bri.adjust) then return end
-      local st = bri.get()
-      local port = type(output) == "table" and output.port and output:port() or output
-      local d = (port and bri.forOutput and bri.forOutput(port)) or (st and st.primary)
-      if d then bri.adjust(d, 5) end
+      shell.brightness.applyAdjust(shell.brightness.step(), outputPort(output))
     end,
     brightness_down = function(shell, output)
-      local bri = shell.brightness
-      if not (bri and bri.get and bri.adjust) then return end
-      local st = bri.get()
-      local port = type(output) == "table" and output.port and output:port() or output
-      local d = (port and bri.forOutput and bri.forOutput(port)) or (st and st.primary)
-      if d then bri.adjust(d, -5) end
+      shell.brightness.applyAdjust(-shell.brightness.step(), outputPort(output))
     end,
   },
   panel = {
     title = "Brightness",
     width = 340,
     height = 380,
-    open = function(view, shell)
-      local bri = shell.brightness or {}
+    open = function(view, shell, port)
+      local bri = shell.brightness
       view:bind(bri, function(v, st)
-        local displays = st.displays or {}
-        if st.primary then displays = { st.primary } end
-        if #displays == 0 and st.available then displays = { st.primary or {} } end
-        if not st.available then v:text("No display", { role = "caption" }) end
-        local target = (st.primary) or displays[1]
-        if target then
+        local target = bri.controlDisplay(port)
+        if not target then
+          v:text(st.available and "Brightness unavailable on this monitor." or "No controllable displays.",
+            { role = "caption" })
+        else
           v:slider({
-            label = target.name or target.id or "Display",
+            label = st.target == "synced" and "All displays" or target.name or target.id or "Display",
             value = target.percent or 0,
-            min = (bri.minPercent and bri.minPercent()) or 1,
+            min = bri.controlMinPercent(target),
             max = 100,
             step = (bri.step and bri.step()) or 5,
             onChange = function(n)
-              if bri.setPercent then bri.setPercent(target, n) end
+              bri.applyPercent(n, port)
             end,
           })
           v:button("Dim", { onClick = function()
-            if bri.toggleDim then bri.toggleDim(target, 20) end
+            bri.applyToggleDim(20, port)
           end })
         end
         if st.keyboard and bri.cycleKeyboard then

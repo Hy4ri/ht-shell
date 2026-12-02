@@ -85,6 +85,7 @@ local function defaults()
       ddc = true,
       ddc_debounce_ms = 120,
       keyboard = true,
+      target = "active",
     },
     nightlight = {
       enabled = false,
@@ -174,6 +175,7 @@ end
 
 local VALID_POS = { top = true, bottom = true, left = true, right = true }
 local VALID_PANEL_POS = { center = true, bar = true }
+local VALID_BRIGHTNESS_TARGET = { active = true, synced = true }
 
 local function load(configPath, settingsPath, activatePalette)
   local path = settingsPath or Settings.path(configPath)
@@ -258,6 +260,10 @@ local function load(configPath, settingsPath, activatePalette)
   if not Rotation.validInterval(config.wallpaper.rotation_seconds) then
     util.log("warn", "wallpaper.rotation_seconds invalid, disabling rotation")
     config.wallpaper.rotation_seconds = 0
+  end
+  if not VALID_BRIGHTNESS_TARGET[config.brightness.target] then
+    util.log("warn", "brightness.target %q invalid, using active", tostring(config.brightness.target))
+    config.brightness.target = "active"
   end
   local osdPos, osdPosOk = ScreenPosition.normalize(config.osd.position, base.osd.position)
   if not osdPosOk then

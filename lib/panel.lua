@@ -240,7 +240,7 @@ function Panel:toggle(id, output)
   end
   local view = Controls.view(self.app.ctx, parent, self.modal)
   if plugin.panel.open then
-    local opened, err = pcall(plugin.panel.open, view, self.app.shell)
+    local opened, err = pcall(plugin.panel.open, view, self.app.shell, output and output:port())
     if not opened then util.log("error", "%s.panel: %s", id, tostring(err)) end
   end
   if view.fit then pcall(function() view:fit() end) end

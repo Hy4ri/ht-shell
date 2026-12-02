@@ -800,6 +800,45 @@ Display 1
   eq(bri.minPercent(), 5)
   assert(bri.setPercent(d, 0))
   eq(d.percent, 5); eq(d.current, 5)
+  local focus = "DP-1"
+  local origCapture = util.capture
+  util.capture = function() return "" end
+  bri.init(nil, nil, function() return focus end)
+  util.capture = origCapture
+  local extDir = tmpDir .. "/external"
+  assert(os.execute("mkdir " .. extDir))
+  d.connector, d.percent, d.current = "eDP-1", 40, 40
+  local ext = { id = "backlight:external", kind = "backlight", connector = "DP-1",
+    path = extDir, max = 200, percent = 65, current = 130 }
+  local st = bri.get()
+  st.primary, st.displays, st.available = d, { d, ext }, true
+  assert(bri.applyAdjust(5))
+  eq(ext.current, 140); eq(d.current, 40)
+  focus = "eDP-1"
+  assert(bri.applyAdjust(-5))
+  eq(d.current, 35); eq(ext.current, 140)
+  assert(not bri.applyPercent(90, "HDMI-A-1"), "unsupported output must not change another display")
+  eq(d.current, 35); eq(ext.current, 140)
+  assert(bri.applyPercent(60, "DP-1"))
+  eq(d.current, 35); eq(ext.current, 120)
+
+  emits = 0
+  bri.configure({ target = "synced" })
+  eq(emits, 1); eq(st.target, "synced")
+  eq(d.current, 35); eq(ext.current, 120) -- changing mode alone never writes
+  assert(bri.applyAdjust(5, "DP-1"))
+  eq(d.current, 65); eq(ext.current, 130); eq(emits, 2)
+  assert(bri.applyPercent(0))
+  eq(d.current, 5); eq(ext.current, 10)
+  assert(bri.setPercent(d, 80))
+  eq(ext.current, 10) -- explicit per-display controls still work
+  assert(bri.applyToggleDim(20))
+  eq(d.current, 20); eq(ext.current, 40)
+  assert(bri.applyToggleDim(20, "DP-1"))
+  eq(d.current, 80); eq(ext.current, 10)
+  bri.configure({ target = "active" })
+  assert(bri.applyAdjust(5))
+  eq(d.current, 85); eq(ext.current, 10)
   unsub()
   os.execute("rm -rf " .. tmpDir)
 
@@ -818,6 +857,11 @@ Display 1
   eq(cfg.brightness.allow_zero, true)
   model.apply({ ["brightness.allow_zero"] = "false" })
   eq(cfg.brightness.allow_zero, false)
+  eq(cfg.brightness.target, "active")
+  eq(model.validate({ ["brightness.target"] = "synced" }), true)
+  assert(not model.validate({ ["brightness.target"] = "invalid" }))
+  model.apply({ ["brightness.target"] = "synced" })
+  eq(cfg.brightness.target, "synced")
 end
 
 local function testSettingsWindow()

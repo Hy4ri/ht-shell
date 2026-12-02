@@ -627,6 +627,13 @@ do
   }
 
   local ccView = Controls.view({}, nil)
+  local bri = mockShell.brightness
+  bri.controlDisplay = function() return bri.get().primary end
+  bri.controlMinPercent = function() return bri.minPercent() end
+  bri.applyPercent = function(n, port)
+    assertEq(port, "DP-1", "quick brightness follows the panel output")
+    briSet = n
+  end
   cc.panel.open(ccView, mockShell)
 
   local function findButton(prefix)
@@ -684,7 +691,7 @@ do
   -- Brightness slider respects minPercent() == 0 in both control center and brightness panel
   mockShell.brightness.minPercent = function() return 0 end
   openId = "control_center"
-  cc.panel.open(ccView, mockShell)
+  cc.panel.open(ccView, mockShell, "DP-1")
   local function findSlider(items, labelPrefix)
     for _, it in ipairs(items) do
       if it.kind == "slider" and it.props then
@@ -697,6 +704,18 @@ do
   local quickBriSlider = findSlider(ccView._items, "Brightness")
   assert(quickBriSlider, "control center quick brightness slider exists")
   assertEq(quickBriSlider.props.min, 0, "control center quick brightness slider min is 0")
+  local function stepBrightness(view)
+    for i = #view._items, 1, -1 do
+      local item = view._items[i]
+      if item.kind == "button" and item.props.label == "+" then
+        item.props.onClick()
+        return
+      end
+    end
+    error("brightness step button missing")
+  end
+  stepBrightness(ccView)
+  assertEq(briSet, 70, "quick slider uses scoped brightness")
   findButton("Brightness · 65%").props.onClick()
   local tabBriSlider = findSlider(ccView._items)
   assert(tabBriSlider, "control center brightness tab slider exists")
@@ -708,16 +727,19 @@ do
     brightness = {
       get = mockShell.brightness.get,
       subscribe = function(fn) fn(mockShell.brightness.get()); return function() end end,
-      setPercent = mockShell.brightness.setPercent,
-      toggleDim = mockShell.brightness.toggleDim,
+      controlDisplay = mockShell.brightness.controlDisplay,
+      applyPercent = mockShell.brightness.applyPercent,
+      controlMinPercent = mockShell.brightness.controlMinPercent,
       step = mockShell.brightness.step,
-      minPercent = function() return 0 end,
     },
   }
-  briMod.panel.open(briView, briShell)
+  briMod.panel.open(briView, briShell, "DP-1")
   local panelBriSlider = findSlider(briView._items)
   assert(panelBriSlider, "brightness panel slider exists")
   assertEq(panelBriSlider.props.min, 0, "brightness panel slider min is 0")
+  briSet = nil
+  stepBrightness(briView)
+  assertEq(briSet, 70, "panel slider uses scoped brightness")
 end
 
 -- 10. Individual plugin panels render live service data (prayers, emoji, network, idle, media).
