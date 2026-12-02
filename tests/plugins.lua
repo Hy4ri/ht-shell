@@ -1105,33 +1105,50 @@ do
   -- Weather panel renders current metrics, hourly, and 5-day forecast
   local weatherPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "weather" } }).byId.weather
   local wView = Controls.view({}, nil)
-  local unitsToggled = false
-  weatherPlugin.panel.open(wView, {
-    weather = stubSvc({
-      ready = true,
-      location = "Salt",
-      country = "Jordan",
-      units = "metric",
-      current = { temp_c = 19, feels_c = 18, humidity = 52, wind_kmh = 12, wind_dir = 270, label = "Clear sky" },
-      hourly = { { time = "15:00", temp_c = 20, label = "Partly cloudy", precip_prob = 20 } },
-      daily = { { day = "Today", temp_max_c = 21, temp_min_c = 11, label = "Clear sky", precip_prob = 10 } },
-    }, {
-      formatTemp = function(c) return tostring(c) .. "°C" end,
-      formatTempShort = function(c) return tostring(c) .. "°" end,
-      formatWind = function(w) return tostring(w) .. " km/h" end,
-      windCompass = function() return "W" end,
-      toggleUnits = function() unitsToggled = true end,
-    }),
+  local forceRefresh
+  local weatherState = {
+    ready = true,
+    location = "Salt",
+    country = "Jordan",
+    units = "metric",
+    current = { key = "clear_day", temp_c = 19, feels_c = 18, humidity = 52,
+      wind_kmh = 12, wind_dir = 270, label = "Clear sky" },
+    hourly = { { time = "15:00", temp_c = 20, label = "Partly cloudy", precip_prob = 20 } },
+    daily = { { day = "Today", temp_max_c = 21, temp_min_c = 11, label = "Clear sky", precip_prob = 10 } },
+  }
+  local weatherService = stubSvc(weatherState, {
+    formatTemp = function(c) return tostring(c) .. "°C" end,
+    formatTempShort = function(c) return tostring(c) .. "°" end,
+    formatWind = function(w) return tostring(w) .. " km/h" end,
+    windCompass = function() return "W" end,
+    refresh = function(force) forceRefresh = force end,
   })
-  assert(hasText(wView, "Salt, Jordan"), "weather panel location")
+  weatherPlugin.panel.open(wView, { weather = weatherService })
+  local header = wView._items[1]
+  assertEq(header.kind, "split", "weather header is above the forecast")
+  assert(hasText(header.left, "Salt, Jordan"), "weather panel location")
+  local function conditionIcon(row)
+    for _, item in ipairs(row._items) do
+      if item.kind == "icon" then return item.props.name end
+    end
+  end
+  assertEq(conditionIcon(header.left), "sun", "weather header shows current condition")
+  local refresh = assert(findIcon(header.right, "reboot"), "weather refresh is an icon in the header")
+  refresh.props.onClick()
+  assertEq(forceRefresh, true, "weather header requests a forced refresh")
   assert(hasText(wView, "19°C  ·  Clear sky"), "weather panel current")
   assert(hasText(wView, "Feels 18°C") and hasText(wView, "Humidity 52%") and hasText(wView, "Wind 12 km/h W"), "weather panel metrics")
   assert(hasText(wView, "15:00") and hasText(wView, "Partly cloudy"), "weather panel hourly")
   assert(hasText(wView, "Today") and hasText(wView, "21° / 11°"), "weather panel daily")
-  local unitBtn = findBtn(wView, "Use °F")
-  assert(unitBtn, "weather panel unit toggle button")
-  unitBtn.props.onClick()
-  assertEq(unitsToggled, true, "weather panel unit toggle fires")
+  assert(not findBtn(wView, "Use °F") and not findBtn(wView, "Use °C"), "weather units are managed in Settings")
+
+  local loadingWeather = Controls.view({}, nil)
+  weatherPlugin.panel.open(loadingWeather, {
+    weather = stubSvc({ loading = true }, { refresh = weatherService.refresh }),
+  })
+  local loadingHeader = loadingWeather._items[1]
+  assertEq(conditionIcon(loadingHeader.left), "cloud", "weather header has a fallback icon")
+  assertEq(findIcon(loadingHeader.right, "reboot").props.enabled, false, "refresh is disabled while loading")
 
   -- Battery panel passes dev.state to formatState, shows time_to_full, and lists peripheral devices
   local batPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "battery" } }).byId.battery

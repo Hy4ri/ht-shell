@@ -1,5 +1,11 @@
 local colors = require("colors")
 
+local PANEL_WIDTH = 360
+local CONTENT_WIDTH = PANEL_WIDTH - 24
+local HEADER_GAP = 8
+local CONDITION_ICON_SIZE = 20
+local REFRESH_SIZE = 36
+
 local CONDITIONS = {
   clear_day = "sun", clear_night = "moon", partly_cloudy = "partly_cloudy",
   overcast = "cloud", fog = "fog", drizzle = "drizzle", rain = "rain",
@@ -112,7 +118,7 @@ return {
   },
   panel = {
     title = "Weather",
-    width = 360,
+    width = PANEL_WIDTH,
     height = 480,
     open = function(view, shell)
       local weather = shell.weather or {}
@@ -125,12 +131,25 @@ return {
         return fmtTemp(c, units)
       end
       view:bind(weather, function(v, st)
+        local cur = st.current
         local loc = st.location or "Weather"
         if st.location and st.country and st.country ~= "" then
           loc = st.location .. ", " .. st.country
         end
-        v:heading(loc)
-        local cur = st.current
+        local header = v:split(REFRESH_SIZE, HEADER_GAP)
+        local condition = cur and (CONDITIONS[cur.key] or "cloud") or "cloud"
+        header.left:icon(condition, { size = CONDITION_ICON_SIZE, color = colors.sec_fg })
+        header.left:text(loc, {
+          role = "title",
+          clamp = CONTENT_WIDTH - CONDITION_ICON_SIZE - REFRESH_SIZE - 2 * HEADER_GAP,
+        })
+        header.right:button("", {
+          icon = "svg:reboot",
+          width = REFRESH_SIZE,
+          height = REFRESH_SIZE,
+          enabled = weather.refresh ~= nil and not st.loading,
+          onClick = function() weather.refresh(true) end,
+        })
         if cur then
           local headline = fmtTemp(cur.temp_c, st.units)
           if cur.label and cur.label ~= "" then
@@ -157,7 +176,7 @@ return {
           local daily = st.daily or {}
           if #hourly > 0 or #daily > 0 then
             v:separator()
-            local list = v:scroll({ width = 336, height = 240, gap = 4 })
+            local list = v:scroll({ width = CONTENT_WIDTH, height = 240, gap = 4 })
             if #hourly > 0 then
               list:text("Hourly", { role = "caption", color = colors.muted })
               for i = 1, math.min(#hourly, 6) do
@@ -192,16 +211,6 @@ return {
         else
           v:text("Weather unavailable", { role = "caption", color = colors.muted })
         end
-        v:spacer(4)
-        local actions = v:row(8)
-        actions:button("Refresh", {
-          width = 164,
-          onClick = function() if weather.refresh then weather.refresh(true) end end,
-        })
-        actions:button(st.units == "imperial" and "Use °C" or "Use °F", {
-          width = 164,
-          onClick = function() if weather.toggleUnits then weather.toggleUnits() end end,
-        })
       end)
     end,
   },
