@@ -644,7 +644,10 @@ local function make(ctx, parent, root, extra)
         if type(opts.clamp) == "number" then
           renderOpts.clamp = toolkit.vec2(math.max(24, opts.clamp), opts.clampHeight or 28)
         end
-        if opts.width then renderOpts.height = textHeight(str, opts) end
+        if opts.width then
+          renderOpts.height = textHeight(str, opts)
+          renderOpts.rounding = radius
+        end
         if inSplit and renderOpts.fill == nil then
           renderOpts.fill = false
           if renderOpts.vcenter == nil then renderOpts.vcenter = true end
