@@ -20,7 +20,7 @@ return {
   api = 1,
   id = "prayers",
   widget = {
-    defaults = { show_name = false, tooltip = "Prayer times" },
+    defaults = { show_icon = true, show_name = false, tooltip = "Prayer times" },
     style = { selected = colors.accent_bg },
     setup = function(w)
       w.data = {}

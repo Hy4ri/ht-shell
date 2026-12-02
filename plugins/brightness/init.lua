@@ -27,7 +27,7 @@ return {
   api = 1,
   id = "brightness",
   widget = {
-    defaults = { step = 5, dim_percent = 20, tooltip = "Brightness" },
+    defaults = { show_icon = true, step = 5, dim_percent = 20, tooltip = "Brightness" },
     setup = function(w)
       local brightness = w.shell.brightness
       w.data = {}

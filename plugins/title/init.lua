@@ -16,7 +16,7 @@ return {
   -- hyprtoolkit-lua#1 unblocks newer hyprtoolkit) while taking only the width
   -- the title needs up to max_width/max_chars. async=false is safe since
   -- ea94c9fd fixed synchronous text blank-frame drops.
-  defaults = { max_chars = 60, max_width = 440, empty = "", async = false, animate = false },
+  defaults = { show_icon = true, max_chars = 60, max_width = 440, empty = "", async = false, animate = false },
   style = { fg = colors.sec_fg },
   setup = function(w)
     local icons = w.shell.icons

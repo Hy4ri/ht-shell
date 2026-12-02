@@ -19,6 +19,7 @@ end
 
 return {
   api = 1,
+  defaults = { show_icon = true },
   setup = function(w)
     local icons = w.shell.icons
     local symbol = (icons.resolve and icons.resolve(w.opts and w.opts.icon, icons.terminal))

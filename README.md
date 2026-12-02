@@ -72,6 +72,12 @@ An inline `{ setup = fn }` entry is ignored. A one-off UI is a plugin folder.
 Per widget: `padding`, `width` (fixed length along the bar), `align` (content inside a fixed
 width), `style = { bg, hover, active, selected, fg }`, `tooltip`.
 
+For widgets with an icon next to a text label, turn off **Show icon** under
+**Settings → Widgets**, or set `{ "clock", show_icon = false }` in `config.lua`.
+The label and its actions stay available while there is text to show. States
+that only show an icon may become blank. The setting does not affect icon-only
+buttons, system tray icons, or media playback controls.
+
 Set `rounding` once at the top of `config.lua` (or use the Corner radius field in Settings).
 It is the single corner radius for the bar, widget targets, panels, toasts, menus and inputs.
 Full-bleed surfaces (wallpaper, lock-screen backgrounds) stay square.

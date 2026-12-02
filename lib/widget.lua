@@ -288,11 +288,21 @@ local function stageBadge(self, glyph, value, o)
   return slot, txt
 end
 
+-- Filter the optional leading icon, not standalone icons used as controls.
+local function showLabelIcon(self)
+  return not self.opts or self.opts.show_icon ~= false
+end
+
+local function labelIcon(self, icon)
+  if not showLabelIcon(self) then return nil end
+  return icon ~= "" and icon or nil
+end
+
 -- A compact, non-interactive icon/value pair. The Target remains the only
 -- mouse receiver. Vertical bars stack the pair instead of widening the bar.
 function Widget:badge(icon, value, o)
   o = o or {}
-  icon = icon ~= "" and icon or nil
+  icon = labelIcon(self, icon)
   if not icon and (not value or value == "") then return nil end
   local glyph = icon and self:icon(icon, o)
   if not value or value == "" then return glyph end
@@ -300,7 +310,12 @@ function Widget:badge(icon, value, o)
   if glyph and not self.vertical and ht.NullBuilder then
     return stageBadge(self, glyph, value, o)
   end
-  local txt = self:text(value, { color = o.text_color or o.color, size = o.size, async = o.async })
+  local txt = self:text(value, {
+    color = o.text_color or o.color,
+    size = o.size,
+    async = o.async,
+    clamp_width = not glyph and o.max_width and o.max_width > 0 and o.max_width or nil,
+  })
   if not glyph then return txt, txt end
   local layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
   local row = layout.begin():gap(self.vertical and 2 or 4)
@@ -333,7 +348,7 @@ local function fixedIconLabel(self, o)
   local slotW = shrink and 0 or maxW
   local iconPx = o.icon_size or 16
   local gap = 4
-  local iconSpace = iconPx + gap
+  local iconSpace = showLabelIcon(self) and (iconPx + gap) or 0
   local halfIcon = math.floor(iconSpace / 2)
   local glyphShift = iconSpace - halfIcon - math.floor(iconPx / 2)
   local align = o.align or (self.opts and self.opts.align) or "center"
@@ -443,7 +458,7 @@ local function fixedIconLabel(self, o)
 
   return {
     set = function(_, icon, value, color)
-      icon = icon ~= "" and icon or nil
+      icon = labelIcon(self, icon)
       value = value or ""
       if icon == currentIcon and value == currentValue and color == currentColor then return end
       if color ~= currentColor then
@@ -475,14 +490,19 @@ local function fixedIconLabel(self, o)
 end
 
 function Widget:iconLabel(o)
+  o = o or {}
   local ht = self.ctx and self.ctx.ht
-  if not self.vertical and ht and ht.NullBuilder then
-    return fixedIconLabel(self, o or {})
+  local fixed = o.fixed_width and o.fixed_width > 0
+  -- Text-only labels can size naturally. A measured stage is only needed
+  -- for the icon/text pair or when the caller requests a fixed-width slot.
+  if not self.vertical and ht and ht.NullBuilder and (showLabelIcon(self) or fixed) then
+    return fixedIconLabel(self, o)
   end
   local currentIcon, currentValue, currentColor, text
   local padding = self.padding
   return {
     set = function(_, icon, value, color)
+      icon = labelIcon(self, icon)
       value = value or ""
       if icon == currentIcon and color == currentColor and text and value ~= "" then
         if value ~= currentValue then

@@ -38,6 +38,7 @@ return {
   id = "network",
   widget = {
     defaults = {
+      show_icon = true,
       show_ssid = true,
       tooltip = "Network",
       show_signal = true,

@@ -21,8 +21,8 @@ local function presentation(w, st)
   if opts.show_location and st.location and st.location ~= "" then parts[#parts + 1] = st.location end
   if opts.show_temp ~= false then parts[#parts + 1] = weather.formatTemp(cur.temp_c, st.units) end
   if opts.show_condition and cur.label then parts[#parts + 1] = cur.label end
-  local symbol = opts.show_icon ~= false and icons.pick(custom, cur.key, CONDITIONS[cur.key] or "cloud") or nil
-  if not symbol and #parts == 0 then parts[1] = weather.formatTemp(cur.temp_c, st.units) end
+  local symbol = icons.pick(custom, cur.key, CONDITIONS[cur.key] or "cloud")
+  if opts.show_icon == false and #parts == 0 then parts[1] = weather.formatTemp(cur.temp_c, st.units) end
   return symbol, table.concat(parts, " ")
 end
 

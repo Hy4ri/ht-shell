@@ -15,7 +15,7 @@ return {
   id = "notifications",
   provides = { "toast" },
   widget = {
-    defaults = { tooltip = "Notifications", show_total = false },
+    defaults = { show_icon = true, tooltip = "Notifications", show_total = false },
     style = { selected = colors.accent_bg },
     setup = function(w)
       w.data = {}

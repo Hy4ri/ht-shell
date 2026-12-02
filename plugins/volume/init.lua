@@ -30,6 +30,7 @@ return {
   },
   widget = {
     defaults = {
+      show_icon = true,
       tooltip = "Volume",
       show_percent_when_muted = false,
       show_mic_muted = false,

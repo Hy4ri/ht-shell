@@ -30,7 +30,7 @@ return {
   api = 1,
   id = "nightlight",
   widget = {
-    defaults = { step = 250, show_temp = true, tooltip = "Night Light", show_gamma = false },
+    defaults = { show_icon = true, step = 250, show_temp = true, tooltip = "Night Light", show_gamma = false },
     style = { selected = colors.accent_bg },
     setup = function(w)
       w.data = {}

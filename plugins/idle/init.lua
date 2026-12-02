@@ -20,7 +20,7 @@ return {
   api = 1,
   id = "idle",
   widget = {
-    defaults = { show_remaining = true, show_count = false, tooltip = "Keep awake" },
+    defaults = { show_icon = true, show_remaining = true, show_count = false, tooltip = "Keep awake" },
     style = { selected = colors.accent_bg },
     setup = function(w)
       w.data = {}

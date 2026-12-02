@@ -155,6 +155,7 @@ end
 return {
   api = 1,
   defaults = {
+    show_icon = true,
     show_controls = true,
     show_artist = true,
     hide_when_empty = true,

@@ -6,6 +6,7 @@ return {
   api = 1,
   style = { bg = colors.surface, fg = colors.fg },
   defaults = {
+    show_icon = true,
     format = nil,
     alt_format = nil,
     interval = 1000,

@@ -13,7 +13,7 @@ return {
   api = 1,
   id = "clipboard",
   widget = {
-    defaults = { tooltip = "Clipboard history", show_count = true },
+    defaults = { show_icon = true, tooltip = "Clipboard history", show_count = true },
     setup = function(w)
       w.data = {}
       w.data.lbl = w:iconLabel()

@@ -38,6 +38,7 @@ return {
   id = "bluetooth",
   widget = {
     defaults = {
+      show_icon = true,
       show_name = true,
       show_battery = true,
       max_name = 14,

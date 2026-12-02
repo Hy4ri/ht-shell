@@ -45,6 +45,7 @@ return {
   id = "battery",
   widget = {
     defaults = {
+      show_icon = true,
       show_laptop = true,
       show_devices = true,
       show_percentage = true,

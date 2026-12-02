@@ -54,6 +54,16 @@ label:set("BAT", "9%")
 assert(widget.content.kind == "column" and widget.padding == 6)
 assert(widget.content.children[1].value == "BAT")
 assert(widget.content.children[2].flag == ht.HT_POSITION_FLAG_HCENTER)
+widget.opts = { show_icon = false }
+local verticalTextOnly = widget:iconLabel()
+verticalTextOnly:set(icons.battery, "9%")
+local batteryText = widget.content
+assert(batteryText.kind == "text" and batteryText.value == "9%" and widget.padding == 6)
+verticalTextOnly:set(icons.battery, "8%")
+assert(widget.content == batteryText and batteryText.value == "8%")
+verticalTextOnly:set(icons.battery)
+assert(widget.content == nil and widget.padding == 0)
+widget.opts, widget.padding = nil, 6
 assert(require("lib.util").truncate("أبجد", 3) == "أب…")
 
 -- Check the public setup/subscription seam, without a compositor or D-Bus.
@@ -315,6 +325,27 @@ assert(shrinkW.content.sizeSpec[3] == 36 and shrinkW.padding == 6)
 shrinkLbl:set(nil, "")
 assert(shrinkW.content.sizeSpec[3] == 0 and shrinkW.padding == 0)
 
+-- Text-only horizontal labels size naturally, up to max_width, without
+-- constructing an icon or a staging container.
+local textOnlyW = setmetatable({
+  ctx = { ht = fixedHt }, style = { fg = colors.fg }, opts = { show_icon = false }, padding = 6,
+  setContent = function(self, content) self.content = content end,
+  onContentChanged = function() end,
+}, { __index = Widget })
+local textOnlyLbl = textOnlyW:iconLabel({ max_width = 150, icon_size = 14 })
+textOnlyLbl:set(icons.window, "Window title")
+local titleText = textOnlyW.content
+assert(titleText.kind == "text" and titleText.value == "Window title")
+assert(titleText.clamp.x == 150 and textOnlyW.padding == 6)
+textOnlyLbl:set(icons.window, "")
+assert(textOnlyW.content == nil and textOnlyW.padding == 0)
+
+textOnlyW.padding = 6
+local fixedTextOnlyLbl = textOnlyW:iconLabel({ fixed_width = 150, icon_size = 14 })
+fixedTextOnlyLbl:set(icons.window, "Window title")
+assert(textOnlyW.content.sizeSpec[3] == 150 and #textOnlyW.content.children == 1)
+assert(textOnlyW.content.children[1].clamp.x == 150)
+
 -- Unclamped horizontal iconLabel also uses a wide measuring stage, centers
 -- icon-only content without a trailing gap, and grows without a fixed width.
 local freeW = setmetatable({
@@ -352,6 +383,11 @@ assert(badgeEl.sizeSpec[3] == 140)
 local layoutsAtWidth = badgeLayouts
 badgeTxt.cb()
 assert(badgeLayouts == layoutsAtWidth, "same measured width must not crawl another frame")
+badgeW.opts = { show_icon = false }
+local track = badgeW:badge(icons.music, "Track")
+assert(track.kind == "text" and track.value == "Track")
+assert(badgeW:badge(icons.music, "") == nil)
+assert(badgeW:icon(icons.play).kind == "image", "standalone media controls must still render")
 
 assert(titleMod.style.bg == nil)
 assert(titleMod.style.hover == nil)
