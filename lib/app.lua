@@ -247,21 +247,26 @@ function M.start(ht, backend, config, trace, preferences)
     return false
   end
 
-  function app.applySettings(nextConfig, model)
+  function app.applySettings(nextConfig, model, paletteChanged)
     local old = app.config
     local fontChanged = changed(old.font or {}, nextConfig.font or {})
-    local rebuildBar = old.rounding ~= nextConfig.rounding
+    local rebuildBar = paletteChanged or old.rounding ~= nextConfig.rounding
       or old.format_24h ~= nextConfig.format_24h
       or changed(old.bar, nextConfig.bar) or changed(old.style, nextConfig.style)
       or changed(old.events, nextConfig.events) or changed(old.layout, nextConfig.layout)
       or fontChanged
-    local rebuildDesktop = fontChanged or old.rounding ~= nextConfig.rounding
+    local rebuildDesktop = paletteChanged or fontChanged or old.rounding ~= nextConfig.rounding
       or old.format_24h ~= nextConfig.format_24h or changed(old.desktop, nextConfig.desktop)
     local rebuildWallpaper = false
     for _, key in ipairs({"enabled", "path", "fit", "background", "namespace", "outputs", "persist"}) do
       if changed(old.wallpaper[key], nextConfig.wallpaper[key]) then rebuildWallpaper = true; break end
     end
     local startRotation = Rotation.interval(old.wallpaper) == 0 and Rotation.interval(nextConfig.wallpaper) > 0
+    if paletteChanged then
+      app.panel:refreshColors()
+      app.trayMenu:close()
+      app.levelOsd:close()
+    end
     if rebuildBar then
       for _, bar in pairs(app.bars) do bar:destroy() end
     end
@@ -292,8 +297,11 @@ function M.start(ht, backend, config, trace, preferences)
       local name, service = table.unpack(entry)
       if changed(old[name], nextConfig[name]) then service.configure(nextConfig[name], old[name]) end
     end
+    if paletteChanged then app.notificationToasts:closeWindows() end
     if changed(old.notifications, nextConfig.notifications) or changed(old.bar, nextConfig.bar) then
       app.notificationToasts:configure()
+    elseif paletteChanged then
+      app.notificationToasts:sync(notifications.get())
     end
 
     if changed(old.lock, nextConfig.lock) then app.lockScreen:configure() end

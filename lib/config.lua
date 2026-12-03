@@ -179,14 +179,24 @@ local VALID_POS = { top = true, bottom = true, left = true, right = true }
 local VALID_PANEL_POS = { center = true, bar = true }
 local VALID_BRIGHTNESS_TARGET = { active = true, synced = true }
 
-local function load(configPath, settingsPath, activatePalette)
+local function load(configPath, settingsPath, activatePalette, reusePlugins, prepared)
   local path = settingsPath or Settings.path(configPath)
-  local values, err = Settings.read(path)
-  if not values then
-    util.log("warn", "settings %s not loaded: %s", path, tostring(err))
-    values = {}
+  local values, selection
+  if prepared then
+    values, selection = prepared.values, prepared.selection
+  else
+    local revision
+    values, revision = Settings.read(path)
+    if not values then
+      util.log("warn", "settings %s not loaded: %s", path, tostring(revision))
+      values, revision = {}, false
+    end
+    selection = Palette.selection(values, path, Palette.catalog(), revision)
   end
-  if activatePalette then require("lib.palette").activate(values) end
+  if activatePalette then
+    if selection.warning then util.log("warn", "%s", selection.warning) end
+    Palette.activate(selection.colors)
+  end
 
   local base = defaults()
   local userConfig
@@ -289,15 +299,25 @@ local function load(configPath, settingsPath, activatePalette)
   if not triggers then util.log("warn", "idle triggers disabled: %s", triggerErr) end
   config.idle = util.merge(config.idle, {triggers = IdleSchedule.ordered(triggers or {}, true)})
 
-  local plugins = Plugin.load(config, { configPath = configPath })
+  local plugins = reusePlugins or Plugin.load(config, { configPath = configPath })
 
   -- Each apply starts from the Lua baseline, including widget instance IDs.
   -- Use copy-on-write bindings so the original tables and callbacks stay intact.
-  local function build(values)
+  local function build(values, liveSelection)
     local effective = util.merge(config)
-    local preferences = Settings.model(effective, values, plugins)
+    local preferences = Settings.model(effective, values, plugins, liveSelection or selection)
     preferences.plugins = plugins
     preferences.path, preferences.build = path, build
+    preferences.buildLive = function(nextValues, nextSelection)
+      local paletteChanged = Palette.pending(nextSelection.colors)
+      if not paletteChanged then return build(nextValues, nextSelection) end
+      -- Config Lua and defaults may copy colors into scalar fields. Re-evaluate
+      -- the baseline without loading plugins again or restarting any services.
+      local nextConfig, nextPrefs = load(configPath, path, true, plugins, {
+        values = nextValues, selection = nextSelection,
+      })
+      return nextConfig, nextPrefs, true
+    end
     preferences.saved = util.merge(values)
     for _, f in ipairs(preferences.fields) do
       if f.rule == "color_var" or f.rule == "color_var?" then
@@ -305,6 +325,8 @@ local function load(configPath, settingsPath, activatePalette)
         if raw ~= nil and not (raw == "" and f.rule == "color_var?") and not Palette.isVar(raw) then
           preferences.saved[f.id] = nil
         end
+      elseif f.id:match("^colors%.") and not util.colorHex(preferences.saved[f.id]) then
+        preferences.saved[f.id] = nil
       end
     end
     preferences.apply(values)

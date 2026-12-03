@@ -1587,6 +1587,10 @@ local function make(ctx, parent, root, extra)
             :size(absSize(opts.width or 360, opts.height or 32))
           builder:on_changed(function(_, picked)
             if type(picked) ~= "number" or not labels[picked] then return end
+            if type(items[picked]) == "table" and items[picked].disabled then
+              if current and current.set_current then current:set_current(props.index) end
+              return
+            end
             props.value, props.index = values[picked], picked
             if opts.onChange then opts.onChange(values[picked], picked, labels[picked]) end
           end)

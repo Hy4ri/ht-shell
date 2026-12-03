@@ -500,7 +500,7 @@ end
 
 -- Build bindings from the underlying Lua layout, not the rearranged layout. This
 -- lets a hidden/moved instance retain its original Lua options and callbacks.
-function M.model(config, values, plugins)
+function M.model(config, values, plugins, selection)
   local model = {
     groups = {Bar = {}, Widgets = {}, Shell = {}},
     fields = {},
@@ -524,10 +524,19 @@ function M.model(config, values, plugins)
     end
   end
 
+  selection = selection or Palette.selection(values or {}, nil, {})
   local palette = group(model, "Shell", "Colors",
-    "Saved colors apply after restart.", nil, nil, 2)
+    selection.warning or "Choose a palette. Only Custom can be edited.", nil, nil, 2)
+  palette.paletteEditor = true
+  model.palette = {
+    key = Palette.key, id = selection.id, warning = selection.warning,
+    custom = selection.custom, active = selection.colors,
+    options = function() return Palette.options(Palette.catalog()) end,
+  }
+  add(model, palette, Palette.key, field("id", "text", "Palette"), selection.id)
   for _, role in ipairs(Palette.fields) do
-    add(model, palette, role.id, field(role.key, "color", role.label), role.default)
+    local custom = selection.custom or selection.colors
+    add(model, palette, role.id, field(role.key, "color", role.label), custom[role.key])
   end
   local panels
   local panelRule = choices({"bar", "Next to bar widget"}, {"center", "Screen center"})
@@ -542,7 +551,6 @@ function M.model(config, values, plugins)
         end)
     end
   end
-  model.colorsPending = Palette.pending(values or {})
 
   local seen, entries, layoutEdited = {}, {}, false
   local customN = 0
@@ -757,9 +765,10 @@ function M.model(config, values, plugins)
         category = f.category, group = f.group, row = row,
       }
     end
+    local custom = (values[Palette.key] or model.palette.id) == "custom"
     for _, f in ipairs(model.fields) do
       local raw = values[f.id]
-      if raw ~= nil then
+      if raw ~= nil and (custom or not f.id:match("^colors%.")) then
         local ok, _, err, row = parse(f.rule, raw)
         if not ok then problem(f, row and ("Trigger %d: %s"):format(row, err) or err, row) end
       end
@@ -827,11 +836,30 @@ end
 -- Validate first. A bad value is not written.
 function M.commit(model, values, revision)
   if not model or not model.validate or not model.path then return nil, "Settings are not loaded." end
-  local ok, err, id, problems = model.validate(values)
+  local previous, currentRevision = M.read(model.path)
+  if not previous then return nil, currentRevision end
+  if revision ~= currentRevision then return nil, "Settings changed on disk. Reopen this window and retry." end
+  local draft = util.merge(values)
+  for _, role in ipairs(Palette.fields) do
+    if draft[role.id] == previous[role.id] and not util.colorHex(draft[role.id]) then draft[role.id] = nil end
+  end
+  local ok, err, id, problems = model.validate(draft)
   if not ok then return nil, err, id, problems end
-  local written, writeErr = M.save(model.path, values, revision)
-  if not written then return nil, writeErr end
-  return written
+  local catalog = Palette.catalog()
+  local selection = Palette.selection(previous, model.path, catalog, revision)
+  local stored, err, rollback = Palette.save(model.path, catalog, draft, previous, selection)
+  if not stored then return nil, err, Palette.key end
+  local written, writeErr = M.save(model.path, stored, revision)
+  if not written then
+    if rollback then
+      local restored, restoreErr = rollback()
+      if not restored then return nil, writeErr .. " Custom palette rollback failed: " .. tostring(restoreErr) end
+    end
+    return nil, writeErr
+  end
+  return written, nil, nil, nil, {
+    values = stored, palette = Palette.selection(stored, model.path, catalog, true),
+  }
 end
 
 local HEADER = "ht-shell-settings-v1\n"
