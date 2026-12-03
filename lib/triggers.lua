@@ -1,5 +1,6 @@
 -- Consume file triggers from the shell's helper scripts without forks.
 local util = require("lib.util")
+local hasFilewatch, filewatch = pcall(require, "filewatch")
 local M = {}
 
 -- Legacy file names stay aliases. A new plugin is <base>.<id>.<action>.
@@ -34,30 +35,96 @@ end
 function M.start(backend, app, base)
   base = base or ((os.getenv("XDG_RUNTIME_DIR") or "/tmp")
     .. "/ht-bar-" .. (os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "default"))
+  local dir, prefix = base:match("^(.*)/([^/]+)$")
+  if not dir then
+    dir, prefix = ".", base
+  elseif dir == "" then
+    dir = "/"
+  end
+
   local watched = {}
-  for _, alias in ipairs(aliases) do
-    local path = base .. alias[1]
+  local byName = {}
+  local function register(suffix, id, action, legacy)
+    local path = base .. suffix
     os.remove(path)
-    watched[#watched + 1] = { path = path, id = alias[2], action = alias[3], legacy = alias[4] }
+    local item = { path = path, id = id, action = action, legacy = legacy }
+    watched[#watched + 1] = item
+    byName[prefix .. suffix] = item
+  end
+
+  for _, alias in ipairs(aliases) do
+    register(alias[1], alias[2], alias[3], alias[4])
   end
   if app.plugins and app.plugins.order then
     for _, id in ipairs(app.plugins.order) do
       local mod = app.plugins.byId[id]
       for name in pairs(mod.actions or {}) do
-        local path = base .. "." .. id .. "." .. name
-        os.remove(path)
-        watched[#watched + 1] = { path = path, id = id, action = name }
+        register("." .. id .. "." .. name, id, name)
       end
     end
   end
 
-  local function poll()
+  local function scanAll()
     for _, item in ipairs(watched) do
       if os.remove(item.path) then invoke(app, item.id, item.action, item.legacy) end
     end
+  end
+
+  local function startPolling()
+    local function poll()
+      scanAll()
+      backend:add_timer(100, poll)
+    end
     backend:add_timer(100, poll)
   end
-  backend:add_timer(100, poll)
+
+  if not hasFilewatch or type(filewatch.drain_events) ~= "function"
+      or not (backend.add_fd and backend.remove_fd and backend.add_idle) then
+    startPolling()
+    return
+  end
+
+  local handle, fd = filewatch.open(dir, true)
+  if not handle then
+    util.log("warn", "Trigger file watch unavailable: %s; falling back to polling", tostring(fd))
+    startPolling()
+    return
+  end
+
+  local watch = handle
+  local ok, err = pcall(backend.add_fd, backend, fd, function()
+    if watch ~= handle then return end
+    local events, overflow = filewatch.drain_events(handle)
+    if events == nil then
+      watch = nil
+      -- The toolkit is iterating its FD list here. Remove it after dispatch.
+      backend:add_idle(function()
+        backend:remove_fd(fd)
+        filewatch.close(handle)
+      end)
+      util.log("warn", "Trigger file watch lost; falling back to polling")
+      startPolling()
+      return
+    end
+    if overflow then
+      scanAll()
+      return
+    end
+    for _, name in ipairs(events) do
+      local item = byName[name]
+      if item and os.remove(item.path) then
+        invoke(app, item.id, item.action, item.legacy)
+      end
+    end
+  end)
+  if not ok then
+    filewatch.close(handle)
+    util.log("warn", "Could not attach trigger file watch: %s; falling back to polling", tostring(err))
+    startPolling()
+  else
+    -- A writer may have created a flag after stale cleanup but before watch setup.
+    scanAll()
+  end
 end
 
 return M

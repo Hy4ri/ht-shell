@@ -1,7 +1,9 @@
 -- Audio service for ht-shell: PipeWire / WirePlumber control via wpctl.
 -- Tracks default output sink, default input source, all sinks/sources, and active app streams.
--- Provides instant refresh after local mutations and lightweight diffed polling.
+-- Provides nonblocking async refresh, serialized mutations, coalesced slider/scroll writes,
+-- optimistic state updates with stale-snapshot protection, and recovery on failure.
 local util = require("lib.util")
+local process = require("lib.process")
 
 local M = {}
 
@@ -23,12 +25,14 @@ local cfg = {
 
 local ctx = nil
 local pollTimer = nil
-local volumeTimers = {}
-local pendingVolumes = {}
-local refreshTimer = nil
 local panelOpen = false
 local lastSig = nil
 local listeners = {}
+
+local queue, batchTimer = {}, nil
+local busy, refreshWanted, forceWanted = false, false, false
+local revision = 0
+local MAX_QUEUE, BATCH_MS, TIMEOUT_MS = 64, 35, 1500
 
 function M.truncate(s, maxLen)
   if not s then return "" end
@@ -48,8 +52,8 @@ local function validTarget(target)
     return target
   end
   local n = tonumber(target)
-  if n and n > 0 and n == math.floor(n) then
-    return tostring(n)
+  if n and n > 0 and n <= 0xffffffff and n == math.floor(n) then
+    return string.format("%d", n)
   end
   return nil
 end
@@ -79,15 +83,8 @@ local function parseEndpointLine(line)
   }
 end
 
-local function fetchStreamVolumes(streams)
-  if #streams == 0 then return end
-  local ids = {}
-  for _, st in ipairs(streams) do
-    ids[#ids + 1] = tostring(st.id)
-  end
-  local cmd = "for id in " .. table.concat(ids, " ")
-    .. "; do printf '%s\\t' \"$id\"; wpctl get-volume \"$id\" 2>/dev/null || echo; done"
-  local out = util.capture(cmd)
+local function applyStreamVolumesOutput(streams, out)
+  if not out or out == "" then return end
   local byId = {}
   for _, st in ipairs(streams) do byId[st.id] = st end
   for line in (out .. "\n"):gmatch("([^\n]*)\n") do
@@ -177,10 +174,6 @@ local function parseWpctlStatus(out)
   if not defaultSink and #sinks > 0 then defaultSink = sinks[1] end
   if not defaultSource and #sources > 0 then defaultSource = sources[1] end
 
-  if panelOpen and #streams > 0 then
-    fetchStreamVolumes(streams)
-  end
-
   return {
     available = true,
     sink = defaultSink,
@@ -222,15 +215,51 @@ local function notify()
   end
 end
 
-function M.refresh(forceNotify)
-  local out = util.capture("wpctl status 2>/dev/null")
-  local nextState = parseWpctlStatus(out)
+local function commitState(nextState, forceNotify)
   local sig = computeSig(nextState)
   state = nextState
   if forceNotify or sig ~= lastSig then
     lastSig = sig
     notify()
   end
+end
+
+local pump
+
+local function readSnapshot(forceNotify)
+  busy = true
+  local startedAt = revision
+  local function finish(nextState)
+    if startedAt == revision then commitState(nextState, forceNotify) end
+    busy = false
+    pump()
+  end
+  process.run(ctx.backend, { "wpctl", "status" }, { timeout_ms = TIMEOUT_MS }, function(out)
+    local nextState = parseWpctlStatus(out)
+    if startedAt ~= revision or not panelOpen or #nextState.streams == 0 then
+      finish(nextState)
+      return
+    end
+    -- Preserve the mixer details path without blocking or spawning in parallel.
+    -- Arguments are passed positionally, never interpolated into the script.
+    local argv = { "sh", "-c", [[for id do
+      printf '%s\t' "$id"; wpctl get-volume "$id" || echo
+    done]], "ht-shell-audio" }
+    for i = 1, math.min(#nextState.streams, 64) do
+      argv[#argv + 1] = tostring(nextState.streams[i].id)
+    end
+    process.run(ctx.backend, argv, { timeout_ms = TIMEOUT_MS }, function(volumes)
+      applyStreamVolumesOutput(nextState.streams, volumes)
+      finish(nextState)
+    end)
+  end)
+end
+
+function M.refresh(forceNotify)
+  if not (ctx and ctx.backend) then return state end
+  refreshWanted = true
+  forceWanted = forceWanted or forceNotify == true
+  pump()
   return state
 end
 
@@ -285,28 +314,102 @@ function M.setPanelOpen(open)
   schedulePoll()
 end
 
-local function applyOptimisticVolume(t, clamped)
-  local vol = clamped / 100
-  local updated = false
-  if t == "@DEFAULT_AUDIO_SINK@" and state.sink then
-    state.sink.percent = clamped
-    state.sink.volume = vol
-    updated = true
-  elseif t == "@DEFAULT_AUDIO_SOURCE@" and state.source then
-    state.source.percent = clamped
-    state.source.volume = vol
-    updated = true
+local function findTargetItems(t)
+  local items = {}
+  if t == "@DEFAULT_AUDIO_SINK@" then
+    if state.sink then items[#items + 1] = state.sink end
+  elseif t == "@DEFAULT_AUDIO_SOURCE@" then
+    if state.source then items[#items + 1] = state.source end
   else
     local id = tonumber(t)
     if id then
       for _, list in ipairs({ state.sinks, state.sources, state.streams }) do
         for _, item in ipairs(list or {}) do
           if item.id == id then
-            item.percent = clamped
-            item.volume = vol
-            updated = true
+            items[#items + 1] = item
           end
         end
+      end
+    end
+  end
+  return items
+end
+
+local function applyOptimisticVolume(t, clamped)
+  local vol = clamped / 100
+  local updated = false
+  for _, item in ipairs(findTargetItems(t)) do
+    item.percent = clamped
+    item.volume = vol
+    updated = true
+  end
+  if updated then
+    local sig = computeSig(state)
+    if sig ~= lastSig then
+      lastSig = sig
+      notify()
+    end
+  end
+end
+
+local function applyOptimisticAdjust(t, deltaPct)
+  local maxPct = math.floor((cfg.max_volume or 1.5) * 100 + 0.5)
+  local updated = false
+  for _, item in ipairs(findTargetItems(t)) do
+    if type(item.percent) == "number" then
+      local clamped = math.max(0, math.min(maxPct, math.floor(item.percent + deltaPct + 0.5)))
+      item.percent = clamped
+      item.volume = clamped / 100
+      updated = true
+    end
+  end
+  if updated then
+    local sig = computeSig(state)
+    if sig ~= lastSig then
+      lastSig = sig
+      notify()
+    end
+  end
+end
+
+local function applyOptimisticMute(t, muted)
+  local updated = false
+  for _, item in ipairs(findTargetItems(t)) do
+    local nextMuted = muted
+    if nextMuted == nil then
+      nextMuted = not (item.muted == true)
+    end
+    item.muted = nextMuted
+    updated = true
+  end
+  if updated then
+    local sig = computeSig(state)
+    if sig ~= lastSig then
+      lastSig = sig
+      notify()
+    end
+  end
+end
+
+local function applyOptimisticDefault(id)
+  local numId = tonumber(id)
+  if not numId then return end
+  local updated = false
+  for _, item in ipairs(state.sinks or {}) do
+    if item.id == numId then
+      for _, s in ipairs(state.sinks) do s.is_default = (s.id == numId) end
+      state.sink = item
+      updated = true
+      break
+    end
+  end
+  if not updated then
+    for _, item in ipairs(state.sources or {}) do
+      if item.id == numId then
+        for _, s in ipairs(state.sources) do s.is_default = (s.id == numId) end
+        state.source = item
+        updated = true
+        break
       end
     end
   end
@@ -319,83 +422,106 @@ local function applyOptimisticVolume(t, clamped)
   end
 end
 
-local function scheduleDeferredRefresh(delayMs)
-  if not (ctx and ctx.backend and ctx.backend.add_timer) then return end
-  if refreshTimer then
-    pcall(function() refreshTimer:cancel() end)
-    refreshTimer = nil
+local function commandFor(job)
+  if job.kind == "volume" then
+    return { "wpctl", "set-volume", job.target, string.format("%.2f", job.value / 100) }
+  elseif job.kind == "adjust" then
+    local limit = string.format("%.2f", job.limit)
+    local relative = string.format("%g%%%s", math.abs(job.value), job.value > 0 and "+" or "-")
+    return { "wpctl", "set-volume", "-l", limit, job.target, relative }
+  elseif job.kind == "mute" then
+    local value = job.value == nil and "toggle" or (job.value and "1" or "0")
+    return { "wpctl", "set-mute", job.target, value }
   end
-  refreshTimer = ctx.backend:add_timer(delayMs or 200, function()
-    refreshTimer = nil
-    M.refresh(false)
-  end)
+  return { "wpctl", "set-default", job.target }
+end
+
+pump = function()
+  if busy or batchTimer then return end
+  local job = table.remove(queue, 1)
+  if job then
+    busy = true
+    process.run(ctx.backend, commandFor(job), { timeout_ms = TIMEOUT_MS }, function(_, err)
+      if err then util.log("warn", "audio %s failed: %s", job.kind, err) end
+      busy = false
+      pump()
+    end)
+  elseif refreshWanted then
+    local force = forceWanted
+    refreshWanted, forceWanted = false, false
+    readSnapshot(force)
+  end
+end
+
+local function enqueue(job, optimistic)
+  if not (ctx and ctx.backend) then return false end
+  local tail = queue[#queue]
+  local canBatch = job.kind == "volume" or job.kind == "adjust"
+  if canBatch and tail and tail.target == job.target and tail.kind == job.kind
+      and (job.kind == "volume" or (tail.limit == job.limit and (tail.value > 0) == (job.value > 0))) then
+    -- Opposite-direction scrolls are never combined: intermediate clamping matters.
+    tail.value = job.kind == "volume" and job.value or tail.value + job.value
+  elseif #queue < MAX_QUEUE then
+    queue[#queue + 1] = job
+  else
+    return false
+  end
+  revision = revision + 1
+  refreshWanted = true
+  if canBatch and not batchTimer and not busy then
+    batchTimer = ctx.backend:add_timer(BATCH_MS, function()
+      batchTimer = nil
+      pump()
+    end)
+  elseif not canBatch and batchTimer then
+    batchTimer:cancel()
+    batchTimer = nil
+  end
+  optimistic()
+  pump()
+  return true
 end
 
 function M.setVolume(target, pct)
   local t = validTarget(target or "@DEFAULT_AUDIO_SINK@")
   if not t then return false end
-  local maxPct = math.floor((cfg.max_volume or 1.5) * 100 + 0.5)
-  local clamped = math.max(0, math.min(maxPct, math.floor((tonumber(pct) or 0) + 0.5)))
-  local val = string.format("%.2f", clamped / 100)
-
-  applyOptimisticVolume(t, clamped)
-
-  if ctx and ctx.backend and ctx.backend.add_timer then
-    pendingVolumes[t] = val
-    if not volumeTimers[t] then
-      volumeTimers[t] = ctx.backend:add_timer(35, function()
-        volumeTimers[t] = nil
-        local latest = pendingVolumes[t]
-        pendingVolumes[t] = nil
-        if latest then
-          os.execute(string.format("wpctl set-volume %s %s >/dev/null 2>&1 &", t, latest))
-        end
-      end)
-    end
-    scheduleDeferredRefresh(220)
-    return true
-  end
-
-  os.execute(string.format("wpctl set-volume %s %s >/dev/null 2>&1", t, val))
-  M.refresh(false)
-  return true
+  local value = tonumber(pct) or 0
+  if value ~= value or math.abs(value) == math.huge then return false end
+  local maxPct = math.floor(M.maxVolume() * 100 + 0.5)
+  local clamped = math.max(0, math.min(maxPct, math.floor(value + 0.5)))
+  return enqueue({ kind = "volume", target = t, value = clamped }, function()
+    applyOptimisticVolume(t, clamped)
+  end)
 end
 
 function M.adjustVolume(target, deltaPct)
   local t = validTarget(target or "@DEFAULT_AUDIO_SINK@")
   if not t then return false end
   local d = tonumber(deltaPct) or 0
+  if d ~= d or math.abs(d) == math.huge then return false end
   if d == 0 then return true end
-  local sign = d > 0 and "+" or "-"
-  local mag = math.abs(d)
-  local lim = string.format("%.2f", cfg.max_volume or 1.5)
-  os.execute(string.format("wpctl set-volume -l %s %s %g%%%s >/dev/null 2>&1", lim, t, mag, sign))
-  M.refresh(false)
-  return true
+  return enqueue({ kind = "adjust", target = t, value = d, limit = M.maxVolume() }, function()
+    applyOptimisticAdjust(t, d)
+  end)
 end
 
-function M.toggleMute(target)
+local function setMute(target, muted)
   local t = validTarget(target or "@DEFAULT_AUDIO_SINK@")
   if not t then return false end
-  os.execute(string.format("wpctl set-mute %s toggle >/dev/null 2>&1", t))
-  M.refresh(false)
-  return true
+  return enqueue({ kind = "mute", target = t, value = muted }, function()
+    applyOptimisticMute(t, muted)
+  end)
 end
 
-function M.setMute(target, muted)
-  local t = validTarget(target or "@DEFAULT_AUDIO_SINK@")
-  if not t then return false end
-  os.execute(string.format("wpctl set-mute %s %d >/dev/null 2>&1", t, muted and 1 or 0))
-  M.refresh(false)
-  return true
-end
+function M.toggleMute(target) return setMute(target, nil) end
+function M.setMute(target, muted) return setMute(target, muted == true) end
 
 function M.setDefault(id)
   local t = validTarget(id)
   if not t or t:sub(1, 1) == "@" then return false end
-  os.execute(string.format("wpctl set-default %s >/dev/null 2>&1", t))
-  M.refresh(false)
-  return true
+  return enqueue({ kind = "default", target = t }, function()
+    applyOptimisticDefault(t)
+  end)
 end
 
 return M
