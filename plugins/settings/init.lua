@@ -327,15 +327,15 @@ local function openWindow(view, shell)
 
   local activeForm, activeRail, footerStatus
   local colorVars, colorLabels, colorItems
+  local palettePrefs, paletteItems, missingActive
 
-  local function defaultStatus(prefs)
+  local function defaultStatus()
     if hasChanges(state.draft, state.saved) then return "Unsaved changes" end
-    if prefs and prefs.colorsPending then return "Restart ht-shell to apply saved colors." end
     return "Changes apply when saved."
   end
 
   local function setDraft(field, value)
-    if value == (field.base or "") then
+    if value == (field.base or "") and (field.id ~= "palette.id" or not state.saved[field.id]) then
       state.draft[field.id] = nil
     else
       state.draft[field.id] = value
@@ -343,7 +343,7 @@ local function openWindow(view, shell)
     state.note = nil
     state.noteWarn = false
     if footerStatus and footerStatus.set then
-      footerStatus:set(defaultStatus(shell.preferences and shell.preferences()))
+      footerStatus:set(defaultStatus())
     end
   end
 
@@ -492,8 +492,7 @@ local function openWindow(view, shell)
     local applied = current ~= prefs and current and current.saved or data
     state.saved, state.draft = copyMap(applied), copyMap(applied)
     state.problems = nil
-    state.note = current and current.colorsPending and "Saved. Restart ht-shell to apply colors."
-      or "Saved and applied."
+    state.note = "Saved and applied."
     state.noteWarn = false
     paint(state.formOffset)
   end
@@ -902,6 +901,23 @@ local function openWindow(view, shell)
       clamp = form.width - CTRL_W - 18,
     })
 
+    if prefs.palette and field.id == prefs.palette.key then
+      local value = raw
+      local available = false
+      for _, option in ipairs(paletteItems) do
+        if option.value == value and not option.disabled then available = true; break end
+      end
+      row.right:select(paletteItems, {
+        width = CTRL_W, height = 34, value = available and value or prefs.palette.id,
+        onChange = function(id)
+          if id == "wallpaper" then return end
+          setDraft(field, id)
+          paint(1)
+        end,
+      })
+      return
+    end
+
     if field.id:match("^colors%.") then
       local swatch = row.right:swatch(state.saved[field.id] or field.base,
         { width = 34, height = 34, hex_only = true })
@@ -933,7 +949,9 @@ local function openWindow(view, shell)
 
       local running = colors[key] or colors.transparent
       local swatch = row.right:swatch(running, { width = 34, height = 34, hex_only = true })
-      if key and key ~= "" then swatch:set(fieldValue(prefs, "colors." .. key, running)) end
+      if key and key ~= "" and prefs.palette and fieldValue(prefs, prefs.palette.key) == "custom" then
+        swatch:set(fieldValue(prefs, "colors." .. key, running))
+      end
       row.right:select(options, {
         width = CTRL_W - 42, height = 34, value = value,
         onChange = function(key)
@@ -1274,10 +1292,11 @@ local function openWindow(view, shell)
 
   local function paintSearch(pane, prefs, pages, widgets)
     local entries = {}
+    local custom = prefs and prefs.palette and fieldValue(prefs, prefs.palette.key) == "custom"
     local function indexGroup(group, breadcrumb)
       entries[#entries + 1] = { title = group.title, context = breadcrumb, group = group }
       for _, field in ipairs(group.fields) do
-        if not placement(field.id) then
+        if not placement(field.id) and (custom or not field.id:match("^colors%.")) then
           entries[#entries + 1] = { title = field.title, context = breadcrumb .. " / " .. group.title,
             group = group, field = field.id }
         end
@@ -1384,6 +1403,17 @@ local function openWindow(view, shell)
     end
     activePage = activePage or sectionPages[1]
     local activeGroupObj = activePage and activePage.group
+    if activeGroupObj and activeGroupObj.paletteEditor and palettePrefs ~= prefs then
+      palettePrefs, paletteItems, missingActive = prefs, prefs.palette.options(), true
+      for _, option in ipairs(paletteItems) do
+        if option.value == prefs.palette.id then missingActive = false; break end
+      end
+      if missingActive then
+        paletteItems[#paletteItems + 1] = {
+          value = prefs.palette.id, label = "Missing preset (still active)", disabled = true,
+        }
+      end
+    end
     local bad, badSection, badGroup = {}, {}, {}
     for _, problem in ipairs(state.problems or {}) do
       bad[problem.id] = problem
@@ -1593,6 +1623,9 @@ local function openWindow(view, shell)
 
         local hint = activeGroupObj.entry and "Change bar order under Widget positions."
           or (activeGroupObj.layoutEditor and "Widgets appear on the bar in this order." or activeGroupObj.hint)
+        if activeGroupObj.paletteEditor and missingActive then
+          hint = "The active palette file is missing. Save to use Default, or choose another palette."
+        end
         local hasHint = hint and hint ~= ""
         if hasHint then
           local hintRow = pane:split(22, 0)
@@ -1666,8 +1699,10 @@ local function openWindow(view, shell)
             rowCount = rowCount + 1
             return form:row()
           end }
+          local custom = not activeGroupObj.paletteEditor
+            or fieldValue(prefs, prefs.palette.key) == "custom"
           for _, field in ipairs(activeGroupObj.fields or {}) do
-            if shown(field, state.problems) then
+            if (custom or field.id == prefs.palette.key) and shown(field, state.problems) then
               if field.id == revealField then revealRow = rowCount + 1 end
               paintFieldRow(counted, field, bad, offsetFn, prefs)
             end
@@ -1694,14 +1729,14 @@ local function openWindow(view, shell)
     view:separator()
 
     local footer = view:split(40, 10)
-    local statusText = state.note or defaultStatus(prefs)
+    local statusText = state.note or defaultStatus()
     footerStatus = footer.left:text(statusText, {
       role = "caption",
       color = state.noteWarn and colors.warning or colors.muted,
       clamp = INNER_W - 280,
     })
 
-    if activeGroupObj then
+    if activeGroupObj and not activeGroupObj.paletteEditor then
       footer.right:button(activeGroupObj.layoutEditor and "Reset order" or "Reset section", {
         width = 144, height = 34,
         variant = "secondary",

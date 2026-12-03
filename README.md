@@ -111,10 +111,26 @@ shortcuts and other opens without a bar click stay centered. To set Lua defaults
 use e.g. `panels = { volume = "center", weather = "bar" }`. The old global
 `panel.position` option no longer applies.
 
-In **Settings → Appearance → Colors**, view each color as a swatch and edit its hex value.
-Use `#RRGGBB` or `#RRGGBBAA`, then Save and restart ht-shell to apply the palette.
-**Reset section** restores the defaults from `colors.lua` on the next Save and restart.
+In **Settings → Appearance → Colors**, pick a palette and **Save** to apply it immediately:
+**Default** uses charcoal and muted blue; **Crimson** is the previous built-in look.
+Catppuccin Mocha and Nord are regular file-based presets. **Wallpaper** is listed but
+not available yet. Only **Custom** can be edited here. Its first Save copies the
+active palette, plus any edits you made. Switching away keeps your edits in
+`<settings-file>.palettes/custom.lua` for that settings profile.
+
+To add a preset, copy [`palettes/crimson.lua`](palettes/crimson.lua) to
+`${XDG_CONFIG_HOME:-$HOME/.config}/ht-shell/palettes/my-palette.lua`.
+Use a lowercase filename with letters, digits, hyphens or underscores; the name
+inside the file is the label, and the filename is the saved ID. Supply every
+role with a quoted `#RRGGBB` or `#RRGGBBAA` value. These are data files, not
+executable scripts. Bundled preset IDs take priority over duplicates. Reopen
+Settings to see added or removed files. If a selected preset is gone or invalid,
+ht-shell uses Default and shows a warning. Existing settings profiles keep
+their previous look on upgrade; legacy color edits become Custom.
+
 Explicit bar, widget, and wallpaper color overrides still take precedence.
+Plugins should read semantic colors when building their UI, not cache individual
+hex values when the plugin loads.
 
 In **Settings → Appearance → Wallpaper**, set **Random rotation (seconds, 0 = off)**
 and save. The equivalent Lua option is `wallpaper.rotation_seconds` (0–86400).

@@ -131,10 +131,17 @@ function M.bind(shell, app)
       end
       values = merged
     end
-    local written, err, id, problems = Settings.commit(model, values, revision)
+    local written, err, id, problems, receipt = Settings.commit(model, values, revision)
     if not written then return nil, err, id, problems end
-    local nextConfig, nextModel = model.build(values)
-    local applied, applyErr = xpcall(function() app.applySettings(nextConfig, nextModel) end, debug.traceback)
+    local applied, applyErr = xpcall(function()
+      local nextConfig, nextModel, paletteChanged
+      if model.buildLive then
+        nextConfig, nextModel, paletteChanged = model.buildLive(receipt.values, receipt.palette)
+      else
+        nextConfig, nextModel = model.build(receipt.values)
+      end
+      app.applySettings(nextConfig, nextModel, paletteChanged)
+    end, debug.traceback)
     if not applied then
       require("lib.util").log("error", "applying settings: %s", applyErr)
       return nil, "Saved, but applying failed."

@@ -51,6 +51,18 @@ function Panel:closeAll()
   for _, id in ipairs(ids) do self:close(id) end
 end
 
+function Panel:refreshColors()
+  self:close()
+  for id, entry in pairs(self.windows) do
+    if id ~= "settings" then
+      self:close(id)
+    elseif entry.modal and entry.modal.refreshColors then
+      -- The Settings editor repaints its own contents after Save.
+      entry.modal:refreshColors()
+    end
+  end
+end
+
 function Panel:outputRemoved(output)
   if self.output and output and self.output == output then self:close() end
 end

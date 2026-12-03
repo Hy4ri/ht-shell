@@ -25,52 +25,44 @@ Modal.__index = Modal
 local LAYERS = { background = 0, bottom = 1, top = 2, overlay = 3 }
 local ANCHOR_ALL = 1 | 2 | 4 | 8
 
-Modal.THEME = {
-  backdrop       = colors.scrim,
-  bg             = colors.bg,
-  border         = colors.border,
-  surface        = colors.surface,
-  surface_hover  = colors.hover,
-  surface_active = colors.pressed,
-  accent         = colors.accent,
-  danger_hover   = colors.danger,
-  fg             = colors.fg,
-  muted          = colors.muted,
-  pad            = 14,
-  gap            = 8,
-  header         = 44,
-  control_h      = 36,
+local themeRoles = {
+  backdrop = "scrim", bg = "bg", border = "border", surface = "surface",
+  surface_hover = "hover", surface_active = "pressed", accent = "accent",
+  danger_hover = "danger", fg = "fg", muted = "muted",
 }
+Modal.THEME = setmetatable({ pad = 14, gap = 8, header = 44, control_h = 36 }, {
+  __index = function(_, key) return colors[themeRoles[key]] end,
+})
 
 local BUTTONS = {
   row = {
-    bg = colors.surface, hover = colors.hover, active = colors.pressed,
-    fg = colors.fg, border = colors.border, align_left = true,
+    bg = "surface", hover = "hover", active = "pressed",
+    fg = "fg", border = "border", align_left = true,
   },
   default = {
-    bg = colors.surface, hover = colors.hover, active = colors.pressed,
-    fg = colors.fg, border = colors.border, align_left = false,
+    bg = "surface", hover = "hover", active = "pressed",
+    fg = "fg", border = "border", align_left = false,
   },
   secondary = {
-    bg = colors.surface, hover = colors.hover, active = colors.pressed,
-    fg = colors.fg, border = colors.border, align_left = false,
+    bg = "surface", hover = "hover", active = "pressed",
+    fg = "fg", border = "border", align_left = false,
   },
   active = {
-    bg = colors.surface, hover = colors.hover, active = colors.pressed,
-    fg = colors.fg, border = colors.border, align_left = false,
+    bg = "surface", hover = "hover", active = "pressed",
+    fg = "fg", border = "border", align_left = false,
   },
   primary = {
-    bg = colors.accent, hover = colors.danger, active = colors.danger,
-    fg = colors.fg, border = colors.accent, align_left = false,
+    bg = "accent", hover = "accent_bg", active = "pressed",
+    fg = "fg", border = "accent", align_left = false,
   },
   danger = {
-    bg = colors.danger, hover = colors.danger, active = colors.danger,
-    fg = colors.fg, hover_fg = colors.fg, border = colors.accent,
+    bg = "danger", hover = "danger", active = "danger",
+    fg = "fg", hover_fg = "fg", border = "accent",
     align_left = false,
   },
   ghost = {
-    bg = colors.transparent, hover = colors.hover, active = colors.pressed,
-    fg = colors.muted, border = colors.transparent, border_width = 0, align_left = false,
+    bg = "transparent", hover = "hover", active = "pressed",
+    fg = "muted", border = "transparent", border_width = 0, align_left = false,
   },
 }
 
@@ -117,13 +109,13 @@ function Modal.button(ht, label, opts)
   if alignLeft == nil then alignLeft = variant.align_left end
   local hovered, pressed = false, false
   local selected = opts.selected and true or false
-  local bgNorm = util.hex(ht, not enabled and colors.bg or (selected and colors.accent_bg or (opts.bg or variant.bg)))
-  local bgHov = util.hex(ht, opts.hover or variant.hover)
-  local bgAct = util.hex(ht, opts.active or variant.active)
+  local bgNorm = util.hex(ht, not enabled and colors.bg or (selected and colors.accent_bg or (opts.bg or colors[variant.bg])))
+  local bgHov = util.hex(ht, opts.hover or colors[variant.hover])
+  local bgAct = util.hex(ht, opts.active or colors[variant.active])
   local bgFocus = opts.focus_bg and util.hex(ht, opts.focus_bg) or bgHov
-  local fgRest = util.hex(ht, not enabled and colors.muted or (selected and colors.fg or (opts.fg or variant.fg)))
-  local fgHov = util.hex(ht, opts.hover_fg or variant.hover_fg or (selected and colors.fg or (opts.fg or variant.fg)))
-  local borderCol = util.hex(ht, not enabled and colors.border or (selected and colors.accent or (opts.border or variant.border)))
+  local fgRest = util.hex(ht, not enabled and colors.muted or (selected and colors.fg or (opts.fg or colors[variant.fg])))
+  local fgHov = util.hex(ht, opts.hover_fg or colors[variant.hover_fg] or (selected and colors.fg or (opts.fg or colors[variant.fg])))
+  local borderCol = util.hex(ht, not enabled and colors.border or (selected and colors.accent or (opts.border or colors[variant.border])))
   local focusCol = util.hex(ht, opts.focus_color or colors.accent)
   local borderW = opts.border_width
   if borderW == nil then borderW = selected and 1 or (variant.border_width ~= nil and variant.border_width or 1) end
@@ -168,7 +160,7 @@ function Modal.button(ht, label, opts)
     if ok then iconEl = el end
   end
   if not iconEl and type(iconSpec) == "table" and ht.ImageBuilder then
-    local iconColor = not enabled and colors.muted or (selected and colors.fg or (opts.fg or variant.fg))
+    local iconColor = not enabled and colors.muted or (selected and colors.fg or (opts.fg or colors[variant.fg]))
     local svg = iconSpec.path and (icons.svg(iconSpec, iconColor, iconPx) or icons.svg(iconSpec, colors.fg, iconPx))
       or (iconSpec.is_svg and (icons.svgFile(iconSpec.file, iconColor) or icons.svgFile(iconSpec.file, colors.fg)))
     if svg then
@@ -690,6 +682,12 @@ function Modal.new(ctx, opts)
 
   local cardBg = util.hex(ht, opts.background or T.bg)
   local cardBorder = util.hex(ht, opts.border_color or T.border)
+  if isWindow then
+    self.refreshColors = function(modal)
+      cardBg = util.hex(ht, opts.background or T.bg)
+      modal.card:rebuild():commence()
+    end
+  end
 
   if isWindow then
     -- Toplevel window: fill the entire window surface (compositor draws borders/rounding).

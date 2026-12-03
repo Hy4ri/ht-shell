@@ -2,6 +2,8 @@ local Config = require("lib.config")
 local Settings = require("lib.settings")
 local Palette = require("lib.palette")
 local Controls = require("lib.controls")
+local Shell = require("lib.shell")
+local util = require("lib.util")
 local colors = require("colors")
 local plugin = assert(loadfile("plugins/settings/init.lua"))()
 local configPath, prefsPath = os.tmpname(), os.tmpname()
@@ -26,15 +28,15 @@ assert(model.locate("colors.border").title == "Colors")
 local defaults = colors.bg
 assert(cfg.bar.background == defaults)
 
-local buttons, inputs, swatches, texts = {}, {}, {}, {}
+local buttons, inputs, swatches, texts, selects = {}, {}, {}, {}, {}
 local function makeView()
   local view = {}
-  function view:clear() end
+  function view:clear() inputs, swatches, texts, selects = {}, {}, {}, {} end
   function view:separator() end
   function view:scroll() return makeView() end
   function view:text(label) texts[#texts + 1] = label end
   function view:button(label, opts) buttons[label] = opts end
-  function view:select() end
+  function view:select(items, opts) selects[#selects + 1] = {items = items, opts = opts} end
   function view:input(opts) inputs[#inputs + 1] = opts end
   function view:swatch(value, opts)
     local swatch = Controls.view({}):swatch(value, opts)
@@ -55,53 +57,115 @@ local function makeView()
   return view
 end
 
-local writes = 0
-plugin.panel.open(makeView(), {
-  preferences = function() return model end,
-  saveSettings = function(values)
-    local _, revision = Settings.read(prefsPath)
-    assert(Settings.commit(model, values, revision))
-    cfg, model = model.build(values)
-    writes = writes + 1
-    return true
-  end,
-})
+local writes, recolors = 0, 0
+local app = { config = cfg, preferences = model }
+app.applySettings = function(nextConfig, nextModel, paletteChanged)
+  assert(nextModel.plugins == model.plugins, "live changes must not reload plugins")
+  if paletteChanged then recolors = recolors + 1 end
+  app.config, app.preferences = nextConfig, nextModel
+  cfg, model = nextConfig, nextModel
+  writes = writes + 1
+end
+local shell = Shell.bind({}, app)
+plugin.panel.open(makeView(), shell)
 buttons.Appearance.onClick()
-inputs, swatches = {}, {}
+buttons["Reset section"] = nil
 buttons.Colors.onClick()
-assert(inputs[1].value == defaults)
-assert(swatches[1].props.value == defaults:upper())
+assert(selects[1].opts.value == "default" and #inputs == 0)
+assert(not buttons["Reset section"])
+local choices = {}
+for _, choice in ipairs(selects[1].items) do choices[choice.value] = choice end
+assert(choices.crimson.label == "Crimson")
+assert(choices.nord and choices["catppuccin-mocha"] and choices.wallpaper.disabled)
+selects[1].opts.onChange("wallpaper")
+assert(selects[1].opts.value == "default" and writes == 0)
+selects[1].opts.onChange("crimson")
+assert(#inputs == 0 and colors.bg == defaults, "presets are uneditable and selection is staged")
+buttons.Save.onClick()
+assert(writes == 1 and recolors == 1 and cfg.bar.background == "#101010")
+assert(colors.accent == "#e23c3c")
+assert(Settings.read(prefsPath)[Palette.key] == "crimson")
+
+local customPath = Palette.customPath(prefsPath)
+selects[1].opts.onChange("custom")
+assert(inputs[1].value == colors.bg, "first Custom should copy the active preset")
+assert(swatches[1].props.value == colors.bg:upper())
+assert(io.open(customPath) == nil, "opening Custom must not create the file")
 inputs[1].onChange("#12")
-assert(swatches[1].props.value == defaults:upper())
+assert(swatches[1].props.value == colors.bg:upper())
 buttons.Save.onClick()
-assert(writes == 0 and texts[#texts]:find("Use #RRGGBB", 1, true))
+assert(writes == 1 and texts[#texts]:find("Use #RRGGBB", 1, true))
 
--- The repaint returns a fresh form; use its latest input handles.
-local first = #inputs - #group.fields + 1
-inputs[first].onChange("#233A52")
-assert(swatches[first].props.value == "#233A52")
+inputs[1].onChange("#233A52")
+assert(swatches[1].props.value == "#233A52")
 local border = assert(model.locate("colors.border")).row
-inputs[first + border].onChange("#f8ebfa42")
-assert(swatches[first + border].props.value == "#F8EBFA42")
+inputs[border].onChange("#f8ebfa42")
+assert(swatches[border].props.value == "#F8EBFA42")
 buttons.Save.onClick()
-assert(writes == 1 and model.colorsPending)
-assert(texts[#texts] == "Saved. Restart ht-shell to apply colors.")
-assert(cfg.bar.background == defaults and colors.bg == defaults)
-assert(Settings.read(prefsPath)["colors.bg"] == "#233A52")
-
-cfg, model = Config.startup(configPath, prefsPath)
-assert(cfg.bar.background == "#233a52" and colors.bg == "#233a52")
-assert(colors.border == "#f8ebfa42" and not model.colorsPending)
-assert(cfg.style.fg == "sec_fg")
-assert(model.fieldById["colors.bg"].base == defaults)
-buttons["Reset section"].onClick()
+assert(writes == 2 and recolors == 2)
+assert(texts[#texts] == "Saved and applied.")
+assert(cfg.bar.background == "#233a52" and colors.bg == "#233a52" and colors.border == "#f8ebfa42")
+assert(colors.accent == "#e23c3c", "Custom must retain all unedited roles from Crimson")
+assert(require("lib.modal").THEME.bg == colors.bg, "loaded modal roles must update live")
+assert(Settings.read(prefsPath)["colors.bg"] == nil, "colors belong in custom.lua, not preferences")
+local function contents(path)
+  local file = assert(io.open(path, "rb"))
+  local data = assert(file:read("a"))
+  file:close()
+  return data
+end
+local savedCustom = contents(customPath)
+selects[1].opts.onChange("default")
+assert(#inputs == 0)
 buttons.Save.onClick()
-assert(writes == 2 and model.colorsPending)
-assert(Settings.read(prefsPath)["colors.bg"] == nil)
-assert(colors.bg == "#233a52")
-
+assert(writes == 3 and recolors == 3 and cfg.bar.background == defaults)
+assert(contents(customPath) == savedCustom)
+selects[1].opts.onChange("custom")
+assert(inputs[1].value == "#233a52")
+buttons.Save.onClick()
+assert(writes == 4 and recolors == 4 and cfg.bar.background == "#233a52")
+assert(contents(customPath) == savedCustom)
 cfg, model = Config.startup(configPath, prefsPath)
-assert(cfg.bar.background == defaults and colors.bg == defaults and not model.colorsPending)
+assert(cfg.bar.background == "#233a52" and colors.border == "#f8ebfa42" and cfg.style.fg == "sec_fg")
+app.config, app.preferences = cfg, model
+assert(shell.saveSettings({[Palette.key] = "default"}))
+assert(colors.bg == defaults and require("lib.modal").THEME.bg == defaults)
+
+-- A data-only user palette can be added and removed without a code change.
+local presetsDir = os.tmpname()
+os.remove(presetsDir)
+assert(os.execute("mkdir -- " .. util.shellQuote(presetsDir)))
+local function write(path, data)
+  local file = assert(io.open(path, "wb"))
+  assert(file:write(data))
+  assert(file:close())
+end
+local path = presetsDir .. "/a-user-palette.lua"
+write(path, contents("palettes/crimson.lua"):gsub('"Crimson"', '"My palette"'))
+write(presetsDir .. "/broken.lua", 'return { name = "Broken", bg = "#101010" }')
+write(presetsDir .. "/unsafe.lua", 'os.exit(99); return {}')
+local presets = Palette.catalog(presetsDir)
+assert(presets["a-user-palette"].label == "My palette" and not presets.broken and not presets.unsafe)
+assert(Palette.selection({[Palette.key] = "a-user-palette"}, nil, presets).colors.bg == "#101010")
+assert(os.remove(path))
+local disappeared = Palette.selection({[Palette.key] = "a-user-palette"}, nil, Palette.catalog(presetsDir))
+assert(disappeared.id == "default" and disappeared.warning and disappeared.colors.bg == defaults)
+assert(os.remove(presetsDir .. "/broken.lua"))
+assert(os.remove(presetsDir .. "/unsafe.lua"))
+assert(os.remove(presetsDir))
+
+-- An old profile keeps its exact appearance, even on a switch to Default.
+local migratedPath = os.tmpname()
+os.remove(migratedPath)
+local revision = assert(Settings.save(migratedPath, {["colors.bg"] = "#102030"}, false))
+local _, migrated = Config.startup(configPath, migratedPath)
+assert(colors.bg == "#102030" and colors.accent == "#e23c3c" and migrated.palette.id == "custom")
+assert(Settings.commit(migrated, {[Palette.key] = "default"}, revision))
+local _, migratedAgain = Config.startup(configPath, migratedPath)
+assert(colors.bg == defaults and migratedAgain.palette.custom.bg == "#102030")
+assert(os.remove(Palette.customPath(migratedPath)))
+assert(os.remove(migratedPath .. ".palettes"))
+assert(os.remove(migratedPath))
 
 -- Widget & default styles must only accept color variable names, never hexes.
 local badConfigPath = os.tmpname()
@@ -257,9 +321,10 @@ picker("Transparent")
 uiButtons.Appearance.onClick()
 uiInputs = {}
 uiButtons.Colors.onClick()
+choose(picker("Default"), "Custom")
 local surfaceRow
 for i, field in ipairs(uiModel.groups.Shell[2].fields) do
-  if field.id == "colors.surface" then surfaceRow = i; break end
+  if field.id == "colors.surface" then surfaceRow = i - 1; break end
 end
 assert(uiInputs[assert(surfaceRow)]).onChange("#1a2b3c")
 uiButtons["Bar & Widgets"].onClick()
@@ -311,3 +376,5 @@ assert(wsOverride.style.selected == "warning", "per-widget style.selected must o
 os.remove(badConfigPath)
 os.remove(configPath)
 os.remove(prefsPath)
+assert(os.remove(customPath))
+assert(os.remove(prefsPath .. ".palettes"))

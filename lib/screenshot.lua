@@ -241,16 +241,16 @@ function Screenshot.buildFilename(dir, now, fmt)
 end
 
 local INK_MAP = {
-  red = colors.annotation_red,
-  yellow = colors.annotation_yellow,
-  green = colors.annotation_green,
-  blue = colors.annotation_blue,
-  white = colors.annotation_white,
-  black = colors.annotation_black,
+  red = "annotation_red",
+  yellow = "annotation_yellow",
+  green = "annotation_green",
+  blue = "annotation_blue",
+  white = "annotation_white",
+  black = "annotation_black",
 }
 
 function Screenshot.inkHex(name)
-  return INK_MAP[name] or colors.annotation_red or colors.accent
+  return colors[INK_MAP[name]] or colors.annotation_red or colors.accent
 end
 
 -- ── Monitor metadata helper ─────────────────────────────────────────────────
