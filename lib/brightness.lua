@@ -3,6 +3,8 @@
 -- Reads internal backlight & keyboard LEDs directly from /sys via io.open (zero forks).
 -- Debounces DDC/CI writes so slider drags and rapid scrolls stay responsive.
 local util = require("lib.util")
+local process = require("lib.process")
+local hasFs, fs = pcall(require, "filewatch")
 
 local M = {}
 
@@ -30,7 +32,9 @@ local backend = nil
 local focusedProvider = nil
 local pollTimer = nil
 local ddcScanTimer = nil
-local ddcWriteTimers = {}
+local ddcEpoch, detectRevision = 0, 0
+local detectPending, ddcBusy = false, false
+local ddcByBus, ddcOrder, backlights = {}, {}, {}
 local backlightWriteTimers = {}
 local pendingBacklightRaw = {}
 local panelOpen = false
@@ -205,19 +209,31 @@ local function updatePrimary()
   state.available = #state.displays > 0
 end
 
+-- run.sh provides direct sysfs discovery; keep compatibility with bare Lua.
+local function listDir(path)
+  if hasFs and fs.list_dir then return fs.list_dir(path) or {} end
+  local list = {}
+  for name in util.capture("ls -1 " .. path .. " 2>/dev/null"):gmatch("[^\r\n]+") do
+    list[#list + 1] = name
+  end
+  return list
+end
+
+local function readLink(path)
+  if hasFs and fs.read_link then return fs.read_link(path) end
+  return util.capture("readlink " .. util.shellQuote(path) .. " 2>/dev/null")
+end
+
 local function scanBacklights()
   local list = {}
-  local out = util.capture("ls -1 /sys/class/backlight 2>/dev/null")
-  if not out or out == "" then return list end
-
   local rank = { raw = 1, platform = 2, firmware = 3 }
-  for dev in out:gmatch("[^\r\n]+") do
+  for _, dev in ipairs(listDir("/sys/class/backlight")) do
     if safeName(dev) then
       local dir = "/sys/class/backlight/" .. dev
       local max = readNumber(dir .. "/max_brightness")
       local cur = readNumber(dir .. "/brightness") or readNumber(dir .. "/actual_brightness")
       if max and max > 0 and cur then
-        local devLink = util.capture("readlink " .. util.shellQuote(dir .. "/device") .. " 2>/dev/null")
+        local devLink = readLink(dir .. "/device")
         local conn = devLink and devLink:match("card%d+%-([%w%-%_]+)") or nil
         local btype = readLine(dir .. "/type") or "raw"
         local label = conn and (conn .. " · Built-in") or dev
@@ -245,9 +261,9 @@ end
 
 local function scanKeyboard()
   if cfg.keyboard == false then return nil end
-  local out = util.capture("ls -1 /sys/class/leds 2>/dev/null")
-  if not out or out == "" then return nil end
-  for dev in out:gmatch("[^\r\n]+") do
+  local devices = listDir("/sys/class/leds")
+  table.sort(devices)
+  for _, dev in ipairs(devices) do
     if safeName(dev) and dev:lower():find("kbd_backlight", 1, true) then
       local dir = "/sys/class/leds/" .. dev
       local max = readNumber(dir .. "/max_brightness")
@@ -266,40 +282,130 @@ local function scanKeyboard()
   return nil
 end
 
-local function readDdcDisplay(d)
-  local cmd = string.format(
-    "ddcutil --bus %d --skip-ddc-checks --noverify getvcp 10 --brief 2>/dev/null",
-    d.bus
-  )
-  local cur, max = M.parseVcp10(util.capture(cmd))
-  if cur and max and max > 0 then
-    d.current = cur
-    d.max = max
-    d.percent = toPercent(cur, max)
-    return true
+local function publishDisplays()
+  local displays = {}
+  for _, d in ipairs(backlights) do displays[#displays + 1] = d end
+  for _, slot in ipairs(ddcOrder) do
+    if slot.ready then displays[#displays + 1] = slot.display end
   end
-  return false
+  state.displays = displays
+  updatePrimary()
+  emit(false)
 end
 
-local function scanDdc()
-  if cfg.ddc == false then return {} end
-  local out = util.capture("ddcutil detect --brief 2>/dev/null")
-  local found = M.parseDdcDetect(out)
-  local valid = {}
+local function isDdcWritePending(bus)
+  local slot = ddcByBus[bus]
+  return slot and (slot.nextRaw ~= nil or slot.writing) or false
+end
+
+local function clearDdc()
+  ddcEpoch = ddcEpoch + 1
+  detectPending = false
+  for _, slot in ipairs(ddcOrder) do
+    if slot.timer then slot.timer:cancel() end
+  end
+  ddcByBus, ddcOrder = {}, {}
+  state.scanning = false
+end
+
+local function updateDdcTopology(found)
+  local byBus, order = {}, {}
   for _, d in ipairs(found) do
-    if readDdcDisplay(d) then
-      valid[#valid + 1] = d
+    if not byBus[d.bus] then
+      local slot = ddcByBus[d.bus]
+      if slot and slot.display.connector == d.connector and slot.display.name == d.name then
+        slot.display.display = d.display
+      else
+        if slot and slot.timer then slot.timer:cancel() end
+        slot = { display = d, revision = 0 }
+      end
+      slot.read = true
+      byBus[d.bus], order[#order + 1] = slot, slot
     end
   end
-  return valid
+  for bus, slot in pairs(ddcByBus) do
+    if not byBus[bus] and slot.timer then slot.timer:cancel() end
+  end
+  ddcByBus, ddcOrder = byBus, order
+  publishDisplays()
 end
 
-local function mergeDisplays(backlights, ddcs)
-  local merged = {}
-  for _, d in ipairs(backlights) do merged[#merged + 1] = d end
-  for _, d in ipairs(ddcs) do merged[#merged + 1] = d end
-  state.displays = merged
-  updatePrimary()
+-- One worker across all buses: detection probes the same hardware as reads and
+-- writes. Keep running jobs serialized even when DDC is disabled and reenabled.
+local pumpDdc
+local function runDdc(argv, callback)
+  local epoch = ddcEpoch
+  ddcBusy = true
+  process.run(backend, argv, { timeout_ms = 5000, max_output = 64 * 1024 }, function(out, err)
+    if epoch == ddcEpoch and cfg.ddc ~= false then callback(out, err) end
+    ddcBusy = false
+    pumpDdc()
+  end)
+end
+
+local function ddcCommand(slot, operation, value)
+  return { "ddcutil", "--bus", tostring(slot.display.bus), "--skip-ddc-checks",
+    "--noverify", operation, "10", value }
+end
+
+pumpDdc = function()
+  if ddcBusy or not backend or cfg.ddc == false then return end
+  if detectPending then
+    detectPending = false
+    local revision = detectRevision
+    runDdc({ "ddcutil", "detect", "--brief" }, function(out, err)
+      if revision ~= detectRevision then return end
+      if err then
+        util.log("warn", "ddcutil detect failed: %s", err)
+      else
+        updateDdcTopology(M.parseDdcDetect(out))
+      end
+    end)
+    return
+  end
+  for _, slot in ipairs(ddcOrder) do
+    if slot.nextRaw ~= nil and not slot.timer then
+      local raw = slot.nextRaw
+      slot.nextRaw, slot.writing = nil, true
+      runDdc(ddcCommand(slot, "setvcp", tostring(raw)), function(_, err)
+        slot.writing = false
+        if err then
+          util.log("warn", "ddcutil setvcp failed on bus %d: %s", slot.display.bus, err)
+          slot.read = true
+        end
+      end)
+      return
+    end
+  end
+  for _, slot in ipairs(ddcOrder) do
+    if slot.read and slot.nextRaw == nil then
+      slot.read = false
+      local revision = slot.revision
+      local topology = detectRevision
+      runDdc(ddcCommand(slot, "getvcp", "--brief"), function(out, err)
+        if revision ~= slot.revision or topology ~= detectRevision then
+          -- A new write or hotplug happened while this snapshot was being read.
+          if not detectPending then slot.read = true end
+          return
+        end
+        local cur, max = M.parseVcp10(out)
+        if cur and max and max > 0 then
+          local d = slot.display
+          d.current, d.max, d.percent = cur, max, toPercent(cur, max)
+          slot.ready = true
+          publishDisplays()
+        else
+          util.log("warn", "ddcutil getvcp failed on bus %d: %s", slot.display.bus, err or "invalid reply")
+        end
+      end)
+      return
+    end
+  end
+  if state.scanning then
+    for _, slot in ipairs(ddcOrder) do if slot.read then return end end
+    state.scanning = false
+    emit(false)
+  end
 end
 
 -- Fast, zero-fork poll of sysfs backlights and keyboard backlight.
@@ -328,42 +434,20 @@ end
 
 function M.refreshDdc()
   if cfg.ddc == false then return state end
-  local changed = false
-  for _, d in ipairs(state.displays) do
-    if d.kind == "ddc" then
-      local oldCur = d.current
-      if readDdcDisplay(d) and d.current ~= oldCur then
-        changed = true
-      end
-    end
-  end
-  if changed then emit(false) end
+  for _, slot in ipairs(ddcOrder) do slot.read = true end
+  pumpDdc()
   return state
 end
 
 function M.rescan(includeDdc)
-  local backlights = scanBacklights()
+  backlights = scanBacklights()
   state.keyboard = scanKeyboard()
-
-  local existingDdc = {}
-  for _, d in ipairs(state.displays) do
-    if d.kind == "ddc" then existingDdc[#existingDdc + 1] = d end
+  if includeDdc ~= false and cfg.ddc ~= false and backend then
+    detectRevision = detectRevision + 1
+    detectPending, state.scanning = true, true
   end
-
-  if includeDdc == false then
-    mergeDisplays(backlights, existingDdc)
-    emit(false)
-    return state
-  end
-
-  state.scanning = true
-  mergeDisplays(backlights, existingDdc)
-  emit(false)
-
-  local ddcs = scanDdc()
-  state.scanning = false
-  mergeDisplays(backlights, ddcs)
-  emit(true)
+  publishDisplays()
+  pumpDdc()
   return state
 end
 
@@ -460,26 +544,19 @@ local function writeBacklight(d, raw)
 end
 
 local function writeDdc(d, raw)
-  local bus = d.bus
-  local function flush()
-    ddcWriteTimers[bus] = nil
-    local cmd = string.format(
-      "ddcutil --bus %d --skip-ddc-checks --noverify setvcp 10 %d >/dev/null 2>&1 &",
-      bus,
-      raw
-    )
-    os.execute(cmd)
-  end
-
-  if ddcWriteTimers[bus] then
-    pcall(function() ddcWriteTimers[bus]:cancel() end)
-    ddcWriteTimers[bus] = nil
-  end
+  local slot = ddcByBus[d.bus]
+  if not backend or not slot or slot.display ~= d then return false end
+  slot.revision = slot.revision + 1
+  slot.nextRaw = raw
+  if slot.timer then slot.timer:cancel(); slot.timer = nil end
   local delay = cfg.ddc_debounce_ms or 120
-  if backend and delay > 0 then
-    ddcWriteTimers[bus] = backend:add_timer(delay, flush)
+  if delay > 0 then
+    slot.timer = backend:add_timer(delay, function()
+      slot.timer = nil
+      pumpDdc()
+    end)
   else
-    flush()
+    pumpDdc()
   end
   return true
 end
@@ -542,7 +619,7 @@ function M.endIdleDim(saved)
     local d = M.find(id)
     if d and d.max == entry.max then
       local current = pendingBacklightRaw[id] or d.current
-      if current == entry.dimmed or (d.kind == "ddc" and ddcWriteTimers[d.bus]) then
+      if current == entry.dimmed or (d.kind == "ddc" and isDdcWritePending(d.bus)) then
         setRaw(d, entry.previous)
       end
     end
@@ -696,18 +773,16 @@ function M.configure(opts, previous)
   previous = previous or {}
   local prevMin = M.minPercent()
   local prevTarget = state.target
-  local prevDdc = previous.ddc ~= nil and previous.ddc or cfg.ddc
-  local prevKeyboard = previous.keyboard ~= nil and previous.keyboard or cfg.keyboard
+  local prevDdc, prevKeyboard = previous.ddc, previous.keyboard
+  if prevDdc == nil then prevDdc = cfg.ddc end
+  if prevKeyboard == nil then prevKeyboard = cfg.keyboard end
   cfg = util.merge(cfg, opts)
   state.target = normalizeTarget(cfg.target)
   if cfg.ddc ~= prevDdc then
     if ddcScanTimer then ddcScanTimer:cancel(); ddcScanTimer = nil end
     if cfg.ddc == false then
-      for bus, timer in pairs(ddcWriteTimers) do
-        timer:cancel()
-        ddcWriteTimers[bus] = nil
-      end
-      M.rescan(true) -- scanDdc returns no external displays when disabled
+      clearDdc()
+      M.rescan(false)
     else
       M.rescan(false)
       if backend then
