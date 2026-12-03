@@ -152,34 +152,38 @@ return {
           return
         end
         local mainRow = v:row({ gap = PANE_GAP, width = INNER_W, height = PANE_H })
-        local list = mainRow:scroll({ width = LIST_W, height = PANE_H, gap = 6, fixed = true, nav = true })
-        mainRow:separator({ vertical = true, height = PANE_H })
-        local previewPane = mainRow:column({ gap = 8, width = PREVIEW_W, height = PANE_H })
-
+        local previewPane
         local shown = items[1]
-
         local function showPreview(item)
           if item == shown then return end
           shown = item
           renderPreview(previewPane, clip, item, true)
         end
-
-        for _, item in ipairs(items) do
-          list:button(itemLabel(clip, item), {
-            alignLeft = true,
+        local function copy(index)
+          local item = items[index]
+          showPreview(item)
+          if clip.copy and item.id then clip.copy(item.id) end
+          if shell.panel and shell.panel.close then shell.panel.close() end
+        end
+        mainRow:scrollRows(#items, {
+          width = LIST_W, height = PANE_H, rowHeight = 36, gap = 6, fixed = true,
+          nav = st.available == true and {
+            verticalOnly = true, onActivate = copy,
+            onNavigate = function(index) showPreview(items[index]) end,
+          } or nil,
+        }, function(row, index)
+          local item = items[index]
+          row:button(itemLabel(clip, item), {
+            width = LIST_W - 12, navIndex = index, alignLeft = true,
             enabled = st.available == true,
             onHover = function(hovered)
               if hovered then showPreview(item) end
             end,
-            onNavigate = function() showPreview(item) end,
-            onClick = function()
-              showPreview(item)
-              if clip.copy and item.id then clip.copy(item.id) end
-              if shell.panel and shell.panel.close then shell.panel.close() end
-            end,
+            onClick = function() copy(index) end,
           })
-        end
-
+        end)
+        mainRow:separator({ vertical = true, height = PANE_H })
+        previewPane = mainRow:column({ gap = 8, width = PREVIEW_W, height = PANE_H })
         renderPreview(previewPane, clip, shown, false)
       end)
     end,

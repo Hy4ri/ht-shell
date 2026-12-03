@@ -96,7 +96,7 @@ Modal.KEY = {
 }
 
 -- Reusable clickable button matching the modal dark style.
--- Returns (boxElement, textElement, setPreview). Icon-only buttons omit text.
+-- Returns the box, optional label/preview, repaint, and an icon updater.
 function Modal.button(ht, label, opts)
   opts = opts or {}
   local T = Modal.THEME
@@ -148,17 +148,19 @@ function Modal.button(ht, label, opts)
   local iconPx = opts.icon_size or 16
   local iconEl
   -- App artwork retains its own colors; the regular icon is the fallback.
-  if not previewPath and ht.ImageBuilder and (opts.icon_desc or opts.icon_path) then
+  local function buildArtwork(desc, path)
+    if previewPath or not ht.ImageBuilder or not (desc or path) then return end
     local ok, el = pcall(function()
       local builder = ht.ImageBuilder.begin()
-      if opts.icon_desc then builder:icon(opts.icon_desc) else builder:path(opts.icon_path) end
+      if desc then builder:icon(desc) else builder:path(path) end
       return builder
         :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, iconPx, iconPx))
         :fit_mode(ht.IMAGE_FIT_MODE_CONTAIN)
         :commence()
     end)
-    if ok then iconEl = el end
+    if ok then return el end
   end
+  iconEl = buildArtwork(opts.icon_desc, opts.icon_path)
   if not iconEl and type(iconSpec) == "table" and ht.ImageBuilder then
     local iconColor = not enabled and colors.muted or (selected and colors.fg or (opts.fg or colors[variant.fg]))
     local svg = iconSpec.path and (icons.svg(iconSpec, iconColor, iconPx) or icons.svg(iconSpec, colors.fg, iconPx))
@@ -187,16 +189,17 @@ function Modal.button(ht, label, opts)
   end
 
   local hasText = label ~= nil and label ~= ""
-  if iconEl then
-    iconEl:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+  local function mountIcon(el)
+    el:set_position_mode(ht.HT_POSITION_ABSOLUTE)
     if hasText then
-      iconEl:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-      if iconEl.set_absolute_position then iconEl:set_absolute_position(ht.vec2(10, 0)) end
+      el:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+      if el.set_absolute_position then el:set_absolute_position(ht.vec2(10, 0)) end
     else
-      iconEl:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
+      el:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
     end
-    box:add_child(iconEl)
+    box:add_child(el)
   end
+  if iconEl then mountIcon(iconEl) end
 
   local setPreview
   if previewPath and ht.ImageBuilder then
@@ -291,7 +294,14 @@ function Modal.button(ht, label, opts)
     end)
   end
 
-  return box, txt, setPreview, repaint
+  local function setArtwork(desc, path)
+    local el = buildArtwork(desc, path)
+    if not el or not iconEl then return end
+    box:remove_child(iconEl)
+    iconEl = el
+    mountIcon(el)
+  end
+  return box, txt, setPreview, repaint, setArtwork
 end
 
 -- Vertically centered text helper for modal rows.
@@ -553,8 +563,15 @@ function Modal.scrollList(ht, parent, opts)
   local contentWidth = opts.content_width or opts.width
   local scroll = ht.ScrollAreaBuilder.begin():scroll_y(true):scroll_x(false):show_scrollbar(true)
     :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, opts.width, opts.height)):commence()
-  local column = ht.ColumnLayoutBuilder.begin():gap(opts.gap or 0)
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_AUTO, contentWidth, 0)):commence()
+  local column
+  if opts.content_height then
+    -- The logical extent is independent of the rows currently materialized.
+    column = ht.NullBuilder.begin()
+      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, contentWidth, opts.content_height)):commence()
+  else
+    column = ht.ColumnLayoutBuilder.begin():gap(opts.gap or 0)
+      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_AUTO, contentWidth, 0)):commence()
+  end
   scroll:add_child(column)
   parent:add_child(scroll)
   return {ht = ht, scroll = scroll, column = column, height = opts.height, width = contentWidth}

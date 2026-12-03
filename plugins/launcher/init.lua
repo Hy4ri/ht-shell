@@ -6,6 +6,7 @@ local colors = require("colors")
 
 local WIDTH, PADDING, GAP = 680, 16, 8
 local SEARCH_HEIGHT, LIST_HEIGHT = 36, 480
+local ROW_HEIGHT, ROW_GAP = 44, 6
 local LIST_WIDTH = WIDTH - 2 * PADDING
 local ROW_WIDTH = LIST_WIDTH - 12 -- leave room for the native scrollbar
 
@@ -70,24 +71,30 @@ return {
             { role = "caption" })
           return
         end
-        local list = results:scroll({ width = LIST_WIDTH, height = LIST_HEIGHT, gap = 6, fixed = true, nav = true })
-        for _, app in ipairs(apps) do
-          local desc, path = launcher.resolveIcon(app)
-          list:button(app.name or app.id or "App", {
+        local function launch(index)
+          if launcher.launch(apps[index]) then shell.panel.close() end
+        end
+        results:scrollRows(#apps, {
+          width = LIST_WIDTH, height = LIST_HEIGHT, rowHeight = ROW_HEIGHT, gap = ROW_GAP, fixed = true,
+          nav = { verticalOnly = true, onActivate = launch },
+        }, function(row, index)
+          local app = apps[index]
+          local desc, path, known = launcher.cachedIcon(app)
+          row:button(app.name or app.id or "App", {
             width = ROW_WIDTH,
-            height = 44,
+            height = ROW_HEIGHT,
+            navIndex = index,
             bg = rowFill(colors.surface),
             hover = rowFill(colors.hover),
             active = rowFill(colors.pressed),
             icon_size = 28,
             icon_desc = desc,
             icon_path = path,
+            loadIcon = not known and function() return launcher.resolveIcon(app) end or nil,
             icon = "svg:apps",
-            onClick = function()
-              if launcher.launch(app) then shell.panel.close() end
-            end,
+            onClick = function() launch(index) end,
           })
-        end
+        end)
       end)
     end,
   },

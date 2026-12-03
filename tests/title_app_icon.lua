@@ -49,7 +49,15 @@ util.capture = function() return table.concat(listing, "\n") end
 launcher.init(backend)
 util.capture = capture
 assert(#launcher.all() == 1, "NoDisplay and Hidden entries must stay out of the launcher")
+local app = launcher.all()[1]
+assert(select(3, launcher.cachedIcon(app)) == false and not lookedUp["app-theme"])
 assert(launcher.resolveWindowIcon("ORG.example.APP") == appTheme)
+local cached, _, ready = launcher.cachedIcon(app)
+assert(cached == appTheme and ready, "cachedIcon serves known artwork without a lookup")
+local missing = { icon = "missing" }
+assert(launcher.resolveIcon(missing) == nil and lookedUp.missing)
+lookedUp.missing = nil
+assert(select(3, launcher.cachedIcon(missing)) and launcher.resolveIcon(missing) == nil and not lookedUp.missing)
 local desc, path = launcher.resolveWindowIcon("someclass")
 assert(desc == nil and path == iconFile)
 assert(launcher.resolveWindowIcon("Fallback") == byClass)

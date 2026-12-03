@@ -392,17 +392,21 @@ function M.topUsed(limit)
   return out
 end
 
--- Resolve icon lazily and cache the result for fast panel renders.
-function M.resolveIcon(app)
-  if not app then return nil, nil end
-  local name = app.icon
-  if not name or name == "" then return nil, nil end
-
+-- Render cached artwork immediately, but distinguish a cached miss from a
+-- name that has not been looked up (cold theme searches can be expensive).
+function M.cachedIcon(app)
+  local name = app and app.icon
+  if not name or name == "" then return nil, nil, true end
   local cached = iconCache[name]
-  if cached ~= nil then
-    if cached == false then return nil, nil end
-    return cached.desc, cached.path
-  end
+  if cached == false then return nil, nil, true end
+  if cached then return cached.desc, cached.path, true end
+  return nil, nil, false
+end
+
+function M.resolveIcon(app)
+  local desc, path, known = M.cachedIcon(app)
+  if known then return desc, path end
+  local name = app.icon
 
   if name:find("/", 1, true) and fileExists(name) then
     iconCache[name] = { desc = nil, path = name }
