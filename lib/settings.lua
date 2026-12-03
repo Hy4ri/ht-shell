@@ -525,7 +525,7 @@ function M.model(config, values, plugins)
   end
 
   local palette = group(model, "Shell", "Colors",
-    "Edit the shell palette. Save, then restart ht-shell to apply changes.", nil, nil, 2)
+    "Saved colors apply after restart.", nil, nil, 2)
   for _, role in ipairs(Palette.fields) do
     add(model, palette, role.id, field(role.key, "color", role.label), role.default)
   end

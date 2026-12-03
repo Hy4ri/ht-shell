@@ -55,7 +55,7 @@ end
 local function hasText(part)
   for _, text in ipairs(texts) do if text:find(part, 1, true) then return true end end
 end
-click("Shell")
+click("Power & Lock")
 click("Idle actions")
 assert(hasText("Triggers  3 / 10"))
 click("On", 4) -- Apply the last row's Off without changing the master switch.

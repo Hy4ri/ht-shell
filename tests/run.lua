@@ -1215,7 +1215,7 @@ local function testFontPicker()
     },
   }
   mod.panel.open(makeView(), shell)
-  lastButton("Shell").opts.onClick()
+  lastButton("Appearance").opts.onClick()
   local browse = lastButton("Browse")
   assert(browse, "font field needs a browse button")
   browse.opts.onClick()
@@ -1483,9 +1483,9 @@ return {
     panel = { close = function() end },
   }
   mod.panel.open(makeView(), shell)
-  local widgetsTab = findButton("Widgets")
+  local widgetsPage = findButton("Widget settings")
   buttons, inputs = {}, {}
-  widgetsTab.opts.onClick()
+  widgetsPage.opts.onClick()
   local mediaBtn = findButton("Media")
   buttons, inputs = {}, {}
   mediaBtn.opts.onClick()
@@ -1601,7 +1601,7 @@ local function testIconPicker()
     panel = { close = function() end },
   }
   mod.panel.open(makeView(), shell)
-  lastButton("Widgets").opts.onClick()
+  lastButton("Widget settings").opts.onClick()
   lastButton("App launcher").opts.onClick()
   local pick = lastButton("Pick")
   assert(pick, "icon field needs a Pick button")

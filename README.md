@@ -11,7 +11,7 @@ HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 
 ## GitHub notifications
 
-Place **GitHub notifications** under **Settings → Bar → Widget positions**, or add
+Place **GitHub notifications** under **Settings → Bar & Widgets → Widget positions**, or add
 `"github"` to a section of `layout` in `config.lua`. If you maintain an explicit
 `plugins` list, include `"github"` there too. Install the GitHub CLI and sign in with
 `gh auth login --hostname github.com`. The widget uses the CLI's active credentials
@@ -32,7 +32,7 @@ unavailable, not zero. Hover over `99+` to see the full count.
   to change how long it stays visible, or `osd.position` (and `notifications.toast_position`
   for pop-ups) to place them on any of the 9 screen positions (`top-left`, `top-center`,
   `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`,
-  `bottom-right`; also editable under **Settings → Shell**).
+  `bottom-right`; also editable under **Settings → Notifications & Panels**).
 - Pick a **Monitor** under **Notifications** and **Level OSD** in Settings. Each can use
   the active monitor (default), all monitors, or one named monitor. In Lua, set
   `notifications.toast_output` or `osd.output` to `"active"`, `"all"`, or a connector
@@ -45,7 +45,7 @@ unavailable, not zero. Hover over `99+` to see the full count.
 
 ## Display brightness
 
-Choose **Settings → Shell → Brightness → Apply to**. **Active monitor** adjusts
+Choose **Settings → Display & Audio → Brightness → Apply to**. **Active monitor** adjusts
 only the display where you use the bar or panel, or the focused display when
 calling a brightness action without a panel. **Synced** sets the
 same percentage on all controllable displays on the next adjustment. Changing
@@ -59,7 +59,7 @@ directly bypass this setting. The equivalent Lua option is
 
 ## Idle actions
 
-In **Settings → Shell → Idle actions**, edit up to **10** triggers. Each row has
+In **Settings → Power & Lock → Idle actions**, edit up to **10** triggers. Each row has
 its own delay in seconds, action, and On/Off switch. Choices are **Lock**, **Dim**,
 **Sleep**, **Shut down**, or **Run shell command**. The starter schedule locks at
 **5 minutes**, dims to **20%** at **10 minutes**, and sleeps at **30 minutes**.
@@ -94,14 +94,16 @@ Disable any overlapping hypridle rules before enabling this policy.
 
 ## Settings
 
-Run `./plugins/settings/settings.lua`, or bind it in Hyprland. The settings plugin opens one panel. Edit a
-field, then Save. A wrong value is not written, and the window names that field. Plugin schema
-values are listed. Closing the panel keeps the running shell up. Preferences still live in
+Run `./plugins/settings/settings.lua`, or bind it in Hyprland. The Settings window groups related pages in one sidebar. Use **Search settings** to
+jump straight to a setting. In **Bar & Widgets → Widget positions**, select a widget and
+choose **Edit widget** to edit that instance. Edit a field, then Save. A wrong value is not
+written, and the window names that field. Plugin capabilities, actions, and declared settings
+are available under **Advanced → Plugin inspector**. Closing the panel keeps the running shell up. Preferences still live in
 `${XDG_STATE_HOME:-$HOME/.local/state}/ht-shell/settings-*.tsv`, separately for each config path.
 Set `HT_SHELL_SETTINGS` to use an explicit file path. The window never rewrites `config.lua`.
 Layout, event handlers, and per-monitor wallpaper defaults belong there.
 
-In **Settings → Shell → Panel placement**, choose **Next to bar widget** or
+In **Settings → Notifications & Panels → Panel placement**, choose **Next to bar widget** or
 **Screen center** for each enabled panel. Bar panels open under the widget that
 was clicked (inward on bottom or side bars), not under the pointer. The launcher,
 power menu, Settings, and other pickers default to screen center. Keyboard
@@ -109,12 +111,12 @@ shortcuts and other opens without a bar click stay centered. To set Lua defaults
 use e.g. `panels = { volume = "center", weather = "bar" }`. The old global
 `panel.position` option no longer applies.
 
-In **Settings → Shell → Colors**, view each color as a swatch and edit its hex value.
+In **Settings → Appearance → Colors**, view each color as a swatch and edit its hex value.
 Use `#RRGGBB` or `#RRGGBBAA`, then Save and restart ht-shell to apply the palette.
 **Reset section** restores the defaults from `colors.lua` on the next Save and restart.
 Explicit bar, widget, and wallpaper color overrides still take precedence.
 
-In **Settings → Shell → Wallpaper**, set **Random rotation (seconds, 0 = off)**
+In **Settings → Appearance → Wallpaper**, set **Random rotation (seconds, 0 = off)**
 and save. The equivalent Lua option is `wallpaper.rotation_seconds` (0–86400).
 Each tick picks a different image from **Image folder** when possible, using
 the same image on all wallpaper-enabled monitors and keeping their fit modes.
@@ -165,7 +167,7 @@ Per widget: `padding`, `width` (fixed length along the bar), `align` (content in
 width), `style = { bg, hover, active, selected, fg }`, `tooltip`.
 
 For widgets with an icon next to a text label, turn off **Show icon** under
-**Settings → Widgets**, or set `{ "clock", show_icon = false }` in `config.lua`.
+**Settings → Bar & Widgets → Widget settings**, or set `{ "clock", show_icon = false }` in `config.lua`.
 The label and its actions stay available while there is text to show. States
 that only show an icon may become blank. The setting does not affect icon-only
 buttons, system tray icons, or media playback controls.
@@ -175,7 +177,7 @@ between Month, 3 Months, and Year in the footer, or use Week to set the first da
 of the week. Click Today to jump back or click an overview month to open it.
 
 To show the focused app's icon next to its title, enable **Show app icon** in
-**Settings → Widgets → Window title**, or use `{ "title", show_app_icon = true }`
+**Settings → Bar & Widgets → Widget settings → Window title**, or use `{ "title", show_app_icon = true }`
 in your layout. If no app icon is found, the widget keeps its configured icon
 (or the default window icon). The option is off by default and has no effect
 when **Show icon** is off.
@@ -238,7 +240,7 @@ Urgent chips are amber, the active workspace uses the accent, and inactive chips
 are blue for fullscreen, gray for occupied, or clear for empty. Urgency takes
 priority over selection and fullscreen.
 
-In **Settings → Widgets → Workspaces**, set **Active extra padding per side** to `6` for a chip
+In **Settings → Bar & Widgets → Widget settings → Workspaces**, set **Active extra padding per side** to `6` for a chip
 that's 12 px longer along the bar. The default, `0`, keeps the same padding for
 all chips. Or replace the `"workspaces"` layout entry in `config.lua`:
 
@@ -320,7 +322,7 @@ Timers and subscriptions are cancelled when the widget's output goes away.
 
 ## Lock screen layout
 
-Open **Settings → Shell → Lock screen → Edit lock screen** while unlocked,
+Open **Settings → Power & Lock → Lock screen → Edit lock screen** while unlocked,
 or run `./ht-ctl.lua lock edit_layout` on the monitor you want to edit. Add or
 remove Clock, Date, Battery, Weather, and Next prayer from the preview. Drag a
 widget to move it and drag its highlighted corner to resize it. Tab selects a

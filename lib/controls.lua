@@ -1128,8 +1128,9 @@ local function make(ctx, parent, root, extra)
         end
       end
       for i = start, finish do
-        local el = rows[i].el
-        el:set_absolute_position(toolkit.vec2(0, (i - start) * rowH))
+        local row = rows[i]
+        local el = row.el
+        el:set_absolute_position(toolkit.vec2(row.inset, (i - start) * rowH))
         if i < first or i > last then frame:add_child(el) end
       end
       first, last = start, finish
@@ -1165,13 +1166,14 @@ local function make(ctx, parent, root, extra)
     frame:set_mouse_axis(handleWheel)
 
     local form = { width = contentW, height = height, rowHeight = rowH }
-    function form:row()
+    function form:row(opts)
+      local inset = math.max(0, math.min(contentW - 1, opts and opts.inset or 0))
       local split = Modal.splitRow(toolkit, rowH, 8)
-      split.el:rebuild():size(absSize(contentW, rowH)):commence()
+      split.el:rebuild():size(absSize(contentW - inset, rowH)):commence()
       split.el:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
       split.el:set_position_flag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
       local inputs = {}
-      rows[#rows + 1] = { el = split.el, inputs = inputs }
+      rows[#rows + 1] = { el = split.el, inputs = inputs, inset = inset }
       local rowExtra = { scope = scope, modal = modal, onWheel = handleWheel, rowInputs = inputs, inSplit = true }
       return {
         left = make(ctx, split.left, owner, rowExtra),

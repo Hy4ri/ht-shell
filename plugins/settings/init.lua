@@ -3,7 +3,7 @@ local colors = require("colors")
 local WIDTH, HEIGHT, PAD, GAP = 980, 660, 18, 8
 local INNER_W = WIDTH - PAD * 2
 local RAIL_W = 214
-local BODY_H = 464
+local BODY_H = 510
 local PANE_W = INNER_W - RAIL_W - 1 - 28
 local ROW_H = 46
 local CTRL_W = 300
@@ -12,9 +12,9 @@ local function syncLayout(w, h)
   local winW = (type(w) == "number" and w >= 320) and math.floor(w) or WIDTH
   local winH = (type(h) == "number" and h >= 240) and math.floor(h) or HEIGHT
   INNER_W = winW - PAD * 2
-  RAIL_W = math.max(150, math.min(214, math.floor(INNER_W * 0.23)))
+  RAIL_W = math.max(208, math.min(224, math.floor(INNER_W * 0.23)))
   PANE_W = math.max(240, INNER_W - RAIL_W - 1 - 28)
-  BODY_H = math.max(100, winH - 196)
+  BODY_H = math.max(100, winH - 150)
   CTRL_W = math.max(180, math.min(300, math.floor(PANE_W * 0.43)))
 end
 local FONT_PICKER_H = 196
@@ -24,7 +24,48 @@ local ICON_PICKER_H = 236
 local ICON_ROW_H = 38
 local ICON_COLS = 3
 
-local CATEGORIES = { "Bar", "Widgets", "Shell", "Plugins" }
+local SECTIONS = {
+  { "Bar & Widgets", "Bar" },
+  { "Appearance", "Shell", "General", "Colors", "Wallpaper" },
+  { "Display & Audio", "Shell", "Brightness", "Night light", "Audio", "Level OSD" },
+  { "Notifications & Panels", "Shell", "Notifications", "Panel placement" },
+  { "Power & Lock", "Shell", "Idle actions", "Power menu", "Lock screen" },
+  { "Tools & Regional", "Shell", "Weather", "Prayer times", "App launcher", "Clipboard", "Emoji", "Screenshot" },
+  { "Advanced", "Shell", "Input & timing" },
+}
+local BAR_SECTION, ADVANCED = SECTIONS[1][1], SECTIONS[#SECTIONS][1]
+local WIDGET_LIST, PLUGINS, SEARCH = "@widgets", "@plugins", "Search settings…"
+
+local function groupKey(group)
+  return group.entry and group.entry.sectionId or group.title
+end
+
+local function navigation(prefs)
+  local pages, routeByGroup = {}, {}
+  local groups = prefs and prefs.groups or {}
+  for _, section in ipairs(SECTIONS) do
+    local title, category = section[1], section[2]
+    local list = {}
+    pages[title] = list
+    local function add(group)
+      list[#list + 1] = { key = groupKey(group), title = group.title, group = group }
+      routeByGroup[group] = title
+    end
+    if category == "Bar" then
+      for _, group in ipairs(groups.Bar or {}) do add(group) end
+      list[#list + 1] = { key = WIDGET_LIST, title = "Widget settings" }
+      for _, group in ipairs(groups.Widgets or {}) do routeByGroup[group] = title end
+    else
+      for i = 3, #section do
+        for _, group in ipairs(groups.Shell or {}) do
+          if group.title == section[i] then add(group); break end
+        end
+      end
+      if title == ADVANCED then list[#list + 1] = { key = PLUGINS, title = "Plugin inspector" } end
+    end
+  end
+  return pages, routeByGroup
+end
 
 -- Map legacy group.action names to plugin panel ids for "Open <panel>" buttons.
 local ACTION_PANEL = {
@@ -45,10 +86,6 @@ local ACTION_PANEL = {
   togglePicker = "wallpaper",
   toggleWeather = "weather",
 }
-
-local function warnColor() return colors.warning end
-
-local function mutedColor() return colors.muted end
 
 local function placement(id)
   return type(id) == "string" and (id:match("%.section$") or id:match("%.order$"))
@@ -124,7 +161,7 @@ end
 local function paintMinimal(view, shell, draft, problems, note)
   if view.clear then view:clear() end
   view:text("Settings")
-  if note then view:text(note, { color = warnColor() }) end
+  if note then view:text(note, { color = colors.warning }) end
   local prefs = shell.preferences and shell.preferences()
   local bad = {}
   for _, problem in ipairs(problems or {}) do bad[problem.id] = problem end
@@ -134,7 +171,7 @@ local function paintMinimal(view, shell, draft, problems, note)
       if raw == nil then raw = field.base or "" end
       local problem = bad[field.id]
       view:text((problem and "● " or "") .. (field.title or field.id or "Field"),
-        problem and { color = warnColor() } or nil)
+        problem and { color = colors.warning } or nil)
       if field.rule == "boolean" then
         view:button(tostring(raw) == "true" and "On" or "Off", { onClick = function()
           local nextValue = tostring(raw) == "true" and "false" or "true"
@@ -193,8 +230,12 @@ local function openWindow(view, shell)
   end
 
   local state = {
-    category = "Bar",
-    selected = { Bar = 1, Widgets = 1, Shell = 1, Plugins = 1 },
+    section = BAR_SECTION,
+    pages = {},
+    pluginId = nil,
+    revealNav = true,
+    revealField = nil,
+    searchTerm = "",
     saved = initSaved,
     draft = copyMap(initSaved),
     problems = nil,
@@ -207,7 +248,7 @@ local function openWindow(view, shell)
     selectedPlaceKey = nil,
     addingCol = nil,
     formOffset = 1,
-    railOffset = {},
+    railOffset = 1,
     fontPicker = false,
     fontUnsub = nil,
     iconPicker = nil,
@@ -285,6 +326,7 @@ local function openWindow(view, shell)
   end
 
   local activeForm, activeRail, footerStatus
+  local colorVars, colorLabels, colorItems
 
   local function defaultStatus(prefs)
     if hasChanges(state.draft, state.saved) then return "Unsaved changes" end
@@ -310,6 +352,18 @@ local function openWindow(view, shell)
     local f = prefs and prefs.fieldById and prefs.fieldById[id]
     if f then return f.base end
     return fallback
+  end
+
+  local function colorChoices(prefs)
+    local vars = prefs and prefs.colorVars
+    if vars ~= colorVars or not colorItems then
+      colorVars, colorLabels, colorItems = vars, {}, {}
+      for _, item in ipairs(vars or {}) do
+        colorLabels[item.key] = item.label
+        colorItems[#colorItems + 1] = { value = item.key, label = item.label }
+      end
+    end
+    return colorLabels, colorItems
   end
 
   local function arrangedColumns(prefs)
@@ -365,6 +419,28 @@ local function openWindow(view, shell)
 
   local paint
 
+  local function setRoute(section, key)
+    state.section = section
+    if key then state.pages[section] = key end
+    state.customField, state.iconPicker, state.addingCol = nil, nil, nil
+    state.fontPicker, state.revealNav = false, true
+    state.revealField, state.revealTrigger = nil, nil
+  end
+
+  local function openGroup(prefs, group, fieldId)
+    local _, routes = navigation(prefs)
+    local section = routes[group]
+    if not section then return end
+    setRoute(section, groupKey(group))
+    state.revealField = fieldId
+  end
+
+  local function gotoField(prefs, id)
+    local where = id and prefs.locate and prefs.locate(id)
+    local group = where and prefs.groups[where.category][where.group]
+    if group then openGroup(prefs, group, id) end
+  end
+
   local function saveChanges(confirmedShutdown)
     local prefs = shell.preferences and shell.preferences()
     if not prefs or not prefs.validate then
@@ -375,22 +451,14 @@ local function openWindow(view, shell)
     end
     local ok, err, firstId, found = prefs.validate(state.draft)
     if not ok then
-      local errorOffset = 1
       local text = "Not saved. " .. (err or "Invalid value.")
       if found and #found > 1 then text = text .. ("  (+%d more)"):format(#found - 1) end
       state.problems = found
       state.note = text
       state.noteWarn = true
-      if firstId and prefs.locate then
-        local where = prefs.locate(firstId)
-        if where then
-          state.category = where.category
-          state.selected[where.category] = where.group
-          if firstId:match("^colors%.") then errorOffset = where.row + 1 end
-          if firstId == "idle.triggers" then state.revealTrigger = found and found[1].row end
-        end
-      end
-      paint(errorOffset)
+      gotoField(prefs, firstId)
+      if firstId == "idle.triggers" then state.revealTrigger = found and found[1].row end
+      paint(1)
       return
     end
     if not shell.saveSettings then
@@ -414,13 +482,8 @@ local function openWindow(view, shell)
       state.problems = saveProblems
       state.note = "Not saved. " .. tostring(saveErr)
       state.noteWarn = true
-      if firstSaveId and prefs.locate then
-        local where = prefs.locate(firstSaveId)
-        if where then
-          state.category = where.category
-          state.selected[where.category] = where.group
-        end
-      end
+      gotoField(prefs, firstSaveId)
+      if firstSaveId == "idle.triggers" then state.revealTrigger = saveProblems and saveProblems[1].row end
       paint(1)
       return
     end
@@ -645,10 +708,23 @@ local function openWindow(view, shell)
         role = "caption", clamp = PANE_W - 12,
       })
     elseif not selCol then
-      bar.left:text("Select a widget below to move, reorder, or remove it.", {
+      bar.left:text("Select a widget to edit, move, reorder, or remove it.", {
         role = "caption", clamp = PANE_W - 12,
       })
     else
+      local widgetGroup
+      for _, group in ipairs(prefs.groups.Widgets or {}) do
+        if groupKey(group) == selEntry.sectionId then widgetGroup = group; break end
+      end
+      local actionRow = pane:split(36, 8)
+      if widgetGroup then
+        actionRow.left:button("Edit widget", {
+          width = 112, height = 32, variant = "primary",
+          onClick = function() openGroup(prefs, widgetGroup); paint(1) end,
+        })
+      else
+        actionRow.left:text("Edit in config.lua", { role = "caption", clamp = 112 })
+      end
       for _, name in ipairs(colNames) do
         bar.left:button(colLabels[name], {
           width = 80, height = 32,
@@ -666,8 +742,8 @@ local function openWindow(view, shell)
           end,
         })
       end
-      bar.left:button("Up", {
-        width = 60, height = 32,
+      actionRow.right:button("Up", {
+        width = 48, height = 32,
         variant = "secondary",
         enabled = selIdx > 1,
         onClick = function()
@@ -680,8 +756,8 @@ local function openWindow(view, shell)
           paint()
         end,
       })
-      bar.left:button("Down", {
-        width = 76, height = 32,
+      actionRow.right:button("Down", {
+        width = 66, height = 32,
         variant = "secondary",
         enabled = selIdx < #cols[selCol],
         onClick = function()
@@ -694,7 +770,7 @@ local function openWindow(view, shell)
           paint()
         end,
       })
-      bar.right:button("Remove", {
+      actionRow.right:button("Remove", {
         width = 96, height = 32,
         variant = "danger",
         onClick = function()
@@ -710,30 +786,17 @@ local function openWindow(view, shell)
       })
     end
 
-    local gridH = math.max(120, contentH - 46)
-    local colW = math.floor((PANE_W - 42) / 3)
-    local grid = pane:row({ gap = 10, width = PANE_W, height = gridH })
-    for ci, name in ipairs(colNames) do
-      if ci > 1 then
-        grid:separator({ vertical = true, height = gridH })
-      end
-      local col = grid:column({ gap = 8, width = colW, height = gridH })
-      local picking = state.addingCol == name
-      local head = col:split(30, 6)
-      head.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], {
-        role = "body",
-        color = colors.fg,
-        clamp = colW - 88,
-      })
-      head.right:button(picking and "Back" or "+ Add", {
-        width = 78, height = 28,
-        variant = "secondary",
+    local gridH = math.max(94, contentH - (selCol and not state.addingCol and 82 or 40))
+    local function addButton(row, name, picking)
+      row.right:button(picking and "Back" or "+ Add", {
+        width = 78, height = 28, variant = "secondary",
         onClick = function()
-          state.addingCol = picking and nil or name
+          state.addingCol = not picking and name or nil
           paint()
         end,
       })
-      local list = col:form({ width = colW, height = gridH - 42, rowHeight = 36, scrollGap = 10 })
+    end
+    local function paintRows(list, name, picking)
       if picking then
         for _, item in ipairs(prefs.catalog or {}) do
           local widgetId, widgetTitle = item[1], item[2]
@@ -784,7 +847,46 @@ local function openWindow(view, shell)
           end
         end
       end
-      list:finish(1)
+    end
+    if PANE_W < 600 then
+      local list = pane:form({ width = PANE_W, height = gridH, rowHeight = 36, scrollGap = 8 })
+      activeForm = list
+      local names = state.addingCol and { state.addingCol } or colNames
+      local visible = 0
+      local selectedRow
+      for _, name in ipairs(names) do
+        local row = list:row()
+        visible = visible + 1
+        local picking = state.addingCol == name
+        row.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], { role = "heading" })
+        addButton(row, name, picking)
+        if not picking then
+          for i, entry in ipairs(cols[name]) do
+            if entry.sectionId == state.selectedPlaceKey then selectedRow = visible + i end
+          end
+          visible = visible + math.max(1, #cols[name])
+        end
+        paintRows(list, name, picking)
+      end
+      list:finish(state.formOffset)
+      if selectedRow and list.reveal then list:reveal(selectedRow) end
+    else
+      local colW = math.floor((PANE_W - 42) / 3)
+      local grid = pane:row({ gap = 10, width = PANE_W, height = gridH })
+      for ci, name in ipairs(colNames) do
+        if ci > 1 then grid:separator({ vertical = true, height = gridH }) end
+        local col = grid:column({ gap = 8, width = colW, height = gridH })
+        local picking = state.addingCol == name
+        local head = col:split(30, 6)
+        head.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], {
+          role = "body", clamp = colW - 88,
+        })
+        addButton(head, name, picking)
+        local list = col:form({ width = colW, height = gridH - 40, rowHeight = 36, scrollGap = 8 })
+        paintRows(list, name, picking)
+        list:finish(1)
+        if selCol == name and list.reveal then list:reveal(selIdx) end
+      end
     end
   end
 
@@ -796,7 +898,7 @@ local function openWindow(view, shell)
     local labelText = (problem and "● " or "") .. (field.title or field.id or "Field")
     row.left:text(labelText, {
       role = "body",
-      color = problem and warnColor() or colors.fg,
+      color = problem and colors.warning or colors.fg,
       clamp = form.width - CTRL_W - 18,
     })
 
@@ -816,36 +918,24 @@ local function openWindow(view, shell)
     end
 
     if field.rule == "color_var" or field.rule == "color_var?" then
-      local vars = (prefs and prefs.colorVars) or {}
-      local labelByKey = {}
-      for _, item in ipairs(vars) do labelByKey[item.key] = item.label end
-      local rawStr = tostring(raw or "")
-      local isOptional = field.rule == "color_var?"
-      local inheritedKey
-      if field.inheritFrom then
-        inheritedKey = state.draft[field.inheritFrom]
-        if inheritedKey == nil and prefs and prefs.fieldById and prefs.fieldById[field.inheritFrom] then
-          inheritedKey = prefs.fieldById[field.inheritFrom].base
-        end
-      end
-      local activeKey = (rawStr ~= "" and rawStr) or inheritedKey or ""
-      local activeHex = (activeKey ~= "" and colors[activeKey]) or colors.transparent
-      local activeLabel = labelByKey[activeKey] or (activeKey ~= "" and activeKey or "None")
+      local labels, items = colorChoices(prefs)
+      local value = tostring(raw or "")
+      local inherited = field.inheritFrom and fieldValue(prefs, field.inheritFrom)
+      local key = value ~= "" and value or inherited
       local options = {}
-      if isOptional and inheritedKey then
-        local inheritedLabel = labelByKey[inheritedKey] or inheritedKey
-        options[#options + 1] = { value = "", label = "Default · " .. inheritedLabel }
+      if field.rule == "color_var?" then
+        options[1] = { value = "", label = inherited and ("Default · " .. (labels[inherited] or inherited)) or "Default" }
       end
-      if not labelByKey[rawStr] and not (isOptional and inheritedKey and rawStr == "") then
-        options[#options + 1] = { value = rawStr, label = activeLabel }
+      if not labels[value] and (value ~= "" or not options[1]) then
+        options[#options + 1] = { value = value, label = value ~= "" and value or "None" }
       end
-      for _, item in ipairs(vars) do
-        options[#options + 1] = { value = item.key, label = item.label }
-      end
+      for _, item in ipairs(items) do options[#options + 1] = item end
 
-      row.right:swatch(activeHex, { width = 34, height = 34, hex_only = true })
+      local running = colors[key] or colors.transparent
+      local swatch = row.right:swatch(running, { width = 34, height = 34, hex_only = true })
+      if key and key ~= "" then swatch:set(fieldValue(prefs, "colors." .. key, running)) end
       row.right:select(options, {
-        width = CTRL_W - 42, height = 34, value = rawStr,
+        width = CTRL_W - 42, height = 34, value = value,
         onChange = function(key)
           setDraft(field, key)
           paint(formOffsetFn())
@@ -1057,7 +1147,7 @@ local function openWindow(view, shell)
       local row = nextRow()
       if state.revealTrigger == index then reveal = n end
       local invalid = problem and problem.row == index
-      local tone = invalid and warnColor() or (trigger.enabled and colors.fg or colors.muted)
+      local tone = invalid and colors.warning or (trigger.enabled and colors.fg or colors.muted)
       row.left:text("At", { role = "body", color = tone })
       row.left:input({ width = delayWidth, height = 34, value = trigger.after, placeholder = "Seconds",
         onChange = function(value) trigger.after = value; change() end,
@@ -1093,7 +1183,7 @@ local function openWindow(view, shell)
         if state.revealTrigger == index then reveal = n end
       end
       if invalid then
-        nextRow().left:text(problem.message, { role = "caption", color = warnColor(), clamp = form.width - 16 })
+        nextRow().left:text(problem.message, { role = "caption", color = colors.warning, clamp = form.width - 16 })
         if state.revealTrigger == index then reveal = n end
       end
     end
@@ -1108,7 +1198,7 @@ local function openWindow(view, shell)
     if chosenIdx == 1 then
       local form = pane:form({ width = PANE_W, height = contentH, rowHeight = ROW_H })
       activeForm = form
-      for i, id in ipairs(order) do
+      for _, id in ipairs(order) do
         local mod = byId[id]
         if mod then
           local row = form:row()
@@ -1129,7 +1219,7 @@ local function openWindow(view, shell)
             width = 86, height = 32,
             variant = "secondary",
             onClick = function()
-              state.selected.Plugins = i + 1
+              state.pluginId = id
               paint(1)
             end,
           })
@@ -1182,6 +1272,80 @@ local function openWindow(view, shell)
     form:finish(state.formOffset)
   end
 
+  local function paintSearch(pane, prefs, pages, widgets)
+    local entries = {}
+    local function indexGroup(group, breadcrumb)
+      entries[#entries + 1] = { title = group.title, context = breadcrumb, group = group }
+      for _, field in ipairs(group.fields) do
+        if not placement(field.id) then
+          entries[#entries + 1] = { title = field.title, context = breadcrumb .. " / " .. group.title,
+            group = group, field = field.id }
+        end
+      end
+    end
+    for _, section in ipairs(SECTIONS) do
+      for _, page in ipairs(pages[section[1]]) do
+        if page.group then indexGroup(page.group, section[1]) end
+      end
+    end
+    for _, group in ipairs(widgets) do indexGroup(group, "Widget settings") end
+    local function open(result)
+      if not result then return end
+      openGroup(prefs, result.group, result.field)
+      paint(1)
+    end
+    pane:split(38, 8).left:text("Search settings", { role = "heading" })
+    local search = pane:split(36, 8)
+    local resultsView
+    local function render()
+      resultsView:clear()
+      local words = {}
+      for word in state.searchTerm:lower():gmatch("[^%s%p]+") do words[#words + 1] = word end
+      local results = {}
+      if #words > 0 then
+        for i, entry in ipairs(entries) do
+          local title = entry.title:lower()
+          local haystack = title .. " " .. entry.context:lower()
+          local rank = 0
+          for _, word in ipairs(words) do
+            if not haystack:find(word, 1, true) then rank = nil; break end
+            rank = rank + (title:find(word, 1, true) and 2 or 1)
+          end
+          if rank then results[#results + 1] = { entry = entry, rank = rank, order = i } end
+        end
+        table.sort(results, function(a, b)
+          return a.rank > b.rank or (a.rank == b.rank and a.order < b.order)
+        end)
+      end
+      local form = resultsView:form({ width = PANE_W, height = math.max(ROW_H, BODY_H - 86), rowHeight = 32 })
+      if #results == 0 then
+        form:row().left:text(#words == 0 and "Try wallpaper, clock format, or dim."
+          or "No matching settings.", { role = "caption", clamp = form.width - 12 })
+      end
+      local limit = 40
+      for i = 1, math.min(limit, #results) do
+        local entry = results[i].entry
+        form:row().left:button(entry.title, {
+          width = form.width, height = 30, alignLeft = true, variant = "secondary",
+          onClick = function() open(entry) end,
+        })
+        form:row().left:text(entry.context, { role = "caption", clamp = form.width - 16 })
+      end
+      if #results > limit then
+        form:row().left:text(("Showing %d of %d matches. Add another word to narrow the list."):format(limit, #results),
+          { role = "caption", clamp = form.width - 12 })
+      end
+      form:finish(1)
+    end
+    search.left:input({
+      width = PANE_W - 4, height = 34, placeholder = "Search by setting or page",
+      value = state.searchTerm,
+      onChange = function(term) state.searchTerm = term; if resultsView then render() end end,
+    })
+    resultsView = pane:column({ gap = 6, width = PANE_W, height = math.max(ROW_H, BODY_H - 86) })
+    render()
+  end
+
   paint = function(keepOffset)
     if state.fontUnsub then
       state.fontUnsub()
@@ -1194,7 +1358,7 @@ local function openWindow(view, shell)
     local fontPickerOpen = false
     local iconPickerField = nil
     if activeRail and activeRail.getOffset then
-      state.railOffset[state.category] = activeRail:getOffset()
+      state.railOffset = activeRail:getOffset()
     end
     state.formOffset = keepOffset or 1
     activeForm, activeRail, footerStatus = nil, nil, nil
@@ -1204,12 +1368,31 @@ local function openWindow(view, shell)
     local prefs = shell.preferences and shell.preferences()
     local plugins = shell.plugins and shell.plugins()
 
-    local bad, badCat, badGroup = {}, {}, {}
+    local pages, routeByGroup = navigation(prefs)
+    local sectionPages = pages[state.section] or {}
+    local chosenKey = state.pages[state.section] or (sectionPages[1] and sectionPages[1].key)
+    local activePage, widgets = nil, prefs and prefs.groups and prefs.groups.Widgets or {}
+    for _, page in ipairs(sectionPages) do
+      if page.key == chosenKey then activePage = page; break end
+    end
+    if not activePage and state.section == BAR_SECTION then
+      for _, group in ipairs(widgets) do
+        if groupKey(group) == chosenKey then
+          activePage = { key = chosenKey, title = group.title, group = group }; break
+        end
+      end
+    end
+    activePage = activePage or sectionPages[1]
+    local activeGroupObj = activePage and activePage.group
+    local bad, badSection, badGroup = {}, {}, {}
     for _, problem in ipairs(state.problems or {}) do
       bad[problem.id] = problem
-      if problem.category then badCat[problem.category] = true end
-      if problem.category and problem.group then
-        badGroup[problem.category .. "::" .. problem.group] = true
+      local where = prefs and prefs.locate and prefs.locate(problem.id)
+      local group = where and prefs.groups[where.category][where.group]
+      local section = group and routeByGroup[group]
+      if section then
+        badGroup[group] = true
+        badSection[section] = true
       end
     end
 
@@ -1218,6 +1401,7 @@ local function openWindow(view, shell)
     -- 1. Header
     local header = view:split(38, 10)
     header.left:text("Settings", { role = "title" })
+    if dirty then header.right:text("Unsaved changes", { role = "caption", color = colors.warning }) end
     header.right:button("", {
       icon = "svg:close",
       width = 32, height = 32,
@@ -1274,129 +1458,113 @@ local function openWindow(view, shell)
       return
     end
 
-    -- 2. Top Category Tabs
-    local tabBar = view:split(38, 8)
-    for _, cat in ipairs(CATEGORIES) do
-      local label = (badCat[cat] and "● " or "") .. cat
-      tabBar.left:button(label, {
-        width = 116, height = 34,
-        variant = "ghost",
-        selected = state.category == cat,
-        onClick = function()
-          if state.category == cat then return end
-          state.category = cat
-          state.customField = nil
-          state.fontPicker = false
-          state.iconPicker = nil
-          state.addingCol = nil
-          paint(1)
-        end,
-      })
-    end
-    if dirty then
-      tabBar.right:text("● Unsaved changes", { role = "caption", color = warnColor() })
-    end
-
-    -- 3. Top hairline
     view:separator()
-
-    -- 4. Main two-column split (Left sidebar rail + vertical rule + Right pane)
     local mainRow = view:row({ gap = 14, width = INNER_W, height = BODY_H })
-    local rail = mainRow:form({ width = RAIL_W, height = BODY_H, rowHeight = 38, scrollGap = 10 })
+    local rail = mainRow:form({ width = RAIL_W, height = BODY_H, rowHeight = 34, scrollGap = 8 })
     activeRail = rail
     mainRow:separator({ vertical = true, height = BODY_H })
     local pane = mainRow:column({ gap = 6, width = PANE_W, height = BODY_H })
-
-    local activeGroupObj = nil
-
-    if state.category == "Plugins" then
-      local order = plugins and plugins.order or {}
-      local count = #order + 1
-      local chosen = state.selected.Plugins or 1
-      if chosen > count then chosen = 1; state.selected.Plugins = 1 end
-
-      local ovRow = rail:row()
-      ovRow.left:button(("Overview (%d)"):format(#order), {
-        width = rail.width, height = 34,
-        variant = chosen == 1 and "active" or "ghost",
-        alignLeft = true,
-        onClick = function()
-          if chosen == 1 then return end
-          state.selected.Plugins = 1
-          paint(1)
-        end,
+    local navCount, currentNav = 0, nil
+    local function navButton(label, role, selected, onClick)
+      navCount = navCount + 1
+      if selected then currentNav = navCount end
+      local child = role == "page"
+      local indent = child and 20 or 0
+      local expanded = role == "section" and selected
+      local row = rail:row({ inset = indent })
+      row.left:button(label, {
+        width = rail.width - indent, height = 32, font_pt = child and 10.5 or 11,
+        variant = expanded and "secondary" or "ghost",
+        selected = selected and not expanded,
+        alignLeft = true, color = child and colors.sec_fg or colors.fg,
+        onClick = onClick,
       })
-      for i, id in ipairs(order) do
-        local pRow = rail:row()
-        pRow.left:button(id, {
-          width = rail.width, height = 34,
-          variant = chosen == (i + 1) and "active" or "ghost",
-          alignLeft = true,
-          onClick = function()
-            if chosen == (i + 1) then return end
-            state.selected.Plugins = i + 1
-            paint(1)
-          end,
-        })
+    end
+    navButton(SEARCH, "search", state.section == SEARCH, function()
+      if state.section == SEARCH then return end
+      setRoute(SEARCH)
+      paint(1)
+    end)
+    for _, def in ipairs(SECTIONS) do
+      local section = def[1]
+      local current = section == state.section
+      navButton((badSection[section] and "● " or "") .. section, "section", current, function()
+        if current then return end
+        setRoute(section)
+        paint(1)
+      end)
+      if current then
+        for _, page in ipairs(sectionPages) do
+          local selected = activePage == page
+          local widgetOpen = page.key == WIDGET_LIST and activeGroupObj and activeGroupObj.entry
+          navButton((page.group and badGroup[page.group] and "● " or "") .. page.title,
+            "page", selected or widgetOpen, function()
+              if selected and (page.key ~= PLUGINS or not state.pluginId) then return end
+              state.pluginId = nil
+              setRoute(section, page.key)
+              paint(1)
+            end)
+        end
       end
-      rail:finish(state.railOffset[state.category] or 1)
+    end
+    rail:finish(state.railOffset)
+    if state.revealNav and rail.reveal then rail:reveal(currentNav) end
+    state.revealNav = false
 
+    if state.section == SEARCH then
+      paintSearch(pane, prefs, pages, widgets)
+    elseif activePage and activePage.key == PLUGINS then
+      local order = plugins and plugins.order or {}
+      local chosen = 1
+      for i, id in ipairs(order) do if id == state.pluginId then chosen = i + 1; break end end
+      if chosen == 1 then state.pluginId = nil end
       local paneHead = pane:split(38, 8)
       if chosen == 1 then
         paneHead.left:text(("Loaded plugins (%d)"):format(#order), { role = "heading" })
       else
         local pid = order[chosen - 1]
-        local mod = pid and plugins and plugins.byId[pid]
-        paneHead.left:text(pid or "Plugin", { role = "heading" })
+        local mod = plugins.byId[pid]
+        paneHead.left:text(pid, { role = "heading", clamp = PANE_W - 256 })
+        paneHead.right:button("All plugins", {
+          width = 112, height = 32, variant = "secondary",
+          onClick = function() state.pluginId = nil; paint(1) end,
+        })
         if mod and mod.panel and pid ~= "settings" then
           paneHead.right:button("Open panel", {
-            width = 124, height = 32,
-            variant = "secondary",
+            width = 116, height = 32, variant = "secondary",
             onClick = function()
               if shell.panel and shell.panel.toggle then shell.panel.toggle(pid) end
             end,
           })
         end
       end
-
-      local hintRow = pane:split(22, 0)
-      hintRow.left:text(
-        chosen == 1 and "Plugins enabled in config.lua. Inspect one or open its panel directly."
-          or "Plugin capabilities, actions, and declared schema settings.",
-        { role = "caption", clamp = PANE_W - 8 }
-      )
-      paintPluginsPane(pane, plugins, chosen, BODY_H - 38 - 22 - 12)
-    else
-      local groups = prefs and prefs.groups and prefs.groups[state.category] or {}
-      local chosen = state.selected[state.category] or 1
-      if chosen > #groups then chosen = 1; state.selected[state.category] = 1 end
-      activeGroupObj = groups[chosen]
-
-      for i, g in ipairs(groups) do
-        local flagged = badGroup[state.category .. "::" .. (g.title or "")]
-        local gRow = rail:row()
-        gRow.left:button((flagged and "● " or "") .. (g.title or "Section"), {
-          width = rail.width, height = 34,
-          variant = i == chosen and "active" or "ghost",
-          alignLeft = true,
-          onClick = function()
-            if chosen == i then return end
-            state.selected[state.category] = i
-            state.customField = nil
-            state.fontPicker = false
-            state.iconPicker = nil
-            state.addingCol = nil
-            paint(1)
-          end,
+      pane:text(chosen == 1 and "Plugins enabled in config.lua. Select one to inspect it."
+        or "Plugin capabilities, actions, and declared settings.", { role = "caption", clamp = PANE_W - 8 })
+      paintPluginsPane(pane, plugins, chosen, BODY_H - 72)
+    elseif activePage and activePage.key == WIDGET_LIST then
+      pane:split(38, 8).left:text("Widget settings", { role = "heading" })
+      pane:text("Edit a widget instance, including ones not on the bar.", { role = "caption", clamp = PANE_W - 8 })
+      local list = pane:form({ width = PANE_W, height = BODY_H - 72, rowHeight = ROW_H })
+      activeForm = list
+      for _, group in ipairs(widgets) do
+        local entry = group.entry
+        local section = entry and fieldValue(prefs, entry.sectionId, entry.section)
+        local location = section and prefs.columnLabel[section] or "Not on bar"
+        local row = list:row()
+        row.left:button((badGroup[group] and "● " or "") .. group.title, {
+          width = list.width - 110, height = 34, alignLeft = true, variant = "secondary",
+          onClick = function() openGroup(prefs, group); paint(1) end,
         })
+        row.right:text(location, { role = "caption", clamp = 100 })
       end
-      rail:finish(state.railOffset[state.category] or 1)
-
+      if #widgets == 0 then list:row().left:text("No widget settings available.", { role = "caption" }) end
+      list:finish(state.formOffset)
+    else
       if activeGroupObj then
         local actionLabel = activeGroupObj.actionLabel or "Open panel"
         local actionW = activeGroupObj.action and math.max(140, math.min(230, #actionLabel * 9 + 34)) or 0
         local paneHead = pane:split(38, 8)
-        paneHead.left:text(activeGroupObj.title or state.category, {
+        paneHead.left:text(activeGroupObj.title or state.section, {
           role = "heading",
           clamp = PANE_W - (actionW > 0 and (actionW + 14) or 12),
         })
@@ -1423,10 +1591,12 @@ local function openWindow(view, shell)
           })
         end
 
-        local hasHint = activeGroupObj.hint and activeGroupObj.hint ~= ""
+        local hint = activeGroupObj.entry and "Change bar order under Widget positions."
+          or (activeGroupObj.layoutEditor and "Widgets appear on the bar in this order." or activeGroupObj.hint)
+        local hasHint = hint and hint ~= ""
         if hasHint then
           local hintRow = pane:split(22, 0)
-          hintRow.left:text(activeGroupObj.hint, { role = "caption", clamp = PANE_W - 8 })
+          hintRow.left:text(hint, { role = "caption", clamp = PANE_W - 8 })
         end
         if state.fontPicker then
           for _, f in ipairs(activeGroupObj.fields or {}) do
@@ -1449,6 +1619,8 @@ local function openWindow(view, shell)
         local contentH = BODY_H - 38 - 6 - (hasHint and 28 or 0)
           - pickerH - ((fontPickerOpen or iconPickerField) and 8 or 0)
 
+        local revealField = state.revealField
+        state.revealField = nil
         if activeGroupObj.layoutEditor then
           paintPositions(pane, prefs, contentH)
         elseif activeGroupObj.idleEditor then
@@ -1456,12 +1628,14 @@ local function openWindow(view, shell)
           -- with the triggers so more than one trigger row can fit.
           local fixedHeight = ROW_H * 2
           local pinControls = contentH - fixedHeight - 40 - GAP * 2 >= ROW_H * 4
+          local idleFieldRow
           local function paintIdleControls(form, offsetFn)
             local count = 0
             for _, field in ipairs(activeGroupObj.fields) do
               if field.rule ~= "idle-triggers" then
                 paintFieldRow(form, field, bad, offsetFn, prefs)
                 count = count + 1
+                if field.id == revealField then idleFieldRow = count end
               end
             end
             return count
@@ -1479,17 +1653,27 @@ local function openWindow(view, shell)
           local preceding = pinControls and 0 or paintIdleControls(form, offsetFn)
           local reveal = paintIdleTriggers(head, form, prefs, bad["idle.triggers"], offsetFn, preceding)
           form:finish(state.formOffset)
+          if not reveal and not pinControls then
+            reveal = idleFieldRow or (revealField == "idle.triggers" and preceding + 1 or nil)
+          end
           if reveal and form.reveal then form:reveal(reveal) end
         else
           local form = pane:form({ width = PANE_W, height = contentH, rowHeight = ROW_H })
           activeForm = form
           local function offsetFn() return form:getOffset() end
+          local rowCount, revealRow = 0, nil
+          local counted = { width = form.width, row = function()
+            rowCount = rowCount + 1
+            return form:row()
+          end }
           for _, field in ipairs(activeGroupObj.fields or {}) do
             if shown(field, state.problems) then
-              paintFieldRow(form, field, bad, offsetFn, prefs)
+              if field.id == revealField then revealRow = rowCount + 1 end
+              paintFieldRow(counted, field, bad, offsetFn, prefs)
             end
           end
           form:finish(state.formOffset)
+          if revealRow and form.reveal then form:reveal(revealRow) end
           if fontPickerOpen then
             for _, field in ipairs(activeGroupObj.fields or {}) do
               if field.id == "font.family" then
@@ -1506,15 +1690,14 @@ local function openWindow(view, shell)
       end
     end
 
-    -- 5. Bottom hairline
+    -- Footer
     view:separator()
 
-    -- 6. Footer
     local footer = view:split(40, 10)
     local statusText = state.note or defaultStatus(prefs)
     footerStatus = footer.left:text(statusText, {
       role = "caption",
-      color = state.noteWarn and warnColor() or mutedColor(),
+      color = state.noteWarn and colors.warning or colors.muted,
       clamp = INNER_W - 280,
     })
 

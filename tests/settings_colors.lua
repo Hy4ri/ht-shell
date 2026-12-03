@@ -66,7 +66,7 @@ plugin.panel.open(makeView(), {
     return true
   end,
 })
-buttons.Shell.onClick()
+buttons.Appearance.onClick()
 inputs, swatches = {}, {}
 buttons.Colors.onClick()
 assert(inputs[1].value == defaults)
@@ -200,7 +200,7 @@ local function makeUiView()
   end
   return view
 end
--- Navigate to Widgets -> Clock (has mod.style = { bg = "surface", fg = "fg" })
+-- Navigate to Bar & Widgets -> Widget settings -> Clock (has mod.style = { bg = "surface", fg = "fg" })
 plugin.panel.open(makeUiView(), {
   preferences = function() return uiModel end,
   saveSettings = function(values)
@@ -210,7 +210,7 @@ plugin.panel.open(makeUiView(), {
     return true
   end,
 })
-uiButtons.Widgets.onClick()
+uiButtons["Widget settings"].onClick()
 local clockBtn = assert(uiButtons.Clock, "Clock widget button missing")
 uiButtons, uiInputs, uiSwatches = {}, {}, {}
 clockBtn.onClick()
@@ -237,6 +237,7 @@ picker("Accent")
 uiButtons.Save.onClick()
 assert(Settings.read(prefsPath)["widget.clock.1.options.style.bg"] == "accent")
 
+uiButtons["Widget settings"].onClick()
 uiButtons.Battery.onClick()
 choose(picker("Default · Primary text"), "Warning text")
 choose(picker("Warning text"), "Default · Primary text")
@@ -244,13 +245,30 @@ choose(picker("Default · Primary text"), "Warning text")
 uiButtons.Save.onClick()
 assert(Settings.read(prefsPath)["widget.battery.1.options.style.fg"] == "warning")
 
-uiButtons.Bar.onClick()
 local defaultsBtn = assert(uiButtons["Widget defaults"], "Widget defaults button missing")
 uiButtons, uiInputs, uiSwatches = {}, {}, {}
 defaultsBtn.onClick()
 assert(#uiInputs == 1, "Widget defaults should only have 1 text input (Padding), zero hex inputs")
 picker("Primary text")
 picker("Transparent")
+
+-- Search and navigation share a draft: widget swatches preview the draft theme role,
+-- but choosing a role still writes its stable variable name, never the hex color.
+uiButtons.Appearance.onClick()
+uiInputs = {}
+uiButtons.Colors.onClick()
+local surfaceRow
+for i, field in ipairs(uiModel.groups.Shell[2].fields) do
+  if field.id == "colors.surface" then surfaceRow = i; break end
+end
+assert(uiInputs[assert(surfaceRow)]).onChange("#1a2b3c")
+uiButtons["Bar & Widgets"].onClick()
+uiButtons["Widget settings"].onClick()
+uiButtons.Clock.onClick()
+uiSwatches = {}
+choose(picker("Accent"), "Raised controls")
+assert(uiSwatches[2].props.value == "#1A2B3C", "widget swatch should use the draft palette")
+assert(Settings.read(prefsPath)["colors.surface"] ~= "#1a2b3c", "preview must not write the palette")
 
 -- Legacy hex style entries in saved settings must be dropped from preferences.saved
 -- so they do not block saving new color_var choices (e.g. Workspaces -> Selected color = accent).
