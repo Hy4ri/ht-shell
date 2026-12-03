@@ -4,7 +4,8 @@ local Desktop = require("lib.desktop")
 local Plugin = require("lib.plugin")
 local plugins = { byId = {} }
 for _, id in ipairs({ "battery", "clock", "control_center", "media", "network", "prayers", "weather" }) do
-  plugins.byId[id] = assert(Plugin.validate(id, require("plugins." .. id .. ".init")))
+  local dir = "plugins/" .. id
+  plugins.byId[id] = assert(Plugin.validate(id, assert(Plugin.loadFile(dir .. "/init.lua", dir))))
 end
 local defs = Desktop.definitions(plugins)
 local expected = {

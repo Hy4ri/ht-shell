@@ -2,6 +2,7 @@
 -- with Main overview (date/time + quick toggles), Bluetooth, Wi-Fi,
 -- Notifications, Brightness, Volume Center, and quick Power / Settings buttons.
 local colors = require("colors")
+local Shortcuts = require("./shortcuts")
 
 local WIDTH = 760
 local HEIGHT = 520
@@ -124,7 +125,111 @@ local function sectionTitle(id)
   return "Control Center"
 end
 
-local function paintMain(pane, shell, port)
+local function onOff(on)
+  return on and "On" or "Off"
+end
+
+local function toggleTile(method, subtitle, active, ...)
+  local args = table.pack(...)
+  return subtitle, active and "primary" or "secondary",
+    method and function() method(table.unpack(args, 1, args.n)) end
+end
+
+local function audioTile(audio, device, target)
+  if not device or not audio.toggleMute then return end
+  return device.muted and "Muted" or "On", device.muted and "danger" or "secondary",
+    function() audio.toggleMute(target) end
+end
+
+local TILES = {
+  wifi = function(shell)
+    local net = shell.network or {}
+    local st = safeGet(net)
+    if st.has_wifi == false then return end
+    local on = st.wifi_enabled == true
+    local ssid = on and st.connected and st.primary and st.primary.ssid
+    return toggleTile(net.setWifiEnabled, ssid and truncate(ssid, 12) or onOff(on), on, not on)
+  end,
+  bluetooth = function(shell)
+    local bt = shell.bluetooth or {}
+    local st = safeGet(bt)
+    if st.available == false then return end
+    local on = st.powered == true
+    local count = #(st.connected or {})
+    return toggleTile(bt.setPowered, on and count > 0 and (count .. " linked") or onOff(on), on, not on)
+  end,
+  keep_awake = function(shell)
+    local idle = shell.idle or {}
+    local st = safeGet(idle)
+    local on = st.enabled == true
+    local remaining = on and idle.formatRemaining and st.remaining and idle.formatRemaining(st.remaining)
+    return toggleTile(idle.toggle, remaining or (on and "Awake" or "Auto"), on)
+  end,
+  night_light = function(shell)
+    local nl = shell.nightlight or {}
+    local st = safeGet(nl)
+    local on = st.enabled == true
+    return toggleTile(nl.toggle, on and st.temp and (st.temp .. "K") or onOff(on), on)
+  end,
+  dnd = function(shell)
+    local notes = shell.notifications or {}
+    local on = safeGet(notes).dnd == true
+    return toggleTile(notes.toggleDnd, onOff(on), on)
+  end,
+  sound = function(shell, _, audioState)
+    return audioTile(shell.audio or {}, audioState.sink, "@DEFAULT_AUDIO_SINK@")
+  end,
+  microphone = function(shell, _, audioState)
+    return audioTile(shell.audio or {}, audioState.source, "@DEFAULT_AUDIO_SOURCE@")
+  end,
+  dim_display = function(shell, port)
+    local bri = shell.brightness or {}
+    local display = bri.controlDisplay and bri.controlDisplay(port)
+    if not display or not bri.applyToggleDim then return end
+    local percent = math.floor((display.percent or 0) + 0.5)
+    return toggleTile(bri.applyToggleDim, percent .. "%", false, 20, port)
+  end,
+  keyboard_backlight = function(shell)
+    local bri = shell.brightness or {}
+    local keyboard = safeGet(bri).keyboard
+    if not keyboard or not bri.cycleKeyboard then return end
+    return toggleTile(bri.cycleKeyboard, ("%d/%d"):format(keyboard.current, keyboard.max), keyboard.current > 0)
+  end,
+}
+
+local PANEL_TILES = { power_profiles = true, media = true, clipboard = true }
+
+local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel)
+  if #ids == 0 then
+    pane:text("No shortcuts added.", { role = "caption", color = colors.muted })
+    return
+  end
+  local width = math.floor((PANE_W - 10) / 2)
+  local row
+  for i, id in ipairs(ids) do
+    if i % 2 == 1 then row = pane:row({ gap = 10, width = PANE_W, height = 40 }) end
+    local label = Shortcuts.labels[id]
+    local subtitle, variant, invoke
+    if PANEL_TILES[id] then
+      invoke = openShortcutPanel(id)
+      if id == "power_profiles" then
+        local service = shell.power_profiles
+        local st = safeGet(service)
+        label = "Profile"
+        subtitle = st.active and service.describe(st.active) or (st.loading and "Loading…" or "N/A")
+      end
+    else
+      subtitle, variant, invoke = TILES[id](shell, port, audioState)
+    end
+    local suffix = invoke and subtitle or (not invoke and "N/A")
+    row:button(suffix and (label .. " · " .. suffix) or label, {
+      width = width, height = 38, variant = invoke and variant or "secondary",
+      alignLeft = true, enabled = invoke ~= nil, onClick = invoke,
+    })
+  end
+end
+
+local function paintMain(pane, shell, port, ids, openShortcutPanel)
   local is24h = use24h(shell)
   local timeStr = formatTime(is24h)
   local dateStr = os.date("%A, %d %B %Y")
@@ -150,95 +255,10 @@ local function paintMain(pane, shell, port)
 
   pane:separator()
 
-  -- Quick Toggles (2-column grid)
-  local tileW = math.floor((PANE_W - 10) / 2)
-  local net = shell.network or {}
-  local netSt = safeGet(net)
-  local wifiOn = netSt.wifi_enabled ~= false
-  local wifiSub = (netSt.connected and netSt.primary and netSt.primary.ssid)
-    and truncate(netSt.primary.ssid, 12) or (wifiOn and "On" or "Off")
-
-  local bt = shell.bluetooth or {}
-  local btSt = safeGet(bt)
-  local btOn = btSt.powered == true
-  local btConn = btSt.connected and #btSt.connected or 0
-  local btSub = btOn and (btConn > 0 and (tostring(btConn) .. " linked") or "On") or "Off"
-
-  local idle = shell.idle or {}
-  local idleSt = safeGet(idle)
-  local idleOn = idleSt.enabled == true
-  local idleSub = idleOn and "Awake" or "Auto"
-  if idleOn and idle.formatRemaining and idleSt.remaining then
-    idleSub = idle.formatRemaining(idleSt.remaining)
-  end
-
-  local nl = shell.nightlight or {}
-  local nlSt = safeGet(nl)
-  local nlOn = nlSt.enabled == true
-  local nlSub = nlOn and (nlSt.temp and (tostring(nlSt.temp) .. "K") or "On") or "Off"
-
-  local notes = shell.notifications or {}
-  local notesSt = safeGet(notes)
-  local dndOn = notesSt.dnd == true
-
   local audio = shell.audio or {}
-  local audioSt = safeGet(audio)
-  local sink = audioSt.sink or {}
-  local muted = sink.muted == true
-
-  local row1 = pane:row({ gap = 10, width = PANE_W, height = 40 })
-  row1:button("Wi-Fi · " .. wifiSub, {
-    width = tileW, height = 38,
-    variant = wifiOn and "primary" or "secondary",
-    alignLeft = true,
-    onClick = function()
-      if net.setWifiEnabled then net.setWifiEnabled(not wifiOn) end
-    end,
-  })
-  row1:button("Bluetooth · " .. btSub, {
-    width = tileW, height = 38,
-    variant = btOn and "primary" or "secondary",
-    alignLeft = true,
-    onClick = function()
-      if bt.setPowered then bt.setPowered(not btOn) end
-    end,
-  })
-
-  local row2 = pane:row({ gap = 10, width = PANE_W, height = 40 })
-  row2:button("Keep Awake · " .. idleSub, {
-    width = tileW, height = 38,
-    variant = idleOn and "primary" or "secondary",
-    alignLeft = true,
-    onClick = function()
-      if idle.toggle then idle.toggle() end
-    end,
-  })
-  row2:button("Night Light · " .. nlSub, {
-    width = tileW, height = 38,
-    variant = nlOn and "primary" or "secondary",
-    alignLeft = true,
-    onClick = function()
-      if nl.toggle then nl.toggle() end
-    end,
-  })
-
-  local row3 = pane:row({ gap = 10, width = PANE_W, height = 40 })
-  row3:button("Do Not Disturb · " .. (dndOn and "On" or "Off"), {
-    width = tileW, height = 38,
-    variant = dndOn and "primary" or "secondary",
-    alignLeft = true,
-    onClick = function()
-      if notes.toggleDnd then notes.toggleDnd() end
-    end,
-  })
-  row3:button(muted and "Sound · Muted" or "Sound · On", {
-    width = tileW, height = 38,
-    variant = muted and "danger" or "secondary",
-    alignLeft = true,
-    onClick = function()
-      if audio.toggleMute then audio.toggleMute("@DEFAULT_AUDIO_SINK@") end
-    end,
-  })
+  local audioState = safeGet(audio)
+  local sink = audioState.sink or {}
+  paintTiles(pane, shell, port, ids, audioState, openShortcutPanel)
 
   pane:spacer(2)
   pane:separator()
@@ -676,14 +696,72 @@ local function paintVolume(pane, shell)
   end
 end
 
+local function paintShortcutEditor(pane, draft, base, saveError, update, cancel, save)
+  pane:text(("%d of %d shortcuts"):format(#draft, Shortcuts.limit), {
+    role = "caption", color = colors.sec_fg,
+  })
+  local selected = {}
+  for _, id in ipairs(draft) do selected[id] = true end
+  local function optionsFor(current)
+    local options = {}
+    if not current then options[1] = { value = "", label = "Add shortcut…" } end
+    for _, option in ipairs(Shortcuts.options) do
+      if option.value == current or not selected[option.value] then
+        options[#options + 1] = option
+      end
+    end
+    return options
+  end
+
+  -- Add uses the first free row, so the editor never needs more than six rows.
+  for i, id in ipairs(draft) do
+    local row = pane:split(36, 8)
+    row.left:select(optionsFor(id), {
+      value = id, width = PANE_W - 110, height = 34,
+      onChange = function(value) update(i, value) end,
+    })
+    row.right:button("Remove", {
+      width = 94, height = 34, variant = "secondary",
+      onClick = function() update(i) end,
+    })
+  end
+  if #draft < Shortcuts.limit then
+    local row = pane:row({ width = PANE_W, height = 36 })
+    row:select(optionsFor(), {
+      value = "", width = PANE_W - 110, height = 34,
+      onChange = function(value) if value ~= "" then update(#draft + 1, value) end end,
+    })
+  end
+
+  pane:separator()
+  local actions = pane:split(38, 8)
+  actions.right:button("Cancel", { width = 88, height = 34, onClick = cancel })
+  actions.right:button("Save", {
+    width = 88, height = 34, variant = "primary",
+    enabled = Shortcuts.encode(draft) ~= base, onClick = save,
+  })
+  if saveError then pane:text(saveError, { role = "caption", color = colors.error, clamp = PANE_W }) end
+end
+
+local function savedShortcuts(shell)
+  local prefs = shell.preferences and shell.preferences()
+  return prefs and prefs.saved and prefs.saved[Shortcuts.key]
+end
+
+local function decodeShortcuts(raw)
+  return Shortcuts.decode(raw) or Shortcuts.decode()
+end
+
 local currentController = nil
 local initialTab = "main"
 
 local function openPanel(view, shell, port)
+  if currentController then currentController.cleanup() end
   local activeTab = initialTab or "main"
   initialTab = "main"
   local closed = false
   local unsubs = {}
+  local draft, draftSource, draftBase, saveError
 
   local function setWatchingWifi(on)
     if shell.network and shell.network.setWatchAps then
@@ -704,10 +782,28 @@ local function openPanel(view, shell, port)
     unsubs = {}
   end
 
+  local function openShortcutPanel(id)
+    local plugins = shell.plugins and shell.plugins()
+    local plugin = plugins and plugins.byId[id]
+    if not (plugin and plugin.panel and shell.panel and shell.panel.toggle) then return end
+    return function()
+      cleanup()
+      shell.panel.toggle(id, port)
+    end
+  end
+
   local paint
   local function switchTab(nextTab)
     if activeTab == nextTab then return end
     if activeTab == "wifi" then setWatchingWifi(false) end
+    if nextTab == "shortcuts" then
+      draftSource = savedShortcuts(shell)
+      local saved = Shortcuts.decode(draftSource)
+      draft = saved or Shortcuts.decode()
+      draftBase, saveError = saved and Shortcuts.encode(saved) or draftSource, nil
+    else
+      draft, draftSource, draftBase, saveError = nil, nil, nil, nil
+    end
     activeTab = nextTab
     if activeTab == "wifi" then setWatchingWifi(true) end
     paint()
@@ -727,13 +823,14 @@ local function openPanel(view, shell, port)
 
     -- Left sidebar: menu items with live info + bottom Power/Settings buttons
     local rail = mainRow:column({ gap = 6, width = RAIL_W, height = INNER_H })
+    local railTab = activeTab == "shortcuts" and "main" or activeTab
     for _, sec in ipairs(SECTIONS) do
       local meta = sidebarMeta(shell, sec.id, port)
       local label = (meta and meta ~= "") and (sec.label .. " · " .. meta) or sec.label
       rail:button(label, {
         width = RAIL_W,
         height = 38,
-        variant = activeTab == sec.id and "active" or "ghost",
+        variant = railTab == sec.id and "active" or "ghost",
         alignLeft = true,
         onClick = function() switchTab(sec.id) end,
       })
@@ -779,7 +876,13 @@ local function openPanel(view, shell, port)
     -- Right content pane
     local pane = mainRow:column({ gap = 8, width = PANE_W, height = INNER_H })
     local head = pane:split(HEADER_H, 8)
-    head.left:text(sectionTitle(activeTab), { role = "heading" })
+    head.left:text(activeTab == "shortcuts" and "Edit shortcuts" or sectionTitle(activeTab), { role = "heading" })
+    if activeTab == "main" and shell.saveSettings then
+      head.right:button("Edit shortcuts", {
+        width = 156, height = 32, variant = "secondary",
+        onClick = function() switchTab("shortcuts") end,
+      })
+    end
     head.right:button("", {
       icon = "svg:close",
       width = 32, height = 32,
@@ -792,7 +895,22 @@ local function openPanel(view, shell, port)
     pane:separator()
 
     if activeTab == "main" then
-      paintMain(pane, shell, port)
+      paintMain(pane, shell, port, decodeShortcuts(savedShortcuts(shell)), openShortcutPanel)
+    elseif activeTab == "shortcuts" then
+      paintShortcutEditor(pane, draft, draftBase, saveError, function(index, id)
+        if id then draft[index] = id else table.remove(draft, index) end
+        saveError = nil
+        paint()
+      end, function() switchTab("main") end, function()
+        local ok, err = shell.saveSettings({ [Shortcuts.key] = Shortcuts.encode(draft) },
+          { base = { [Shortcuts.key] = draftSource } })
+        if ok then
+          switchTab("main")
+        else
+          saveError = err or "Could not save shortcuts."
+          paint()
+        end
+      end)
     elseif activeTab == "bluetooth" then
       paintBluetooth(pane, shell)
     elseif activeTab == "wifi" then
@@ -811,15 +929,15 @@ local function openPanel(view, shell, port)
   -- Subscribe to live service updates (skip initial synchronous callback so we paint once)
   local ready = false
   local function onUpdate()
-    if not ready or closed then return end
+    if not ready or closed or activeTab == "shortcuts" then return end
     paint()
   end
 
   local services = {
     shell.bluetooth, shell.network, shell.notifications,
-    shell.brightness, shell.audio, shell.idle, shell.nightlight, shell.battery,
+    shell.brightness, shell.audio, shell.idle, shell.nightlight, shell.battery, shell.power_profiles,
   }
-  for _, svc in ipairs(services) do
+  for _, svc in pairs(services) do
     if svc and svc.subscribe then
       local ok, unsub = pcall(svc.subscribe, onUpdate)
       if ok and type(unsub) == "function" then

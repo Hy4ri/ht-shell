@@ -56,10 +56,15 @@ function Panel:outputRemoved(output)
 end
 
 local function resolve(app, output, preferFocused)
-  if output then return output end
+  if output and type(output) ~= "string" then return output end
   local backend = app.ctx and app.ctx.backend
   if not backend or not backend.get_outputs then return nil end
   local outputs = backend:get_outputs() or {}
+  if output then
+    for _, item in ipairs(outputs) do
+      if item.port and item:port() == output then return item end
+    end
+  end
   if preferFocused then
     local ok, hypr = pcall(require, "lib.hypr")
     local focused = ok and hypr.state and hypr.state.focused

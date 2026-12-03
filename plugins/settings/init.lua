@@ -409,7 +409,7 @@ local function openWindow(view, shell)
       data["idle.triggers"] = prefs.idleTriggers.sortDraft(data["idle.triggers"])
       if data["idle.triggers"] == prefs.fieldById["idle.triggers"].base then data["idle.triggers"] = nil end
     end
-    local saved, saveErr, firstSaveId, saveProblems = shell.saveSettings(data)
+    local saved, saveErr, firstSaveId, saveProblems = shell.saveSettings(data, { base = state.saved })
     if not saved then
       state.problems = saveProblems
       state.note = "Not saved. " .. tostring(saveErr)
@@ -424,9 +424,11 @@ local function openWindow(view, shell)
       paint(1)
       return
     end
-    state.saved, state.draft = copyMap(data), data
-    state.problems = nil
     local current = shell.preferences and shell.preferences()
+    -- A save can merge edits made by another settings surface since we opened.
+    local applied = current ~= prefs and current and current.saved or data
+    state.saved, state.draft = copyMap(applied), copyMap(applied)
+    state.problems = nil
     state.note = current and current.colorsPending and "Saved. Restart ht-shell to apply colors."
       or "Saved and applied."
     state.noteWarn = false

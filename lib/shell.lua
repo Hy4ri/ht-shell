@@ -100,12 +100,37 @@ function M.bind(shell, app)
     return names
   end
   shell.preferences = function() return app.preferences end
-  shell.saveSettings = function(values)
+  shell.saveSettings = function(values, opts)
     local Settings = require("lib.settings")
     local model = app.preferences
     if not model then return nil, "Settings are not loaded." end
     local existing, revision = Settings.read(model.path)
     if not existing then return nil, revision or "Settings file unreadable. Fix it on disk before saving." end
+    local base = opts and opts.base
+    if base then
+      -- Apply only this editor's changes, preserving other settings in the file.
+      local merged = require("lib.util").merge(existing)
+      local function changed(key, value)
+        if existing[key] ~= base[key] and existing[key] ~= value then
+          return nil, "Settings changed since editing began. Reopen the editor and retry."
+        end
+        merged[key] = value
+        return true
+      end
+      for key, value in pairs(values) do
+        if value ~= base[key] then
+          local ok, err = changed(key, value)
+          if not ok then return nil, err end
+        end
+      end
+      for key in pairs(base) do
+        if values[key] == nil then
+          local ok, err = changed(key, nil)
+          if not ok then return nil, err end
+        end
+      end
+      values = merged
+    end
     local written, err, id, problems = Settings.commit(model, values, revision)
     if not written then return nil, err, id, problems end
     local nextConfig, nextModel = model.build(values)
