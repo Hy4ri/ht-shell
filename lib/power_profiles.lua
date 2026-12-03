@@ -3,6 +3,17 @@ local dbus = require("lib.dbus")
 local util = require("lib.util")
 
 local M = {}
+local modes = {
+  ["power-saver"] = { "Power Saver", "leaf" },
+  balanced = { "Balanced", "scales" },
+  performance = { "Performance", "bolt" },
+}
+
+function M.describe(id)
+  local mode = modes[id]
+  if mode then return table.unpack(mode) end
+  return id or "Power profiles", "compass"
+end
 local endpoints = {
   { "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles" },
   { "net.hadess.PowerProfiles", "/net/hadess/PowerProfiles" },

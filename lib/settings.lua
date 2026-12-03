@@ -4,6 +4,7 @@ local Font = require("lib.font")
 local barIcons = require("lib.bar_icons")
 local Rotation = require("lib.wallpaper_rotation")
 local IdleSchedule = require("lib.idle_schedule")
+local Shortcuts = require("plugins.control_center.shortcuts")
 local Palette = require("lib.palette")
 local ScreenPosition = require("lib.screen_position")
 local OverlayOutputs = require("lib.overlay_outputs")
@@ -629,14 +630,9 @@ function M.model(config, values, plugins)
     g.entry = e
     local prefix = ("widget.%s.%d."):format(e.name, e.idx)
     bindPlacement(e, g, prefix)
-    local widget = select(1, (function()
-      local chunk = loadfile("plugins/" .. e.name .. "/init.lua")
-      if not chunk then return nil end
-      local loaded, mod = pcall(chunk)
-      if not loaded or type(mod) ~= "table" then return nil end
-      return require("lib.plugin").widgetOf(mod)
-    end)())
-    local mod = widget
+    local Plugin = require("lib.plugin")
+    local dir = "plugins/" .. e.name
+    local mod = Plugin.widgetOf(Plugin.loadFile(dir .. "/init.lua", dir))
     e.defaults = mod and mod.defaults or {}
     local function bindOption(d, path, fallback, mergeNested)
       local p = path .. d[1]
@@ -767,6 +763,13 @@ function M.model(config, values, plugins)
         local ok, _, err, row = parse(f.rule, raw)
         if not ok then problem(f, row and ("Trigger %d: %s"):format(row, err) or err, row) end
       end
+    end
+    local raw = values[Shortcuts.key]
+    if raw ~= nil and not Shortcuts.decode(raw) then
+      problem({
+        id = Shortcuts.key, title = "Shortcuts", where = "Control Center / Shortcuts",
+        category = "Shell", group = "Control Center",
+      }, "Choose up to six different shortcuts.")
     end
     if #problems == 0 then return true end
     local first = problems[1]
