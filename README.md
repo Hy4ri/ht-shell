@@ -113,10 +113,15 @@ use e.g. `panels = { volume = "center", weather = "bar" }`. The old global
 
 In **Settings → Appearance → Colors**, pick a palette and **Save** to apply it immediately:
 **Default** uses charcoal and muted blue; **Crimson** is the previous built-in look.
-Catppuccin Mocha and Nord are regular file-based presets. **Wallpaper** is listed but
-not available yet. Only **Custom** can be edited here. Its first Save copies the
-active palette, plus any edits you made. Switching away keeps your edits in
-`<settings-file>.palettes/custom.lua` for that settings profile.
+The bundled presets in [`palettes/`](palettes/) include Catppuccin (Latte, Frappé,
+Macchiato, Mocha), Tokyo Night (Day, Moon, Night, Storm), Gruvbox and Everforest
+(both light and dark in Hard, Medium, and Soft), Nord, Rosé Pine (main, Dawn,
+Moon), Kanagawa (Dragon, Lotus, Wave), Dracula (classic and Alucard), One Dark
+and One Light, and Solarized Dark and Light.
+
+**Wallpaper** is listed but not available yet. Only **Custom** can be edited here.
+Its first Save copies the active palette, plus any edits you made. Switching
+away keeps your edits in `<settings-file>.palettes/custom.lua` for that profile.
 
 To add a preset, copy [`palettes/crimson.lua`](palettes/crimson.lua) to
 `${XDG_CONFIG_HOME:-$HOME/.config}/ht-shell/palettes/my-palette.lua`.
