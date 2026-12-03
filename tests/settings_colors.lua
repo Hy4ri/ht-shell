@@ -26,6 +26,7 @@ assert(not model.fieldById["colors.sec_bg"])
 assert(not model.fieldById["colors.transparent"] and not model.fieldById["colors.annotation_red"])
 assert(model.locate("colors.border").title == "Colors")
 local defaults = colors.bg
+local crimsonAccent = assert(loadfile("palettes/crimson.lua"))().accent
 assert(cfg.bar.background == defaults)
 
 local buttons, inputs, swatches, texts, selects = {}, {}, {}, {}, {}
@@ -100,7 +101,7 @@ selects[1].opts.onChange("crimson")
 assert(#inputs == 0 and colors.bg == defaults, "presets are uneditable and selection is staged")
 buttons.Save.onClick()
 assert(writes == 1 and recolors == 1 and cfg.bar.background == "#101010")
-assert(colors.accent == "#e23c3c")
+assert(colors.accent == crimsonAccent)
 assert(Settings.read(prefsPath)[Palette.key] == "crimson")
 
 local customPath = Palette.customPath(prefsPath)
@@ -122,7 +123,7 @@ buttons.Save.onClick()
 assert(writes == 2 and recolors == 2)
 assert(texts[#texts] == "Saved and applied.")
 assert(cfg.bar.background == "#233a52" and colors.bg == "#233a52" and colors.border == "#f8ebfa42")
-assert(colors.accent == "#e23c3c", "Custom must retain all unedited roles from Crimson")
+assert(colors.accent == crimsonAccent, "Custom must retain all unedited roles from Crimson")
 assert(require("lib.modal").THEME.bg == colors.bg, "loaded modal roles must update live")
 assert(Settings.read(prefsPath)["colors.bg"] == nil, "colors belong in custom.lua, not preferences")
 local function contents(path)
@@ -185,12 +186,15 @@ assert(os.remove(presetsDir))
 -- An old profile keeps its exact appearance, even on a switch to Default.
 local migratedPath = os.tmpname()
 os.remove(migratedPath)
-local revision = assert(Settings.save(migratedPath, {["colors.bg"] = "#102030"}, false))
+local revision = assert(Settings.save(migratedPath, {
+  ["colors.bg"] = "#102030", ["colors.accent"] = "#e23c3c",
+}, false))
 local _, migrated = Config.startup(configPath, migratedPath)
 assert(colors.bg == "#102030" and colors.accent == "#e23c3c" and migrated.palette.id == "custom")
 assert(Settings.commit(migrated, {[Palette.key] = "default"}, revision))
 local _, migratedAgain = Config.startup(configPath, migratedPath)
 assert(colors.bg == defaults and migratedAgain.palette.custom.bg == "#102030")
+assert(migratedAgain.palette.custom.accent == "#e23c3c")
 assert(os.remove(Palette.customPath(migratedPath)))
 assert(os.remove(migratedPath .. ".palettes"))
 assert(os.remove(migratedPath))

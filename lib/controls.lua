@@ -720,7 +720,7 @@ local function make(ctx, parent, root, extra)
       end
     end
     if ht() then
-      local btn, _, setPreview, repaint = Modal.button(ht(), tostring(label or ""), {
+      local btn, _, setPreview, repaint, setArtwork = Modal.button(ht(), tostring(label or ""), {
         onClick = click,
         variant = opts.variant or "row",
         selected = opts.selected,
@@ -754,6 +754,9 @@ local function make(ctx, parent, root, extra)
       end
       if onWheel and btn and btn.set_mouse_axis then btn:set_mouse_axis(onWheel) end
       add(btn)
+      if extra.queueArtwork and opts.loadIcon then
+        extra.queueArtwork(function() setArtwork(opts.loadIcon()) end)
+      end
       if setPreview then
         if extra.preview then extra.preview(opts.preview, setPreview) else setPreview(opts.preview) end
       end
@@ -882,8 +885,8 @@ local function make(ctx, parent, root, extra)
     return child
   end
 
-  -- Keep the native scrollbar and fixed row geometry, but only decode images
-  -- for rows in the viewport (plus one row on either side).
+  -- Keep the native scrollbar and full logical extent while materializing
+  -- only the visible rows plus overscan.
   function view:scrollRows(count, opts, render)
     if count < 1 then return end
     local toolkit = ht()
@@ -891,7 +894,8 @@ local function make(ctx, parent, root, extra)
     local rowGap = opts.rowGap or gap
     local rowH = opts.rowHeight
     local stride = rowH + gap
-    local height = math.min(opts.height, count * stride - gap + 4)
+    local contentH = count * stride - gap
+    local height = opts.fixed and opts.height or math.min(opts.height, contentH + 4)
     addNode(height)
     local list, paint
     local nav
@@ -922,13 +926,14 @@ local function make(ctx, parent, root, extra)
         end
         if self.repaints[oldIdx] then pcall(self.repaints[oldIdx]) end
         if self.repaints[nextIdx] then pcall(self.repaints[nextIdx]) end
+        if navOpts.onNavigate then navOpts.onNavigate(nextIdx) end
         return true
       end
       function nav:onKey(sym)
         if self.count == 0 then return false end
-        if sym == Modal.KEY.LEFT then
+        if sym == Modal.KEY.LEFT and not navOpts.verticalOnly then
           return self:select(self.index - 1)
-        elseif sym == Modal.KEY.RIGHT then
+        elseif sym == Modal.KEY.RIGHT and not navOpts.verticalOnly then
           return self:select(self.index + 1)
         elseif sym == Modal.KEY.UP then
           if self.index == 0 then return self:select(1) end
@@ -966,61 +971,93 @@ local function make(ctx, parent, root, extra)
     end
     local contentW = width - 12
     list = Modal.scrollList(toolkit, body, {
-      width = width, content_width = contentW, height = height, gap = gap,
+      width = width, content_width = contentW, height = height, content_height = contentH,
     })
-    local rows = {}
-    for i = 1, count do
-      local inset = opts.rowBg and (opts.rowInset or 0) or 0
-      local row = toolkit.RowLayoutBuilder.begin():gap(rowGap):size(absSize(contentW - 2 * inset, rowH)):commence()
-      if opts.rowBg then
-        local ink = util.hex(toolkit, opts.rowBg)
-        local card = toolkit.RectangleBuilder.begin()
-          :size(absSize(contentW, rowH)):color(function() return ink end)
-          :border_thickness(0):rounding(radius):commence()
-        row:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
-        row:set_position_flag(toolkit.HT_POSITION_FLAG_CENTER, true)
-        card:add_child(row)
-        list.column:add_child(card)
-      else
-        list.column:add_child(row)
-      end
-      rows[i] = row
-    end
+    local backend = ctx.backend
     local first, last = 1, 0
     local mounted = {}
-    local thumbs = Thumbnails.new(ctx.backend)
+    local thumbs = Thumbnails.new(backend)
+    local artworkTimer, stop
+    local active = true
+    -- TODO(hyprtoolkit#205): cold icon name resolution still blocks the UI
+    -- thread. Let the panel paint first and resolve at most one icon per tick.
+    local function loadArtwork()
+      artworkTimer = nil
+      if not active then return end
+      for i = first, last do
+        local job = table.remove(mounted[i].artwork, 1)
+        if job then
+          local ok, err = pcall(job)
+          if not ok then util.log("error", "panel icon: %s", tostring(err)) end
+          if active then artworkTimer = backend:add_timer(16, loadArtwork) end
+          return
+        end
+      end
+    end
     paint = function(y)
       local start = math.max(1, math.floor(y / stride))
       local finish = math.min(count, math.ceil((y + height) / stride) + 1)
       for i = first, last do
         if i < start or i > finish then
+          local entry = mounted[i]
           mounted[i] = nil
           if nav then
             for idx = (i - 1) * nav.cols + 1, math.min(i * nav.cols, nav.count) do
               nav.repaints[idx] = nil
             end
           end
-          rows[i]:clear_children()
+          entry.view:destroy()
+          list.column:remove_child(entry.el)
         end
       end
       for i = start, finish do
-        if i < first or i > last then
-          local generation = {}
-          mounted[i] = generation
-          local function preview(path, attach)
-            thumbs:request(path, function() return mounted[i] == generation end, attach)
+        if not mounted[i] then
+          local inset = opts.rowBg and (opts.rowInset or 0) or 0
+          local row = toolkit.RowLayoutBuilder.begin():gap(rowGap):size(absSize(contentW - 2 * inset, rowH)):commence()
+          local el = row
+          if opts.rowBg then
+            local ink = util.hex(toolkit, opts.rowBg)
+            el = toolkit.RectangleBuilder.begin()
+              :size(absSize(contentW, rowH)):color(function() return ink end)
+              :border_thickness(0):rounding(radius):commence()
+            row:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+            row:set_position_flag(toolkit.HT_POSITION_FLAG_CENTER, true)
+            el:add_child(row)
           end
-          render(make(ctx, rows[i], owner, { kind = "row", gap = rowGap, preview = preview, gridNav = nav }), i)
+          el:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+          el:set_position_flag(toolkit.HT_POSITION_FLAG_LEFT | toolkit.HT_POSITION_FLAG_TOP, true)
+          el:set_absolute_position(toolkit.vec2(0, (i - 1) * stride))
+          local entry = { el = el, artwork = {} }
+          mounted[i] = entry
+          local function preview(path, attach)
+            thumbs:request(path, function() return mounted[i] == entry end, attach)
+          end
+          local function queueArtwork(job)
+            entry.artwork[#entry.artwork + 1] = job
+            if not artworkTimer then artworkTimer = backend:add_timer(40, loadArtwork) end
+          end
+          -- Native rows own their controls, so the root does not retain every
+          -- button that has ever scrolled through the viewport.
+          entry.view = make(ctx, row, not backend and owner or nil, {
+            kind = "row", gap = rowGap, preview = backend and preview, gridNav = nav,
+            queueArtwork = backend and queueArtwork,
+          })
+          render(entry.view, i)
+          list.column:add_child(el)
         end
       end
       first, last = start, finish
     end
-    paint(0)
-    local stop = count * stride - gap > height and Modal.watchScroll(ctx.backend, list, paint)
     resources[function()
+      active = false
       if stop then stop() end
+      if artworkTimer then artworkTimer:cancel() end
       thumbs:close()
+      for _, entry in pairs(mounted) do entry.view:destroy() end
+      mounted = {}
     end] = scope
+    paint(0)
+    if backend and contentH > height then stop = Modal.watchScroll(backend, list, paint) end
   end
 
   function view:spacer(px)

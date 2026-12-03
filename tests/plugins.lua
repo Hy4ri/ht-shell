@@ -313,6 +313,7 @@ local toolkit = setmetatable({
   HT_FONT_SMALL = 1, HT_FONT_H3 = 2,
   HT_POSITION_FLAG_VCENTER = 1, HT_POSITION_FLAG_CENTER = 2,
   HT_POSITION_FLAG_LEFT = 4, HT_POSITION_FLAG_RIGHT = 8,
+  HT_POSITION_FLAG_TOP = 16,
   HT_POSITION_ABSOLUTE = 1,
   HT_CHECKBOX_STYLE_RADIO = 1,
   IMAGE_FIT_MODE_CONTAIN = 2,
@@ -481,6 +482,7 @@ do
         query = q
         return (q == "" or q == "edi") and { app } or {}
       end,
+      cachedIcon = function() end,
       resolveIcon = function() end,
       launch = function(picked) launched = picked; return true end,
     },
@@ -494,6 +496,42 @@ do
   assertEq(last("TextboxBuilder", "on_text_edited"), edited, "launcher does not rebuild the input")
   view._items[1].props.onClick()
   assert(launched == app and closed, "filtered result launches the original entry")
+end
+
+do
+  local y, renders, lookups, timers = 0, {}, {}, {}
+  local scroll = element()
+  function scroll:get_current_scroll() return { x = 0, y = y } end
+  function scroll:set_scroll(pos) y = pos.y end
+  local native = setmetatable({ ScrollAreaBuilder = { begin = function()
+    local b = builder("ScrollAreaBuilder")
+    function b:commence() return scroll end
+    return b
+  end } }, { __index = toolkit })
+  local backend = { add_timer = function(_, _, callback)
+    local timer = { callback = callback }
+    function timer:cancel() self.cancelled = true end
+    timers[#timers + 1] = timer
+    return timer
+  end }
+  local view = Controls.view({ ht = native, backend = backend }, element())
+  view:scrollRows(500, { width = 300, height = 100, rowHeight = 40, gap = 10 }, function(row, i)
+    renders[#renders + 1] = i
+    row:button("Item " .. i, {
+      icon = "svg:apps", loadIcon = function() lookups[#lookups + 1] = i end,
+    })
+  end)
+  assertEq(#renders, 3, "only viewport rows are allocated on open")
+  assertEq(#lookups, 0, "artwork lookups do not block first paint")
+  y = 5000
+  local artworkTimer, scrollTimer = timers[1], timers[2]
+  scrollTimer.callback()
+  assertEq(#renders, 7, "a jump mounts only the new viewport")
+  artworkTimer.callback()
+  assertEq(#lookups, 1, "one lookup per tick")
+  assertEq(lookups[1], 100, "evicted rows skip their queued artwork")
+  view:clear()
+  assert(timers[#timers].cancelled and timers[#timers - 1].cancelled, "clear cancels artwork and scroll timers")
 end
 
 local pickedDate
@@ -991,11 +1029,9 @@ do
   }) })
   local mainRow = clipView._nodes[2]
   assertEq(mainRow._kind, "row", "clipboard uses a two-pane row")
-  local viewport = mainRow._nodes[1]
   local previewPane = mainRow._nodes[3]
-  assertEq(viewport.kind, "scroll", "history is in a bounded viewport")
-  assertEq(viewport:measureHeight(), 384, "history stays within the panel")
-  assertEq(#viewport._items, 100, "all retained entries are rendered")
+  assertEq(mainRow._nodes[1], 384, "history stays within the panel")
+  assert(not findBtn(clipView, "Clipboard entry 100"), "offscreen rows are not built on open")
   assertEq(previewPane._kind, "column", "preview pane sits on the right")
   local textScroll = previewPane._nodes[2]
   assertEq(textScroll.kind, "scroll", "full text preview is scrollable")
@@ -1003,7 +1039,8 @@ do
     "default preview shows full text of first item")
 
   -- Hovering an image entry switches the right pane to an image preview
-  findBtn(viewport, "PNG 640x480").props.onHover(true)
+  local imageBtn = findBtn(clipView, "PNG 640x480")
+  imageBtn.props.onHover(true)
   local imgItem = nil
   for _, item in ipairs(previewPane._items) do
     if item.kind == "image" then imgItem = item end
@@ -1012,11 +1049,13 @@ do
   assertEq(imgItem.props.path, "/tmp/clip-preview-2.png", "image preview uses item image path")
 
   -- Leaving hover keeps the preview visible so users can move into the preview pane
-  findBtn(viewport, "PNG 640x480").props.onHover(false)
+  imageBtn.props.onHover(false)
   assertEq(previewPane._items[2].kind, "image", "leaving hover keeps current preview sticky")
 
-  -- Clicking an entry copies it and updates preview to its full text
-  findBtn(viewport, "Clipboard entry 100").props.onClick()
+  -- Keyboard navigation still reaches entries not built on open.
+  local keys = require("lib.modal").KEY
+  for _ = 1, 12 do assert(clipView:handleKey({ down = true, xkb_keysym = keys.PAGE_DOWN })) end
+  assert(clipView:handleKey({ down = true, xkb_keysym = keys.RETURN }))
   assertEq(copied, "100_ccc", "oldest visible entry can be copied")
   assertEq(previewPane._nodes[2]._items[1].props.text, "Full entry 100",
     "selecting another text item updates full text preview")
@@ -1500,6 +1539,7 @@ do
   launcher.open(view, {
     launcher = {
       search = function() return apps end,
+      cachedIcon = function() end,
       resolveIcon = function() end,
       launch = function(app) launched = app; return true end,
     },
