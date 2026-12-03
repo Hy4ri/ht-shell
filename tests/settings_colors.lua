@@ -76,7 +76,24 @@ assert(not buttons["Reset section"])
 local choices = {}
 for _, choice in ipairs(selects[1].items) do choices[choice.value] = choice end
 assert(choices.crimson.label == "Crimson")
-assert(choices.nord and choices["catppuccin-mocha"] and choices.wallpaper.disabled)
+assert(choices.wallpaper.disabled)
+-- Every bundled variant is parsed by the real loader and offered by Settings.
+local stockIds = [[
+catppuccin-frappe catppuccin-latte catppuccin-macchiato catppuccin-mocha
+ dracula dracula-alucard
+ everforest-dark-hard everforest-dark-medium everforest-dark-soft
+ everforest-light-hard everforest-light-medium everforest-light-soft
+ gruvbox-dark-hard gruvbox-dark gruvbox-dark-soft gruvbox-light-hard gruvbox-light gruvbox-light-soft
+ kanagawa-dragon kanagawa-lotus kanagawa-wave nord one-dark one-light
+ rose-pine rose-pine-dawn rose-pine-moon solarized-dark solarized-light
+ tokyo-night-day tokyo-night-moon tokyo-night-night tokyo-night-storm
+]]
+local labels = {}
+for id in stockIds:gmatch("%S+") do
+  local choice = assert(choices[id], "Missing bundled palette: " .. id)
+  assert(not choice.disabled and not labels[choice.label], "Unavailable or ambiguous palette: " .. id)
+  labels[choice.label] = true
+end
 selects[1].opts.onChange("wallpaper")
 assert(selects[1].opts.value == "default" and writes == 0)
 selects[1].opts.onChange("crimson")
@@ -130,6 +147,17 @@ assert(cfg.bar.background == "#233a52" and colors.border == "#f8ebfa42" and cfg.
 app.config, app.preferences = cfg, model
 assert(shell.saveSettings({[Palette.key] = "default"}))
 assert(colors.bg == defaults and require("lib.modal").THEME.bg == defaults)
+
+-- New light and dark presets live-apply and survive a restart.
+for _, preset in ipairs({{"tokyo-night-night", "#1a1b26"}, {"catppuccin-latte", "#eff1f5"}}) do
+  local id, expectedBg = table.unpack(preset)
+  assert(shell.saveSettings({[Palette.key] = id}))
+  assert(colors.bg == expectedBg and cfg.bar.background == expectedBg)
+  assert(Settings.read(prefsPath)[Palette.key] == id)
+  local loaded = Config.startup(configPath, prefsPath)
+  assert(loaded.bar.background == expectedBg)
+end
+assert(shell.saveSettings({[Palette.key] = "default"}))
 
 -- A data-only user palette can be added and removed without a code change.
 local presetsDir = os.tmpname()
