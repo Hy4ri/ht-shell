@@ -74,6 +74,7 @@ return {
       "volume",
       -- { "battery", hide_when_full = true } or hide_laptop_when_full / hide_devices_when_full
       "battery",
+      "power_profiles", -- or { "power_profiles", show_label = true }
       { "bluetooth", show_name = false, show_battery = false },
       { "network", show_ssid = false },
       "idle",

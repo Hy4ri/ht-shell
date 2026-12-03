@@ -190,6 +190,13 @@ To show more detail in the bar, enable `show_ssid` (network), `show_name` and
 `dnd_label`, and `icons` text overrides still work; leave the Settings override blank
 to use the stock icon.
 
+The Power Profiles widget sits next to Battery in the stock bar. Click it to see
+and switch between the profiles supported by your system. Changes from other
+apps update the bar automatically. It uses the Power Profiles D-Bus service
+(provided by power-profiles-daemon or a compatible service). For the active
+profile's name next to the icon, use `{ "power_profiles", show_label = true }` in
+your bar layout.
+
 ## Events
 
 | event | when | ev fields |
