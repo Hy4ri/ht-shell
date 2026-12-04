@@ -741,8 +741,10 @@ local function openWindow(view, shell)
           end,
         })
       end
-      actionRow.right:button("Up", {
-        width = 48, height = 32,
+      local reorderHint = bar.right:text("", { role = "caption", clamp = 190 })
+      actionRow.right:button("", {
+        icon = "svg:arrow_up", actionLabel = "Move widget up", hint = reorderHint,
+        width = 44, height = 32,
         variant = "secondary",
         enabled = selIdx > 1,
         onClick = function()
@@ -755,8 +757,9 @@ local function openWindow(view, shell)
           paint()
         end,
       })
-      actionRow.right:button("Down", {
-        width = 66, height = 32,
+      actionRow.right:button("", {
+        icon = "svg:arrow_down", actionLabel = "Move widget down", hint = reorderHint,
+        width = 44, height = 32,
         variant = "secondary",
         enabled = selIdx < #cols[selCol],
         onClick = function()

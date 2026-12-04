@@ -329,6 +329,9 @@ does not replace the input or reset its caret.
 `slider` is a real slider. A drag does not let `bind` rebuild the panel out from under it.
 `view:button(label, { icon_desc = desc, icon_path = path, icon = "svg:apps" })` can use artwork
 resolved by `shell.launcher.resolveIcon(app)` with a standard icon as fallback.
+For a panel icon button, use an empty label, a stock SVG, an `actionLabel`, and a
+`hint` returned by `view:text()`. The hint shows on hover or Tab focus. Set an
+`actionId` when the action's name changes with state so focus survives a repaint.
 `view:date({ mode = "date"|"time"|"both", value, onChange })` paints a calendar, a clock, or both.
 `view:color({ value, onChange })` paints a swatch you click, a chip row, a hex field, and an `R, G, B` field.
 Use `w:tip(text)` for the host tooltip. Do not call `WindowBuilder`, `setReceivesMouse`,

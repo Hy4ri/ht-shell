@@ -66,21 +66,21 @@ return {
           if cur.label and cur.label ~= "" then stack:text(cur.label, { role = "caption", clamp = width }) end
           local forecast = stack:column({ gap = 2 })
           local daily = st.daily or {}
-          local today = daily[1]
-          if today then
-            local hi = fmtShort(today.temp_max_c, st.units)
-            local lo = fmtShort(today.temp_min_c, st.units)
-            forecast:text("Today  " .. hi .. " / " .. lo, { role = "caption", color = colors.muted, clamp = width })
-          end
-          for i = 2, math.min(#daily, 4) do
+          for i = 1, math.min(#daily, 4) do
             local d = daily[i]
             local hi = fmtShort(d.temp_max_c, st.units)
             local lo = fmtShort(d.temp_min_c, st.units)
-            local line = string.format("%-5s %s / %s", tostring(d.day or d.date or "--"), hi, lo)
-            if d.label and d.label ~= "" and width >= 230 then
+            local day = i == 1 and "Today" or tostring(d.day or d.date or "--")
+            local row = forecast:row(6)
+            local icon = d.label ~= "Unknown" and CONDITIONS[d.key] or nil
+            if icon then row:icon(icon, { size = 16, color = colors.sec_fg }) end
+            local line = string.format("%-5s %s / %s", day, hi, lo)
+            if d.label and d.label ~= "" and (not icon or d.key == "freezing_rain" or d.label:find("hail", 1, true)) then
               line = line .. "  ·  " .. d.label
             end
-            forecast:text(line, { role = "caption", clamp = width })
+            local labelWidth = width - (icon and 22 or 0)
+            row:text(line, { role = "caption", color = i == 1 and colors.muted or nil,
+              width = labelWidth, clamp = labelWidth })
           end
         elseif st.loading then
           stack:text("Loading weather...", { role = "caption", color = colors.muted, clamp = width })
@@ -139,12 +139,12 @@ return {
         local header = v:split(REFRESH_SIZE, HEADER_GAP)
         local condition = cur and (CONDITIONS[cur.key] or "cloud") or "cloud"
         header.left:icon(condition, { size = CONDITION_ICON_SIZE, color = colors.sec_fg })
-        header.left:text(loc, {
+        local hint = header.left:text(loc, {
           role = "title",
           clamp = CONTENT_WIDTH - CONDITION_ICON_SIZE - REFRESH_SIZE - 2 * HEADER_GAP,
         })
         header.right:button("", {
-          icon = "svg:reboot",
+          icon = "svg:refresh", actionLabel = "Refresh weather", hint = hint,
           width = REFRESH_SIZE,
           height = REFRESH_SIZE,
           enabled = weather.refresh ~= nil and not st.loading,

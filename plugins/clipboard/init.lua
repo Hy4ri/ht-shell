@@ -136,8 +136,8 @@ return {
       view:bind(clip, function(v, st)
         local items = st.items or {}
         local topBar = v:split(36, 8)
-        topBar.left:button("Clear", {
-          width = 84,
+        topBar.left:button("Clear history", {
+          width = 144,
           variant = "danger",
           enabled = st.available and #items > 0 or false,
           onClick = function() if clip.clear then clip.clear() end end,

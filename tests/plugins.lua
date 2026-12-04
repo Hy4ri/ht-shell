@@ -654,7 +654,7 @@ do
       sources = { { id = 2, name = "Built-in Mic", is_default = true } },
     }, {
       setVolume = function(_, n) volSet = n end,
-      toggleMute = function() mutedSink = true end,
+      toggleMute = function(target) mutedSink = target end,
       setDefault = function() end,
       maxVolume = function() return 150 end,
     }),
@@ -677,7 +677,7 @@ do
   local function findButton(prefix)
     for _, it in ipairs(ccView._items) do
       if it.kind == "button" and it.props and type(it.props.label) == "string"
-        and it.props.label:find(prefix, 1, true) then
+        and ((it.props.actionLabel or it.props.label):find(prefix, 1, true)) then
         return it
       end
     end
@@ -690,8 +690,8 @@ do
   assert(findButton("Notifications · 2"), "sidebar Notifications info missing")
   assert(findButton("Brightness · 65%"), "sidebar Brightness info missing")
   assert(findButton("Volume · 50%"), "sidebar Volume info missing")
-  assert(findButton("Power"), "sidebar Power button missing")
-  assert(findButton("Settings"), "sidebar Settings button missing")
+  assertEq(findButton("Power menu").props.icon, "svg:power", "sidebar uses a power icon")
+  assertEq(findButton("Open Settings").props.icon, "svg:settings", "sidebar uses a settings icon")
 
   -- Main quick toggles fire service actions
   findButton("Keep Awake · Auto").props.onClick()
@@ -701,7 +701,7 @@ do
   findButton("Do Not Disturb · Off").props.onClick()
   assertEq(dndToggled, true, "DND toggle")
   findButton("Sound · On").props.onClick()
-  assertEq(mutedSink, true, "Audio mute toggle")
+  assertEq(mutedSink, "@DEFAULT_AUDIO_SINK@", "Audio mute toggle")
 
   -- Switch through every sidebar menu
   findButton("Bluetooth · AirPods").props.onClick()
@@ -713,7 +713,12 @@ do
   findButton("Brightness · 65%").props.onClick()
   assert(findButton("Dim 20%"), "Brightness tab rendered")
   findButton("Volume · 50%").props.onClick()
-  assert(findButton("Mute"), "Volume tab rendered")
+  assertEq(findButton("Mute output").props.icon, "svg:volume_high", "speaker mute icon")
+  local muteMic = findButton("Mute microphone").props
+  assertEq(muteMic.icon, "svg:mic", "mic mute icon")
+  assertEq(muteMic.enabled, true, "mic icon enabled for the default source")
+  muteMic.onClick()
+  assertEq(mutedSink, "@DEFAULT_AUDIO_SOURCE@", "mic icon toggles the default source")
 
   -- Power & Settings buttons switch panels and clean up subscriptions
   findButton("Power").props.onClick()
@@ -814,6 +819,12 @@ do
     end
   end
 
+  local function findIcon(view, name)
+    for _, item in ipairs(view._items) do
+      if item.kind == "button" and item.props.label == "" and item.props.icon == "svg:" .. name then return item end
+    end
+  end
+
   -- Prayers panel reads state.prayers and formats times
   local prayersPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "prayers" } }).byId.prayers
   local pView = Controls.view({}, nil)
@@ -905,7 +916,7 @@ do
   -- Media panel reads state.active and selects player by bus
   local mediaPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "media" } }).byId.media
   local mView = Controls.view({}, nil)
-  local selectedBus = nil
+  local selectedBus, pausedBus
   mediaPlugin.panel.open(mView, {
     media = stubSvc({
       active = {
@@ -921,11 +932,15 @@ do
       },
     }, {
       selectPlayer = function(bus) selectedBus = bus end,
+      playPause = function(bus) pausedBus = bus end,
     }),
   })
   assert(hasText(mView, "Midnight City"), "media panel shows active track title")
   assert(hasText(mView, "M83"), "media panel shows active artist")
-  assert(findBtn(mView, "Pause"), "media panel shows Pause when playing")
+  local pause = assert(findIcon(mView, "pause"), "media panel shows Pause icon when playing")
+  assertEq(pause.props.actionLabel, "Pause", "media icon retains an action label")
+  pause.props.onClick()
+  assertEq(pausedBus, "org.mpris.MediaPlayer2.spotify", "Pause reaches the active player")
   local vlcBtn = findBtn(mView, "VLC")
   assert(vlcBtn, "media panel lists players")
   vlcBtn.props.onClick()
@@ -954,10 +969,10 @@ do
   })
   assert(hasText(mNoCtrlView, "Bohemian Rhapsody"), "media panel still shows title when show_controls=false")
   assert(hasText(mNoCtrlView, "Queen"), "media panel still shows artist when show_controls=false")
-  assert(not findBtn(mNoCtrlView, "Previous"), "media panel hides Previous when show_controls=false")
-  assert(not findBtn(mNoCtrlView, "Pause"), "media panel hides Pause when show_controls=false")
-  assert(not findBtn(mNoCtrlView, "Play"), "media panel hides Play when show_controls=false")
-  assert(not findBtn(mNoCtrlView, "Next"), "media panel hides Next when show_controls=false")
+  assert(not findIcon(mNoCtrlView, "prev"), "media panel hides Previous when show_controls=false")
+  assert(not findIcon(mNoCtrlView, "pause"), "media panel hides Pause when show_controls=false")
+  assert(not findIcon(mNoCtrlView, "play"), "media panel hides Play when show_controls=false")
+  assert(not findIcon(mNoCtrlView, "next"), "media panel hides Next when show_controls=false")
   assert(findBtn(mNoCtrlView, "Vivaldi"), "media panel still lists players when show_controls=false")
 
   -- Media panel honors show_controls=false from config layout entries
@@ -992,10 +1007,10 @@ do
     }),
   })
   assert(hasText(mEmptyView, "Nothing playing"), "media panel shows Nothing playing when empty")
-  assert(not findBtn(mEmptyView, "Previous"), "media panel hides Previous when nothing is playing")
-  assert(not findBtn(mEmptyView, "Play"), "media panel hides Play when nothing is playing")
-  assert(not findBtn(mEmptyView, "Pause"), "media panel hides Pause when nothing is playing")
-  assert(not findBtn(mEmptyView, "Next"), "media panel hides Next when nothing is playing")
+  assert(not findIcon(mEmptyView, "prev"), "media panel hides Previous when nothing is playing")
+  assert(not findIcon(mEmptyView, "play"), "media panel hides Play when nothing is playing")
+  assert(not findIcon(mEmptyView, "pause"), "media panel hides Pause when nothing is playing")
+  assert(not findIcon(mEmptyView, "next"), "media panel hides Next when nothing is playing")
 
   local clipPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "clipboard" } }).byId.clipboard
   local clipView = Controls.view({}, nil)
@@ -1059,12 +1074,6 @@ do
   assertEq(copied, "100_ccc", "oldest visible entry can be copied")
   assertEq(previewPane._nodes[2]._items[1].props.text, "Full entry 100",
     "selecting another text item updates full text preview")
-
-  local function findIcon(view, name)
-    for _, item in ipairs(view._items) do
-      if item.kind == "button" and item.props.label == "" and item.props.icon == "svg:" .. name then return item end
-    end
-  end
 
   -- Notifications panel disables Mark read and Clear when there is nothing to act on
   local notifPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "notifications" } }).byId.notifications
@@ -1153,7 +1162,7 @@ do
     current = { key = "clear_day", temp_c = 19, feels_c = 18, humidity = 52,
       wind_kmh = 12, wind_dir = 270, label = "Clear sky" },
     hourly = { { time = "15:00", temp_c = 20, label = "Partly cloudy", precip_prob = 20 } },
-    daily = { { day = "Today", temp_max_c = 21, temp_min_c = 11, label = "Clear sky", precip_prob = 10 } },
+    daily = { { day = "Today", key = "clear_day", temp_max_c = 21, temp_min_c = 11, label = "Clear sky", precip_prob = 10 } },
   }
   local weatherService = stubSvc(weatherState, {
     formatTemp = function(c) return tostring(c) .. "°C" end,
@@ -1172,7 +1181,7 @@ do
     end
   end
   assertEq(conditionIcon(header.left), "sun", "weather header shows current condition")
-  local refresh = assert(findIcon(header.right, "reboot"), "weather refresh is an icon in the header")
+  local refresh = assert(findIcon(header.right, "refresh"), "weather refresh is an icon in the header")
   refresh.props.onClick()
   assertEq(forceRefresh, true, "weather header requests a forced refresh")
   assert(hasText(wView, "19°C  ·  Clear sky"), "weather panel current")
@@ -1181,13 +1190,22 @@ do
   assert(hasText(wView, "Today") and hasText(wView, "21° / 11°"), "weather panel daily")
   assert(not findBtn(wView, "Use °F") and not findBtn(wView, "Use °C"), "weather units are managed in Settings")
 
+  local weatherDesktop = Controls.view({}, nil, nil, 216)
+  weatherPlugin.desktop.setup(weatherDesktop, { weather = weatherService }, nil, { content_width = 216, height = 190 })
+  local forecastIcon
+  for _, item in ipairs(weatherDesktop._items) do
+    if item.kind == "icon" then forecastIcon = item.props.name end
+  end
+  assertEq(forecastIcon, "sun", "desktop forecast uses a condition icon")
+  assert(hasText(weatherDesktop, "Today 21° / 11°"), "desktop forecast keeps day and temperatures")
+
   local loadingWeather = Controls.view({}, nil)
   weatherPlugin.panel.open(loadingWeather, {
     weather = stubSvc({ loading = true }, { refresh = weatherService.refresh }),
   })
   local loadingHeader = loadingWeather._items[1]
   assertEq(conditionIcon(loadingHeader.left), "cloud", "weather header has a fallback icon")
-  assertEq(findIcon(loadingHeader.right, "reboot").props.enabled, false, "refresh is disabled while loading")
+  assertEq(findIcon(loadingHeader.right, "refresh").props.enabled, false, "refresh is disabled while loading")
 
   -- Battery panel passes dev.state to formatState, shows time_to_full, and lists peripheral devices
   local batPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "battery" } }).byId.battery

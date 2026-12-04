@@ -100,11 +100,15 @@ return {
       end
       view:bind(audio, function(v, st)
         local sink = st.sink or {}
-        v:text(sink.name and trim(sink.name) or "Output")
-        if sink.muted then v:text("Muted", { role = "caption", color = colors.warning }) end
-        v:button(sink.muted and "Unmute" or "Mute", { onClick = function()
-          if audio.toggleMute then audio.toggleMute("@DEFAULT_AUDIO_SINK@") end
-        end })
+        local sinkHead = v:split(36, 8)
+        local sinkTitle = sinkHead.left:text(sink.name and trim(sink.name) or "Output", { clamp = 272 })
+        sinkHead.right:button("", {
+          icon = sink.muted and "svg:volume_off" or "svg:volume_high", actionId = "output_mute",
+          actionLabel = sink.muted and "Unmute output" or "Mute output", hint = sinkTitle,
+          width = 44, height = 36, variant = sink.muted and "danger" or "secondary",
+          enabled = audio.toggleMute ~= nil and st.sink ~= nil,
+          onClick = function() audio.toggleMute("@DEFAULT_AUDIO_SINK@") end,
+        })
         v:slider({
           label = "Output",
           value = sink.percent or 0, min = 0,
@@ -120,10 +124,15 @@ return {
           end })
         end
         local src = st.source or {}
-        v:text(src.name and trim("Mic: " .. src.name) or "Microphone")
-        v:button(src.muted and "Unmute mic" or "Mute mic", { onClick = function()
-          if audio.toggleMute then audio.toggleMute("@DEFAULT_AUDIO_SOURCE@") end
-        end })
+        local srcHead = v:split(36, 8)
+        local srcTitle = srcHead.left:text(src.name and trim("Mic: " .. src.name) or "Microphone", { clamp = 272 })
+        srcHead.right:button("", {
+          icon = src.muted and "svg:mic_off" or "svg:mic", actionId = "microphone_mute",
+          actionLabel = src.muted and "Unmute microphone" or "Mute microphone", hint = srcTitle,
+          width = 44, height = 36, variant = src.muted and "danger" or "secondary",
+          enabled = audio.toggleMute ~= nil and st.source ~= nil,
+          onClick = function() audio.toggleMute("@DEFAULT_AUDIO_SOURCE@") end,
+        })
       end)
     end,
   },
