@@ -12,6 +12,49 @@ fill, border, opacity = Appearance.resolve({ unframed = true }, "surface", 50)
 assert(fill == colors.surface .. "80" and border == nil and opacity == 50)
 assert(Appearance.resolve({}, "surface", 0) == colors.transparent)
 
+-- Appearance uses a denser catalog. Its pager must still reserve room for the
+-- action hints, and changing views must drop the old keyboard actions.
+do
+  local Editor = require("lib.layout_editor")
+  local keys = require("lib.modal").KEY
+  local defs = { pinned = { title = "Pinned" } }
+  for i = 1, 12 do defs["card" .. i] = { title = "Card " .. i } end
+  local editor = setmetatable({
+    owner = { definitions = defs, appearance = function() return nil, nil, 50 end,
+      style = function() return "surface" end },
+    monitor = { w = 960, h = 560 },
+    area = { w = 960, h = 560 },
+    canvas = { x = 250, y = 104, w = 600, h = 400 },
+    graphics = { clear_children = function() end },
+    ht = {},
+    mouse = { x = 0, y = 0 },
+    draft = { { id = "pinned", x = 0, y = 0, w = 100, h = 40 } },
+    selected = "pinned",
+    page = 1,
+  }, Editor)
+  local background, pageHint
+  function editor:rect() return {} end
+  function editor:icon() return true end
+  function editor:drawCard() end
+  function editor:label(_, text)
+    if text == "" then
+      return { set_text = function(_, value) pageHint = value end }
+    end
+    return {}
+  end
+  function editor:button(_, text, click)
+    if text == "Background…" then background = click end
+  end
+  editor:paint()
+  assert(background and #editor.pageActions == 1)
+  editor:key({ down = true, xkb_keysym = keys.TAB })
+  assert(editor.pageFocus == 1 and pageHint == "Next page")
+  editor:key({ down = true, xkb_keysym = keys.RETURN })
+  assert(editor.page == 2)
+  background()
+  assert(editor.editingStyle and #editor.pageActions == 0 and editor.pageFocus == nil)
+end
+
 local clock = assert(Plugin.validate("clock", require("plugins.clock.init")))
 assert(clock.widget and clock.desktop)
 assert(not Plugin.validate("invalid", { api = 1, desktop = true }))

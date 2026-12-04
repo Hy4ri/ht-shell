@@ -44,8 +44,9 @@ local ok, err = xpcall(function()
   function view:text(s) texts[s] = true end
   function view:slider() end
   function view:button(label, opts)
-    buttons[label] = buttons[label] or {}
-    table.insert(buttons[label], opts)
+    local name = opts.actionLabel or label
+    buttons[name] = buttons[name] or {}
+    table.insert(buttons[name], opts)
   end
   function view:select(items, opts) selects[#selects + 1] = {items = items, opts = opts} end
 

@@ -26,6 +26,7 @@ add("smile", "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 14a4 4 0 0 0 8 0M9 9h.1m5.
 add("picture", "M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6m-6-11h.1")
 add("lock", "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4m-4 4v2")
 add("power", "M12 2v10M18.4 6.6a9 9 0 1 1-12.77.04")
+add("refresh", "M20 9a8 8 0 0 0-14-3L3 9m0-5v5h5m-4 6a8 8 0 0 0 14 3l3-3m-5 0h5v5")
 add("reboot", "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5")
 add("logout", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9")
 add("hibernate", "M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9")
@@ -161,6 +162,10 @@ add("save", "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6")
 add("copy", "M9 9h11v11H9zM5 15H4V4h11v1")
 add("crop", "M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2")
 add("close", "M6 6l12 12M18 6L6 18")
+add("arrow_up", "M12 20V4m-6 6 6-6 6 6")
+add("arrow_down", "M12 4v16m-6-6 6 6 6-6")
+add("chevron_left", "M15 5l-7 7 7 7")
+add("chevron_right", "M9 5l7 7-7 7")
 
 -- Curated Nerd Font v3 icon presets (Material Design, Font Awesome, Linux).
 local NERD_SPECS = {

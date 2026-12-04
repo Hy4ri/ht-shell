@@ -976,7 +976,7 @@ local function testSettingsReorderAndPersist()
 
   local function findBtn(label)
     for _, b in ipairs(buttons) do
-      if b.label == label then return b end
+      if b.label == label or b.opts.actionLabel == label then return b end
     end
   end
 
@@ -996,7 +996,7 @@ local function testSettingsReorderAndPersist()
   -- Open Settings, select first widget, click Down TWICE (even reusing the same callback).
   mod.panel.open(makeView(), shell)
   assert(findBtn(firstLabel), "first widget button missing").opts.onClick()
-  local downBtn = assert(findBtn("Down"), "Down button missing")
+  local downBtn = assert(findBtn("Move widget down"), "Move widget down button missing")
   downBtn.opts.onClick()
   downBtn.opts.onClick()
   assert(findBtn("Save"), "Save button missing").opts.onClick()

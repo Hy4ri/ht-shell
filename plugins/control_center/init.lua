@@ -197,9 +197,16 @@ local TILES = {
   end,
 }
 
+local TILE_ICONS = {
+  wifi = "wifi", bluetooth = "bluetooth", keep_awake = "awake", night_light = "moon",
+  dnd = "bell", sound = "volume_high", microphone = "mic",
+  dim_display = "brightness_low", keyboard_backlight = "keyboard",
+  power_profiles = "scales", media = "music", clipboard = "clipboard",
+}
+
 local PANEL_TILES = { power_profiles = true, media = true, clipboard = true }
 
-local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel)
+local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel, hint)
   if #ids == 0 then
     pane:text("No shortcuts added.", { role = "caption", color = colors.muted })
     return
@@ -210,26 +217,37 @@ local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel)
     if i % 2 == 1 then row = pane:row({ gap = 10, width = PANE_W, height = 40 }) end
     local label = Shortcuts.labels[id]
     local subtitle, variant, invoke
+    local icon = TILE_ICONS[id]
     if PANEL_TILES[id] then
       invoke = openShortcutPanel(id)
       if id == "power_profiles" then
         local service = shell.power_profiles
         local st = safeGet(service)
         label = "Profile"
-        subtitle = st.active and service.describe(st.active) or (st.loading and "Loading…" or "N/A")
+        if st.active then subtitle, icon = service.describe(st.active)
+        else subtitle = st.loading and "Loading…" or "N/A" end
+        icon = icon or TILE_ICONS[id]
       end
     else
       subtitle, variant, invoke = TILES[id](shell, port, audioState)
     end
     local suffix = invoke and subtitle or (not invoke and "N/A")
-    row:button(suffix and (label .. " · " .. suffix) or label, {
+    local actionLabel = suffix and (label .. " · " .. suffix) or label
+    if id == "wifi" and subtitle == "Off" then icon = "wifi_off"
+    elseif id == "bluetooth" and subtitle == "Off" then icon = "bluetooth_off"
+    elseif id == "night_light" and subtitle == "Off" then icon = "moon_off"
+    elseif id == "dnd" and subtitle == "On" then icon = "bell_off"
+    elseif id == "sound" and subtitle == "Muted" then icon = "volume_off"
+    elseif id == "microphone" and subtitle == "Muted" then icon = "mic_off" end
+    row:button(invoke and (subtitle or label) or actionLabel, {
       width = width, height = 38, variant = invoke and variant or "secondary",
+      icon = "svg:" .. icon, actionLabel = actionLabel, actionId = id, hint = hint,
       alignLeft = true, enabled = invoke ~= nil, onClick = invoke,
     })
   end
 end
 
-local function paintMain(pane, shell, port, ids, openShortcutPanel)
+local function paintMain(pane, shell, port, ids, openShortcutPanel, hint)
   local is24h = use24h(shell)
   local timeStr = formatTime(is24h)
   local dateStr = os.date("%A, %d %B %Y")
@@ -258,7 +276,7 @@ local function paintMain(pane, shell, port, ids, openShortcutPanel)
   local audio = shell.audio or {}
   local audioState = safeGet(audio)
   local sink = audioState.sink or {}
-  paintTiles(pane, shell, port, ids, audioState, openShortcutPanel)
+  paintTiles(pane, shell, port, ids, audioState, openShortcutPanel, hint)
 
   pane:spacer(2)
   pane:separator()
@@ -298,7 +316,7 @@ local function paintMain(pane, shell, port, ids, openShortcutPanel)
   end
 end
 
-local function paintBluetooth(pane, shell)
+local function paintBluetooth(pane, shell, hint)
   local bt = shell.bluetooth or {}
   local st = safeGet(bt)
   if st.available == false then
@@ -323,8 +341,9 @@ local function paintBluetooth(pane, shell)
       if bt.setDiscovering then bt.setDiscovering(not st.discovering) end
     end,
   })
-  topRow.right:button("Refresh", {
-    width = 96, height = 34,
+  topRow.right:button("", {
+    icon = "svg:refresh", actionLabel = "Refresh Bluetooth devices", hint = hint,
+    width = 44, height = 34, enabled = bt.refresh ~= nil,
     variant = "secondary",
     onClick = function()
       if bt.refresh then bt.refresh() end
@@ -464,25 +483,30 @@ local function paintWifi(pane, shell)
   form:finish(1)
 end
 
-local function paintNotifications(pane, shell)
+local function paintNotifications(pane, shell, hint)
   local notes = shell.notifications or {}
   local st = safeGet(notes)
   local items = st.items or {}
   local hasItems = #items > 0
+  local hasUnread = (st.unread or 0) > 0
+  for _, item in ipairs(items) do if item.unread then hasUnread = true; break end end
 
   local topRow = pane:split(36, 8)
-  topRow.left:button(st.dnd and "DND · On" or "DND · Off", {
-    width = 112, height = 34,
+  topRow.left:button("", {
+    icon = st.dnd and "svg:bell_off" or "svg:bell", actionId = "dnd",
+    actionLabel = st.dnd and "Turn off Do Not Disturb" or "Turn on Do Not Disturb", hint = hint,
+    width = 44, height = 34, enabled = notes.toggleDnd ~= nil,
     variant = st.dnd and "primary" or "secondary",
     alignLeft = false,
     onClick = function()
       if notes.toggleDnd then notes.toggleDnd() end
     end,
   })
-  topRow.right:button("Mark read", {
-    width = 110, height = 34,
+  topRow.right:button("", {
+    icon = "svg:mark_read", actionLabel = "Mark all as read", hint = hint,
+    width = 44, height = 34,
     variant = "secondary",
-    enabled = hasItems,
+    enabled = hasUnread and notes.markAllRead ~= nil,
     onClick = function()
       if notes.markAllRead then notes.markAllRead() end
     end,
@@ -525,7 +549,7 @@ local function paintNotifications(pane, shell)
   form:finish(1)
 end
 
-local function paintBrightness(pane, shell)
+local function paintBrightness(pane, shell, hint)
   local bri = shell.brightness or {}
   local st = safeGet(bri)
   local displays = (st.displays and #st.displays > 0) and st.displays
@@ -587,15 +611,16 @@ local function paintBrightness(pane, shell)
     pane:spacer(4)
     local rRow = pane:split(34, 8)
     rRow.left:text("Display list", { role = "caption", color = colors.muted })
-    rRow.right:button("Rescan", {
-      width = 102, height = 32,
+    rRow.right:button("", {
+      icon = "svg:refresh", actionLabel = "Rescan displays", hint = hint,
+      width = 44, height = 34,
       variant = "secondary",
       onClick = function() bri.rescan(true) end,
     })
   end
 end
 
-local function paintVolume(pane, shell)
+local function paintVolume(pane, shell, hint)
   local audio = shell.audio or {}
   local st = safeGet(audio)
   local step = (shell.config and shell.config("volume", "step")) or 5
@@ -607,8 +632,10 @@ local function paintVolume(pane, shell)
   local outHeadText = outHead.left:text(string.format("Output (%d%%)", math.floor((sink.percent or 0) + 0.5)), {
     role = "body",
   })
-  outHead.right:button(sink.muted and "Unmute" or "Mute", {
-    width = 96, height = 32,
+  outHead.right:button("", {
+    icon = sink.muted and "svg:volume_off" or "svg:volume_high", actionId = "output_mute",
+    actionLabel = sink.muted and "Unmute output" or "Mute output", hint = hint,
+    width = 44, height = 34, enabled = audio.toggleMute ~= nil and (st.sink ~= nil),
     variant = sink.muted and "danger" or "secondary",
     alignLeft = false,
     onClick = function()
@@ -656,8 +683,10 @@ local function paintVolume(pane, shell)
   local inHeadText = inHead.left:text(string.format("Microphone (%d%%)", math.floor((src.percent or 0) + 0.5)), {
     role = "body",
   })
-  inHead.right:button(src.muted and "Unmute" or "Mute", {
-    width = 96, height = 32,
+  inHead.right:button("", {
+    icon = src.muted and "svg:mic_off" or "svg:mic", actionId = "microphone_mute",
+    actionLabel = src.muted and "Unmute microphone" or "Mute microphone", hint = hint,
+    width = 44, height = 34, enabled = audio.toggleMute ~= nil and (st.source ~= nil),
     variant = src.muted and "danger" or "secondary",
     alignLeft = false,
     onClick = function()
@@ -735,7 +764,7 @@ local function paintShortcutEditor(pane, draft, base, saveError, update, cancel,
 
   pane:separator()
   local actions = pane:split(38, 8)
-  actions.right:button("Cancel", { width = 88, height = 34, onClick = cancel })
+  actions.right:button("Cancel", { width = 110, height = 34, onClick = cancel })
   actions.right:button("Save", {
     width = 88, height = 34, variant = "primary",
     enabled = Shortcuts.encode(draft) ~= base, onClick = save,
@@ -849,9 +878,19 @@ local function openPanel(view, shell, port)
       })
     end
 
+
+    mainRow:separator({ vertical = true, height = INNER_H })
+
+    -- Right content pane
+    local pane = mainRow:column({ gap = 8, width = PANE_W, height = INNER_H })
+    local head = pane:split(HEADER_H, 8)
+    local hint = head.left:text(activeTab == "shortcuts" and "Edit shortcuts" or sectionTitle(activeTab), {
+      role = "heading", clamp = PANE_W - 100,
+    })
     local footBtnW = math.floor((RAIL_W - 8) / 2)
     local footRow = rail:row({ gap = 8, width = RAIL_W, height = 34 })
-    footRow:button("Power", {
+    footRow:button("", {
+      icon = "svg:power", actionLabel = "Power menu", hint = hint,
       width = footBtnW,
       height = 34,
       variant = "danger",
@@ -861,7 +900,8 @@ local function openPanel(view, shell, port)
         if shell.panel and shell.panel.toggle then shell.panel.toggle("power") end
       end,
     })
-    footRow:button("Settings", {
+    footRow:button("", {
+      icon = "svg:settings", actionLabel = "Open Settings", hint = hint,
       width = footBtnW,
       height = 34,
       variant = "secondary",
@@ -871,21 +911,16 @@ local function openPanel(view, shell, port)
       end,
     })
 
-    mainRow:separator({ vertical = true, height = INNER_H })
-
-    -- Right content pane
-    local pane = mainRow:column({ gap = 8, width = PANE_W, height = INNER_H })
-    local head = pane:split(HEADER_H, 8)
-    head.left:text(activeTab == "shortcuts" and "Edit shortcuts" or sectionTitle(activeTab), { role = "heading" })
     if activeTab == "main" and shell.saveSettings then
-      head.right:button("Edit shortcuts", {
-        width = 156, height = 32, variant = "secondary",
+      head.right:button("", {
+        icon = "svg:pen", actionLabel = "Edit shortcuts", hint = hint,
+        width = 44, height = 34, variant = "secondary",
         onClick = function() switchTab("shortcuts") end,
       })
     end
     head.right:button("", {
-      icon = "svg:close",
-      width = 32, height = 32,
+      icon = "svg:close", actionLabel = "Close Control Center", hint = hint,
+      width = 40, height = 34,
       variant = "ghost",
       onClick = function()
         cleanup()
@@ -895,7 +930,7 @@ local function openPanel(view, shell, port)
     pane:separator()
 
     if activeTab == "main" then
-      paintMain(pane, shell, port, decodeShortcuts(savedShortcuts(shell)), openShortcutPanel)
+      paintMain(pane, shell, port, decodeShortcuts(savedShortcuts(shell)), openShortcutPanel, hint)
     elseif activeTab == "shortcuts" then
       paintShortcutEditor(pane, draft, draftBase, saveError, function(index, id)
         if id then draft[index] = id else table.remove(draft, index) end
@@ -912,15 +947,15 @@ local function openPanel(view, shell, port)
         end
       end)
     elseif activeTab == "bluetooth" then
-      paintBluetooth(pane, shell)
+      paintBluetooth(pane, shell, hint)
     elseif activeTab == "wifi" then
       paintWifi(pane, shell)
     elseif activeTab == "notifications" then
-      paintNotifications(pane, shell)
+      paintNotifications(pane, shell, hint)
     elseif activeTab == "brightness" then
-      paintBrightness(pane, shell)
+      paintBrightness(pane, shell, hint)
     elseif activeTab == "volume" then
-      paintVolume(pane, shell)
+      paintVolume(pane, shell, hint)
     end
 
     if view.relayout then view:relayout() end

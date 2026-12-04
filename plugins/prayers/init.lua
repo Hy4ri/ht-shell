@@ -90,7 +90,13 @@ return {
         if st.city and st.country and st.country ~= "" then
           loc = st.city .. ", " .. st.country
         end
-        v:heading(loc)
+        local header = v:split(36, 8)
+        local hint = header.left:text(loc, { role = "title", clamp = 260 })
+        header.right:button("", {
+          icon = "svg:refresh", actionLabel = "Refresh prayer times", hint = hint,
+          width = 44, height = 36, enabled = prayers.refresh ~= nil and not st.loading,
+          onClick = function() prayers.refresh(true) end,
+        })
         local dateLine = st.date_readable
         if st.hijri and st.hijri ~= "" then
           dateLine = dateLine and (dateLine .. "  ·  " .. st.hijri) or st.hijri
@@ -125,8 +131,6 @@ return {
         else
           v:text("No prayer times available", { role = "caption", color = colors.muted })
         end
-        v:spacer(4)
-        v:button("Refresh", { onClick = function() if prayers.refresh then prayers.refresh(true) end end })
       end)
     end,
   },

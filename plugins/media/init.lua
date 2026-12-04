@@ -286,16 +286,22 @@ return {
           v:text(player.artist, { role = "caption" })
         end
         local bus = player.bus or player.name
+        local playing = player.status == "Playing"
+        local hint = v:text("Playback controls", { role = "caption", clamp = 300 })
         local transport = v:row(8)
-        transport:button("Previous", { width = 106, onClick = function()
-          if media.previous then media.previous(bus) end
-        end })
-        transport:button(player.status == "Playing" and "Pause" or "Play", { width = 106, onClick = function()
-          if media.playPause then media.playPause(bus) end
-        end })
-        transport:button("Next", { width = 106, onClick = function()
-          if media.next then media.next(bus) end
-        end })
+        local function button(icon, name, id, allowed, run)
+          transport:button("", {
+            icon = "svg:" .. icon, actionLabel = name, actionId = id, hint = hint,
+            width = 44, height = 36,
+            enabled = type(run) == "function" and player.can_control ~= false and allowed ~= false,
+            onClick = function() run(bus) end,
+          })
+        end
+        local canToggle
+        if playing then canToggle = player.can_pause else canToggle = player.can_play end
+        button("prev", "Previous track", "previous", player.can_go_previous, media.previous)
+        button(playing and "pause" or "play", playing and "Pause" or "Play", "play_pause", canToggle, media.playPause)
+        button("next", "Next track", "next", player.can_go_next, media.next)
         for _, p in ipairs(st.players or {}) do
           local pbus = p.bus or p.name
           v:button(p.identity or p.short_name or p.name or "Player", {

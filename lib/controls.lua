@@ -270,11 +270,47 @@ local function make(ctx, parent, root, extra)
   local inSplit = extra.inSplit
   local radius = theme.from(ctx)
 
+  -- Named toolbar actions opt in to Tab traversal, without changing list/grid
+  -- arrow navigation. Hints use a stable caption, not native Wayland tooltips.
+  local function updateActionHint()
+    local entry = owner._hoverAction or owner._focusedAction
+    local previous = owner._hintAction
+    if previous and previous.hint and (not entry or previous.hint ~= entry.hint) then
+      previous.hint:set(previous.hintDefault)
+    end
+    if entry and entry.hint then entry.hint:set(entry.label) end
+    owner._hintAction = entry
+  end
+
+  local function focusAction(entry)
+    local previous = owner._focusedAction
+    owner._focusedAction = entry
+    owner._actionId = entry and entry.id
+    if previous and previous.repaint then previous.repaint() end
+    if entry and entry.repaint then entry.repaint() end
+    updateActionHint()
+  end
+
   function view:handleKey(ev)
     if not ev or not ev.down then return false end
+    local keys, sym = Modal.KEY, ev.xkb_keysym
+    local actions, focused = owner._actions, owner._focusedAction
+    if actions and #actions > 0 and (sym == keys.TAB or sym == keys.SHIFT_TAB) then
+      local shift = ctx and ctx.ht and ctx.ht.HT_MODIFIER_SHIFT or 0
+      local reverse = sym == keys.SHIFT_TAB or (((ev.modmask or 0) & shift) ~= 0)
+      local idx = reverse and #actions + 1 or 0
+      for i, entry in ipairs(actions) do if entry == focused then idx = i; break end end
+      local nextEntry = actions[idx + (reverse and -1 or 1)]
+      owner._hoverAction = nil
+      focusAction(nextEntry)
+      return nextEntry ~= nil
+    elseif focused and (sym == keys.RETURN or sym == keys.KP_ENTER or sym == keys.SPACE) then
+      focused.click()
+      return true
+    end
     local nav = owner._nav
     if not nav or not nav.onKey then return false end
-    return nav:onKey(ev.xkb_keysym) == true
+    return nav:onKey(sym) == true
   end
 
   -- Root binds clear their content on every update, including the first paint.
@@ -719,6 +755,35 @@ local function make(ctx, parent, root, extra)
         focusedFn = function() return view._nav.index == idx end
       end
     end
+    local action, onHover = nil, opts.onHover
+    if click and opts.actionLabel then
+      local actions = owner._actions or {}
+      owner._actions = actions
+      action = {
+        id = opts.actionId or opts.actionLabel, label = opts.actionLabel, click = click,
+        hint = opts.hint, hintDefault = opts.hint and opts.hint.props and opts.hint.props.text,
+      }
+      actions[#actions + 1] = action
+      if action.id == owner._actionId then owner._focusedAction = action end
+      local listFocused = focusedFn
+      focusedFn = function()
+        return owner._focusedAction == action or (listFocused and listFocused())
+      end
+      onHover = function(hovered)
+        if hovered then owner._hoverAction = action
+        elseif owner._hoverAction == action then owner._hoverAction = nil end
+        updateActionHint()
+        if opts.onHover then opts.onHover(hovered) end
+      end
+      resources[function()
+        for i, entry in ipairs(actions) do
+          if entry == action then table.remove(actions, i); break end
+        end
+        if owner._hoverAction == action then owner._hoverAction = nil end
+        if owner._focusedAction == action then owner._focusedAction = nil end
+        if owner._hintAction == action then updateActionHint() end
+      end] = scope
+    end
     if ht() then
       local btn, _, setPreview, repaint, setArtwork = Modal.button(ht(), tostring(label or ""), {
         onClick = click,
@@ -741,12 +806,13 @@ local function make(ctx, parent, root, extra)
         icon = opts.icon,
         icon_desc = opts.icon_desc,
         icon_path = opts.icon_path,
-        icon_size = opts.icon_size,
+        icon_size = opts.icon_size or (action and (label == nil or label == "") and 19 or nil),
         font_pt = opts.font_pt,
         text_shadow = owner._unframedWidth and opts.variant == "ghost",
         preview = opts.preview,
-        onHover = opts.onHover,
+        onHover = onHover,
       })
+      if action then action.repaint = repaint end
       if gridNav and gridNav.repaints then
         gridNav.repaints[opts.navIndex] = repaint
       elseif navEntry then
@@ -761,11 +827,13 @@ local function make(ctx, parent, root, extra)
         if extra.preview then extra.preview(opts.preview, setPreview) else setPreview(opts.preview) end
       end
     end
+    if action and owner._focusedAction == action then updateActionHint() end
     addNode(opts.height or 36)
     return remember(plain("button", {
       label = label,
       onClick = click,
-      onHover = opts.onHover,
+      onHover = onHover,
+      actionLabel = opts.actionLabel,
       variant = opts.variant,
       preview = opts.preview,
       icon = opts.icon,

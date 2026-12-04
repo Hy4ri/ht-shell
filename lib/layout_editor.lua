@@ -63,10 +63,10 @@ function Editor:label(parent, str, x, y, w, role, color)
   }), x, y)
 end
 
-function Editor:icon(parent, name, x, y, px)
+function Editor:icon(parent, name, x, y, px, color)
   local icon = Icons[name]
   if not icon or not self.ht.ImageBuilder then return false end
-  local el = self.ht.ImageBuilder.begin():data(Icons.svg(icon, colors.accent, px)):size(self:size(px, px)):commence()
+  local el = self.ht.ImageBuilder.begin():data(Icons.svg(icon, color or colors.accent, px)):size(self:size(px, px)):commence()
   self:put(parent, el, x, y)
   return true
 end
@@ -78,6 +78,41 @@ function Editor:button(r, label, onClick, variant, role, iconName)
   local offset = self:icon(self.graphics, iconName, r.x + 10, r.y + 9, 16) and 34 or 10
   self:label(self.graphics, label, r.x + offset, r.y + 7, r.w - offset - 10, role or "body", active and colors.fg or colors.muted)
   if active then self.buttons[#self.buttons + 1] = { bounds = r, click = onClick } end
+end
+
+function Editor:pageAction(r, delta, enabled)
+  local hint = delta < 0 and "Previous page" or "Next page"
+  local focused = enabled and self.pageFocus == delta
+  self:rect(self.graphics, r, focused and colors.hover or (enabled and colors.surface or colors.bg_deep),
+    focused and colors.accent or colors.border, self.rounding)
+  local icon = delta < 0 and "chevron_left" or "chevron_right"
+  if not self:icon(self.graphics, icon, r.x + (r.w - 16) // 2, r.y + (r.h - 16) // 2, 16,
+      enabled and colors.fg or colors.muted) then
+    self:label(self.graphics, delta < 0 and "‹" or "›", r.x + 12, r.y + 7, r.w - 12)
+  end
+  if enabled then
+    local entry = {bounds = r, hint = hint, delta = delta, click = function()
+      self.page = self.page + delta
+      self.pageFocus = delta
+      self:paint()
+    end}
+    self.pageActions[#self.pageActions + 1] = entry
+    self.buttons[#self.buttons + 1] = entry
+  end
+end
+
+function Editor:updatePageHint()
+  if not self.pageHint then return end
+  local focused, hovered
+  for _, entry in ipairs(self.pageActions) do
+    if self.pageFocus == entry.delta then focused = entry.hint end
+    if Layout.hit(entry.bounds, self.mouse.x, self.mouse.y) then hovered = entry.hint end
+  end
+  local text = hovered or focused or ""
+  if self.pageHintText ~= text then
+    self.pageHintText = text
+    self.pageHint:set_text(text)
+  end
 end
 
 function Editor:selection()
@@ -259,7 +294,7 @@ function Editor:widgetList(selected)
   end)
   local space = h - 92 - startY
   local rows = math.max(1, space // pitch)
-  if #available > rows then rows = math.max(1, (space - 30) // pitch) end
+  if #available > rows then rows = math.max(1, (space - 54) // pitch) end
   local pages = math.max(1, math.ceil(#available / rows))
   self.page = math.min(self.page, pages)
   for i = 1, rows do
@@ -273,15 +308,18 @@ function Editor:widgetList(selected)
     self:label(g, status, x, startY, sidebar, "caption")
   elseif pages > 1 then
     local y = startY + rows * pitch
-    self:button(box(x, y, 77, 30), "Prev", self.page > 1 and function() self.page = self.page - 1; self:paint() end or nil)
-    self:label(g, ("%d/%d"):format(self.page, pages), x + 82, y + 6, 50, "caption")
-    self:button(box(x + sidebar - 77, y, 77, 30), "Next", self.page < pages and function() self.page = self.page + 1; self:paint() end or nil)
+    self:pageAction(box(x, y, 44, 32), -1, self.page > 1)
+    self:label(g, ("%d/%d"):format(self.page, pages), x + 82, y + 7, 50, "caption")
+    self:pageAction(box(x + sidebar - 44, y, 44, 32), 1, self.page < pages)
+    self.pageHint = self:label(g, "", x, y + 34, sidebar, "caption")
+    self:updatePageHint()
   end
 end
 
 function Editor:paint()
   self.graphics:clear_children()
-  self.buttons, self.nodes = {}, {}
+  self.buttons, self.nodes, self.pageActions = {}, {}, {}
+  self.pageHint, self.pageHintText = nil, nil
   local w, h, c = self.monitor.w, self.monitor.h, self.canvas
   local x, sidebar = PAD, SIDEBAR
   local g = self.graphics
@@ -292,6 +330,12 @@ function Editor:paint()
   self:label(g, selected and self.owner.definitions[selected.id].title or "No widget selected", x, 96, sidebar, "body")
   self.detail = self:label(g, selected and geometry(selected) or "Select one in the preview", x, 124, sidebar, "caption")
   if selected and self.editingStyle then self:stylePanel(selected) else self:widgetList(selected) end
+
+  if self.pageFocus then
+    local hasFocus = false
+    for _, entry in ipairs(self.pageActions) do if entry.delta == self.pageFocus then hasFocus = true end end
+    if not hasFocus then self.pageFocus = nil end
+  end
 
   local y = h - 92
   self:button(box(x, y, sidebar, 34), self.owner.resetLabel or "Reset to config", function() self:resetConfig() end)
@@ -347,6 +391,7 @@ end
 function Editor:pointerMove(p)
   self.mouse = { x = p.x, y = p.y }
   local drag = self.drag
+  if not drag then self:updatePageHint() end
   if drag then
     self:adjust(drag.index, drag.from, (p.x - drag.x) / self.scale, (p.y - drag.y) / self.scale, drag.resize)
   end
@@ -365,6 +410,7 @@ function Editor:pointerButton(button, down)
   for _, b in ipairs(self.buttons) do
     if Layout.hit(b.bounds, p.x, p.y) then self.pressed = b; return end
   end
+  self.pageFocus = nil
   local r, i = self:selection()
   if not r or not Layout.hit(self:screenBox(r), p.x, p.y) then
     r, i = nil, nil
@@ -385,13 +431,32 @@ function Editor:key(ev)
   local sym, keys = ev.xkb_keysym, Modal.KEY
   if sym == keys.ESCAPE then self:finish(false); return end
   if self.drag or self.pressed then return end
+  local r, index = self:selection()
+  local pageActions = self.pageActions or {}
+  if sym == keys.TAB or sym == keys.SHIFT_TAB then
+    local shift = (sym == keys.SHIFT_TAB) or (((ev.modmask or 0) & (self.ht.HT_MODIFIER_SHIFT or 0)) ~= 0)
+    local count = #self.draft + #pageActions
+    if count == 0 then return end
+    local at = index or (shift and 1 or 0)
+    for i, entry in ipairs(pageActions) do if entry.delta == self.pageFocus then at = #self.draft + i end end
+    local nextIdx = (at - 1 + (shift and -1 or 1)) % count + 1
+    local nextPage = pageActions[nextIdx - #self.draft]
+    self.pageFocus = nextPage and nextPage.delta or nil
+    if self.draft[nextIdx] then self.selected, self.editingStyle = self.draft[nextIdx].id, nil end
+    self:paint()
+    return
+  end
+  if self.pageFocus then
+    if sym == keys.RETURN or sym == keys.KP_ENTER or sym == keys.SPACE then
+      for _, entry in ipairs(pageActions) do
+        if entry.delta == self.pageFocus then entry.click(); break end
+      end
+    end
+    return
+  end
   if sym == keys.RETURN and self.dirty then self:finish(true); return end
   if sym == 0xffff then self:remove(); return end -- Delete
-  local r, index = self:selection()
-  if sym == keys.TAB and #self.draft > 0 then
-    self.selected, self.editingStyle = self.draft[(index or 0) % #self.draft + 1].id, nil
-    self:paint()
-  elseif r then
+  if r then
     local dx = sym == keys.LEFT and -8 or (sym == keys.RIGHT and 8 or 0)
     local dy = sym == keys.UP and -8 or (sym == keys.DOWN and 8 or 0)
     if dx == 0 and dy == 0 then return end

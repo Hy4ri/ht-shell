@@ -61,18 +61,15 @@ return {
         local status = st.dnd and "Alerts paused" or "Showing alerts"
         local caption = v:text(status, { role = "caption" })
         local actions = v:row({ gap = 8 })
-        local function hint(label)
-          return function(hovered) caption:set(hovered and label or status) end
-        end
         actions:button("", {
           icon = st.dnd and "svg:bell_off" or "svg:bell",
           width = 44, selected = st.dnd,
-          onHover = hint(st.dnd and "Turn off Do Not Disturb" or "Turn on Do Not Disturb"),
+          actionLabel = st.dnd and "Turn off Do Not Disturb" or "Turn on Do Not Disturb", actionId = "dnd", hint = caption,
           onClick = function() if notes.toggleDnd then notes.toggleDnd() end end,
         })
         actions:button("", {
           icon = "svg:mark_read", width = 44, enabled = hasUnread,
-          onHover = hint("Mark all as read"),
+          actionLabel = "Mark all as read", hint = caption,
           onClick = function() if notes.markAllRead then notes.markAllRead() end end,
         })
         actions:button("Clear", {

@@ -68,6 +68,20 @@ editor:finish(true)
 lock:cancelEdit() -- A queued Save becomes stale if the session locks first.
 idle()
 assert(not lock.saved.A)
+local keys = require("lib.modal").KEY
+editor = Editor.new(lock, out, area, area)
+editor.paint = function() end
+editor.selected = editor.draft[#editor.draft].id
+local paged = false
+editor.pageActions = {{ delta = 1, click = function() paged = true end }}
+editor:key({ down = true, xkb_keysym = keys.TAB })
+assert(editor.pageFocus == 1, "Tab after the last widget focuses the next page")
+editor:key({ down = true, xkb_keysym = keys.RETURN })
+assert(paged, "Enter activates focused pagination")
+editor:key({ down = true, xkb_keysym = keys.SHIFT_TAB })
+assert(not editor.pageFocus and editor.selected == editor.draft[#editor.draft].id,
+  "Shift+Tab returns from pagination to the last widget")
+
 local unavailable = { notify = function() error("should not try to open across lock") end }
 lock.app.isLocked = function() return true end
 Editor.toggle(lock, nil, nil, unavailable, LockLayout.area)
