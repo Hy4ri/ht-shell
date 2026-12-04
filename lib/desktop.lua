@@ -1,9 +1,9 @@
 -- Opt-in plugin cards above wallpaper and behind regular windows.
+local Appearance = require("lib.desktop_appearance")
 local Controls = require("lib.controls")
 local Icons = require("lib.bar_icons")
 local Layout = require("lib.desktop_layout")
 local ScreenPosition = require("lib.screen_position")
-local colors = require("colors")
 local theme = require("lib.theme")
 local util = require("lib.util")
 
@@ -82,6 +82,16 @@ function Desktop.resolve(config, plugins, warn, definitions)
         end
         local card = util.merge(def)
         card.outputs, card.position, card.options = ports, position, entry.options
+        if Appearance.validBackground(entry.background) then
+          card.background = entry.background
+        elseif entry.background ~= nil then
+          warn(("%q background must be bg, surface, or accent_bg"):format(id))
+        end
+        if Appearance.validOpacity(entry.opacity) then
+          card.opacity = entry.opacity
+        elseif entry.opacity ~= nil then
+          warn(("%q opacity must be a whole number from 0 to 100"):format(id))
+        end
         cards[#cards + 1] = card
       end
     end
@@ -132,15 +142,16 @@ local function openCard(app, output, spec)
       :commence())
     local root = card.win:root()
     local parent = root
-    if not spec.unframed then
-      local bg, border = util.hex(ht, colors.bg), util.hex(ht, colors.border)
+    local fill, outline, opacity = Appearance.resolve(spec, spec.background, spec.opacity)
+    if opacity > 0 then
+      local bg, border = util.hex(ht, fill), outline and util.hex(ht, outline)
       parent = ht.RectangleBuilder.begin()
         :size(ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_PERCENT, 1, 1))
         :color(function() return bg end)
-        :border_color(function() return border end)
-        :border_thickness(1)
+        :border_thickness(border and 1 or 0)
         :rounding(theme.from(app.ctx))
-        :commence()
+      if border then parent:border_color(function() return border end) end
+      parent = parent:commence()
       root:add_child(parent)
     end
     local body = ht.ColumnLayoutBuilder.begin()
@@ -191,8 +202,8 @@ end
 
 function Desktop:readConfig()
   self.cards = Desktop.resolve(self.app.config.desktop, self.app.plugins, nil, self.definitions)
-  self.options = {}
-  for _, card in ipairs(self.cards) do self.options[card.id] = card.options end
+  self.configured = {}
+  for _, card in ipairs(self.cards) do self.configured[card.id] = card end
 end
 
 function Desktop:rectangles(port, useConfig)
@@ -216,10 +227,20 @@ function Desktop:toggleValue(rect)
   local def = self.definitions[rect.id]
   if not (def and def.toggle) then return false end
   if rect.toggle ~= nil then return rect.toggle end
-  local opts = self.options[rect.id]
+  local card = self.configured[rect.id]
+  local opts = card and card.options
   local value = opts and opts[def.toggle.key]
   if value == nil then value = def.toggle.default end
   return value == true
+end
+
+function Desktop:style(rect)
+  local card = self.configured[rect.id] or {}
+  return rect.background or card.background, rect.opacity or card.opacity
+end
+
+function Desktop:appearance(rect)
+  return Appearance.resolve(self.definitions[rect.id], self:style(rect))
 end
 
 function Desktop:planOutput(port)
@@ -227,7 +248,9 @@ function Desktop:planOutput(port)
   local plan = {}
   for _, rect in ipairs(self:rectangles(port)) do
     local spec = util.merge(self.definitions[rect.id])
-    spec.options = util.merge(self.options[rect.id] or {})
+    local card = self.configured[rect.id]
+    spec.options = util.merge(card and card.options)
+    spec.background, spec.opacity = self:style(rect)
     if spec.toggle then spec.options[spec.toggle.key] = self:toggleValue(rect) end
     spec.width, spec.height = rect.w, rect.h
     spec.pos = { anchor = 1 | 4, left = rect.x, top = rect.y, right = 0, bottom = 0 }

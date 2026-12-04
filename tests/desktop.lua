@@ -1,6 +1,16 @@
 local Desktop = require("lib.desktop")
 local Plugin = require("lib.plugin")
 local Controls = require("lib.controls")
+local Appearance = require("lib.desktop_appearance")
+local colors = require("colors")
+
+local fill, border, opacity = Appearance.resolve({ unframed = true })
+assert(fill == colors.transparent and border == nil and opacity == 0)
+fill, border, opacity = Appearance.resolve({})
+assert(fill == colors.bg and border == colors.border and opacity == 100)
+fill, border, opacity = Appearance.resolve({ unframed = true }, "surface", 50)
+assert(fill == colors.surface .. "80" and border == nil and opacity == 50)
+assert(Appearance.resolve({}, "surface", 0) == colors.transparent)
 
 local clock = assert(Plugin.validate("clock", require("plugins.clock.init")))
 assert(clock.widget and clock.desktop)
@@ -22,7 +32,7 @@ assert(#variants == 2 and variants[2].id == "multi.card" and variants[2].toggle.
 
 local warnings = {}
 local cards = Desktop.resolve({ widgets = {
-  { "clock", outputs = { "A" }, options = { format = "%H:%M" } },
+  { "clock", outputs = { "A" }, options = { format = "%H:%M" }, background = "accent_bg", opacity = 35 },
   { "other", position = "bottom-right" },
   "other", "disabled", { "clock", position = "fake" },
 } }, { byId = { clock = clock, other = desktopOnly } }, function(msg) warnings[#warnings + 1] = msg end)
@@ -30,6 +40,7 @@ assert(#warnings == 3)
 assert(#Desktop.plan(cards, "B") == 1)
 local plan = Desktop.plan(cards, "A")
 assert(#plan == 2 and plan[1].id == "clock" and plan[1].options.format == "%H:%M")
+assert(plan[1].background == "accent_bg" and plan[1].opacity == 35)
 assert(plan[2].pos.right == 16)
 assert(plan[2].pos.bottom == plan[1].pos.bottom + plan[1].height + 10)
 assert(#Desktop.resolve({}, { byId = { clock = clock } }) == 0)
@@ -80,12 +91,19 @@ end
 local function element()
   return { add_child = function() end, set_margin = function() end }
 end
-local windows = {}
+local windows, rectangles, columns = {}, {}, {}
 local ht = {
   HT_WINDOW_LAYER = 1, HT_SIZE_PERCENT = 1,
   vec2 = function(x, y) return { x = x, y = y } end,
-  dynamic_size = function() end, color = function() end,
-  RectangleBuilder = fakeBuilder(element), ColumnLayoutBuilder = fakeBuilder(element),
+  dynamic_size = function() end, color = function(...) return { ... } end,
+  RectangleBuilder = fakeBuilder(function(props)
+    rectangles[#rectangles + 1] = props
+    return element()
+  end),
+  ColumnLayoutBuilder = fakeBuilder(function(props)
+    columns[#columns + 1] = props
+    return element()
+  end),
   WindowBuilder = fakeBuilder(function(props)
     local win = { props = props, root = element, open = function(self) self.opened = true end,
       close = function(self) self.closes = (self.closes or 0) + 1 end,
@@ -108,16 +126,28 @@ local function fail(v)
 end
 local app = {
   ctx = { ht = ht, backend = backend },
-  config = { desktop = { widgets = { "bad", "good", "another" } } },
+  config = { desktop = { widgets = { "bad", { "good", background = "surface", opacity = 50 }, { "another", opacity = 0 } } } },
   plugins = { byId = {
     bad = { desktop = { setup = fail } },
-    good = { desktop = { setup = setup } },
+    good = { desktop = { setup = setup, unframed = true } },
     another = { desktop = { setup = setup } },
   } },
 }
 local desktop = Desktop.new(app)
+desktop.areas.A = { w = 1000, h = 600 }
+local draft = desktop:rectangles("A", true)
+assert(draft[2].background == nil and draft[2].opacity == nil)
+assert(select(3, desktop:appearance(draft[2])) == 50)
+desktop.saved.A = draft
+assert(desktop:planOutput("A")[2].opacity == 50)
+draft[2].opacity = 0
+assert(desktop:planOutput("A")[2].opacity == 0)
+desktop.saved.A = nil
 desktop:attach(output)
 desktop:attach(output)
+assert(#rectangles == 2 and #columns == 3)
+assert(rectangles[2].color()[4] == 128 / 255 and rectangles[2].border_thickness == 0)
+assert(columns[2].color == nil and columns[3].color == nil)
 assert(#windows == 3 and windows[2].opened and windows[3].opened)
 assert(windows[1].closes == 1 and not windows[1].opened and timers[3].cancelled)
 assert(windows[2].props.layer == 1 and windows[2].props.exclusive_zone == 0)
