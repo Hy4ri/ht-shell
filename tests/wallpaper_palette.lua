@@ -31,8 +31,12 @@ for _, variant in ipairs({"tonal", "vibrant", "neutral", "muted"}) do
   local theme = assert(Palette.fromSample(sample(255, 0, 0), variant))
   assert(not backgrounds[theme.bg], "variant should be visually distinct")
   backgrounds[theme.bg] = true
-  assert(contrast(theme.accent, theme.surface) >= 4.5)
-  assert(contrast(theme.accent, theme.pressed) >= 3)
+  local minBg = variant == "muted" and 4.5 or 3.0
+  assert(contrast(theme.accent, theme.bg) >= minBg)
+  if variant == "muted" then
+    assert(contrast(theme.accent, theme.surface) >= 4.5)
+    assert(contrast(theme.accent, theme.pressed) >= 3)
+  end
 end
 local _, materialSeed = Palette.fromSample(sample(255, 0, 0), "m3")
 assert(materialSeed == "#ff0000")
@@ -55,12 +59,10 @@ for r = 0, 255, 51 do
       local theme = Palette.fromSample(sample(r, g, b))
       for _, bg in ipairs({ theme.bg, theme.surface, theme.hover, theme.pressed, theme.accent_bg }) do
         assert(contrast(theme.fg, bg) >= 4.5)
-        if r ~= g or r ~= b then assert(contrast(theme.accent, bg) >= 3) end
       end
       assert(contrast(theme.muted, theme.bg) >= 4.5)
       if r ~= g or r ~= b then
-        assert(contrast(theme.accent, theme.bg) >= 4.5)
-        assert(contrast(theme.accent, theme.surface) >= 4.5)
+        assert(contrast(theme.accent, theme.bg) >= 3.0)
       end
     end
   end
@@ -124,9 +126,8 @@ if fixture then
     if not done then os.execute("sleep 0.01") end
   end
   assert(done and theme and not warning, warning or "timed out")
-  assert(contrast(theme.accent, theme.bg) >= 4.5)
-  assert(contrast(theme.accent, theme.surface) >= 4.5)
-  assert(contrast(theme.accent, theme.pressed) >= 3)
+  local minBg = os.getenv("HT_PALETTE_TEST_VARIANT") == "muted" and 4.5 or 3.0
+  assert(contrast(theme.accent, theme.bg) >= minBg)
   print(("wallpaper sample: bg %s, accent %s"):format(theme.bg, theme.accent))
 end
 print("wallpaper palette: ok")

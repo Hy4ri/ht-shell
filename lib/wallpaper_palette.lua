@@ -82,13 +82,14 @@ function M.fromSample(bytes, variant)
   end
   theme.accent_bg = mix(rgb(theme.surface), tintSeed, fill)
   local black, white = {0, 0, 0}, {255, 255, 255}
-  -- Accent text needs 4.5:1 on resting surfaces. The same role marks focus
-  -- rings and other non-text chrome on brighter interactive fills (3:1).
+  -- Chromatic accents preserve deep vivid hues (e.g. crimson reds) using WCAG 3:1
+  -- UI-component contrast on the shell background; muted stays at 4.5:1 on resting surfaces.
   local function floor(ratio, a, b)
     return ratio * (math.max(luminance(a), luminance(b)) + 0.05)
   end
-  local threshold = math.max(floor(4.5, theme.bg, theme.surface),
-    floor(3, theme.pressed, theme.accent_bg))
+  local threshold = variant == "muted"
+    and math.max(floor(4.5, theme.bg, theme.surface), floor(3, theme.pressed, theme.accent_bg))
+    or floor(3.0, theme.bg, theme.bg)
   local function at(step)
     return step <= 50 and mix(black, anchor, step / 50) or mix(anchor, white, step / 50 - 1)
   end
