@@ -1,0 +1,7 @@
+{
+  "name": "ht-shell-material-palette",
+  "private": true,
+  "dependencies": {
+    "@material/material-color-utilities": "0.3.0"
+  }
+}

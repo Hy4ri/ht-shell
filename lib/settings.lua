@@ -530,6 +530,7 @@ function M.model(config, values, plugins, selection)
   palette.paletteEditor = true
   model.palette = {
     key = Palette.key, id = selection.id, warning = selection.warning,
+    variantKey = Palette.variantKey, variant = selection.variant,
     custom = selection.custom, active = selection.colors, wallpaper = selection.wallpaper,
     options = function() return Palette.options(Palette.catalog()) end,
   }
@@ -538,6 +539,7 @@ function M.model(config, values, plugins, selection)
     local custom = selection.custom or selection.colors
     add(model, palette, role.id, field(role.key, "color", role.label), custom[role.key])
   end
+  add(model, palette, Palette.variantKey, field("variant", { choices = Palette.variants }, "Variant"), selection.variant)
   local panels
   local panelRule = choices({"bar", "Next to bar widget"}, {"center", "Screen center"})
   for _, id in ipairs(plugins and plugins.order or {}) do

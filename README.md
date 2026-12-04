@@ -80,7 +80,11 @@ Detailed configuration, feature guides, and plugin authoring docs live in the **
 
 In **Settings → Appearance → Colors**, select **Wallpaper** and save. ht-shell
 samples the wallpaper on the first output with an image (sorted by connector
-name), then updates its dark palette when that image changes. The sample runs
+name), then updates its dark palette when that image changes. Pick Tonal, Vibrant,
+Neutral, Muted, or M3 under the dropdown. M3 is Material 3 Tonal Spot and
+requires Node.js plus one setup command from the repo root:
+`npm ci --prefix lib/material`. The other variants do not need Node.js.
+The sample runs
 off the UI loop and uses ImageMagick 7 (`magick` on PATH). If sampling fails,
 the shell keeps the last good wallpaper palette, or Default if none has loaded.
 Grayscale images use Default. The selection is saved; the colors are regenerated

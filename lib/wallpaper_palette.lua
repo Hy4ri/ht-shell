@@ -2,7 +2,23 @@
 local defaults = require("palettes.default")
 local Process = require("lib.process")
 
-local M = {}
+local M = {
+  variants = {
+    {"tonal", "Tonal", 0.08, 0.20, 0},
+    {"vibrant", "Vibrant", 0.13, 0.31, 0},
+    {"neutral", "Neutral", 0.02, 0.14, 0},
+    {"muted", "Muted", 0.06, 0.15, 0.50},
+    {"m3", "M3"},
+  },
+}
+local variants = {}
+for _, variant in ipairs(M.variants) do variants[variant[1]] = variant end
+
+function M.variant(id)
+  return variants[id] and id or "tonal"
+end
+
+local here = debug.getinfo(1, "S").source:match("^@(.*/)") or "./lib/"
 local SIZE = 32
 local BYTES = SIZE * SIZE * 3
 
@@ -24,7 +40,7 @@ local function luminance(hex)
   return 0.2126 * c[1] + 0.7152 * c[2] + 0.0722 * c[3]
 end
 
-function M.fromSample(bytes)
+function M.fromSample(bytes, variant)
   if not bytes or #bytes ~= BYTES then return nil end
   local bins, best = {}, { 0 }
   for i = 1, #bytes, 3 do
@@ -47,10 +63,14 @@ function M.fromSample(bytes)
   for k, v in pairs(defaults) do theme[k] = v end
   if best[1] == 0 then return theme end
   local seed = { best[2] / best[1], best[3] / best[1], best[4] / best[1] }
+  if variant == "m3" then return theme, mix(seed, seed, 0) end
+  local _, _, tint, fill, desaturation = table.unpack(variants[M.variant(variant)])
+  local mid = (math.min(table.unpack(seed)) + math.max(table.unpack(seed))) * 0.5
+  seed = rgb(mix(seed, {mid, mid, mid}, desaturation))
   for _, role in ipairs({ "bg_deep", "bg", "surface", "hover", "pressed" }) do
-    theme[role] = mix(rgb(defaults[role]), seed, 0.08)
+    theme[role] = mix(rgb(defaults[role]), seed, tint)
   end
-  theme.accent_bg = mix(rgb(theme.surface), seed, 0.20)
+  theme.accent_bg = mix(rgb(theme.surface), seed, fill)
   local white = rgb(defaults.fg)
   -- Check the brightest interactive surface, not just the background.
   local floor = math.max(luminance(theme.pressed), luminance(theme.accent_bg)) + 0.05
@@ -71,14 +91,15 @@ function M.source(wallpapers)
 end
 
 function M.new(backend, publish)
-  local request, cancel = false, nil
-  return function(path) -- false: off; nil: enabled but no image
-    if path == request then return end
-    request = path
+  local request, requestedVariant, cancel = false, nil, nil
+  return function(path, variant) -- false: off; nil: enabled but no image
+    variant = path ~= false and M.variant(variant) or nil
+    if path == request and variant == requestedVariant then return end
+    request, requestedVariant = path, variant
     if cancel then cancel(); cancel = nil end
     if path == false then return end
     if not path or path:find("%z") then
-      publish(path, nil, "Set a wallpaper to generate shell colors.")
+      publish(path, variant, nil, "Set a wallpaper to generate shell colors.")
       return
     end
     -- Redirect a literal path into stdin so ImageMagick never parses filename syntax.
@@ -87,8 +108,30 @@ function M.new(backend, publish)
     cancel = Process.run(backend, { "sh", "-c", script, "wallpaper-palette", path },
       { max_output = BYTES, timeout_ms = 5000 }, function(bytes)
         cancel = nil
-        local colors = M.fromSample(bytes)
-        publish(path, colors, not colors and "Could not sample wallpaper. Check the image and ImageMagick (magick)." or nil)
+        local theme, seed = M.fromSample(bytes, variant)
+        if not seed then
+          publish(path, variant, theme, not theme and "Could not sample wallpaper. Check the image and ImageMagick (magick)." or nil)
+          return
+        end
+        cancel = Process.run(backend, { "node", here .. "material/generate.mjs", seed },
+          { max_output = 1024, timeout_ms = 3000 }, function(output)
+            cancel = nil
+            local seen, count = {}, 0
+            for line in (output or ""):gmatch("[^\n]+") do
+              local role, hex = line:match("^(%w[%w_]*) (#%x+)$")
+              if not role or seen[role] or not theme[role] or role:match("^annotation_")
+                or role == "transparent" or #hex ~= (role == "scrim" and 9 or 7) then
+                count = -1
+                break
+              end
+              seen[role], theme[role], count = true, hex, count + 1
+            end
+            if count == 18 and output:match("\n$") then
+              publish(path, variant, theme)
+            else
+              publish(path, variant, nil, "M3 needs Node.js and npm ci --prefix lib/material.")
+            end
+          end)
       end)
   end
 end

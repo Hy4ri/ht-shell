@@ -196,12 +196,13 @@ function M.start(ht, backend, config, trace, preferences)
     return prefs and prefs.palette and prefs.palette.id == "wallpaper"
   end
 
-  local sampleWallpaper = WallpaperPalette.new(backend, function(path, theme, warning)
+  local sampleWallpaper = WallpaperPalette.new(backend, function(path, variant, theme, warning)
     if not followsWallpaper() or WallpaperPalette.source(app.wallpapers) ~= path then return end
     local model = app.preferences
+    if model.palette.variant ~= variant then return end
     local previous = model.palette.wallpaper
     local selection = Palette.selection(model.saved, model.path, {}, true, {
-      colors = theme or (previous and previous.colors), warning = warning,
+      colors = theme or (previous and previous.colors), warning = warning, variant = model.palette.variant,
     })
     local config, prefs, changed = model.buildLive(model.saved, selection)
     app.applySettings(config, prefs, changed)
@@ -213,7 +214,7 @@ function M.start(ht, backend, config, trace, preferences)
     syncQueued = true
     backend:add_timer(1, function()
       syncQueued = false
-      if followsWallpaper() then sampleWallpaper(WallpaperPalette.source(app.wallpapers)) end
+      if followsWallpaper() then sampleWallpaper(WallpaperPalette.source(app.wallpapers), app.preferences.palette.variant) end
     end)
   end
 

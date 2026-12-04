@@ -32,7 +32,10 @@ assert(cfg.bar.background == defaults)
 local buttons, inputs, swatches, texts, selects = {}, {}, {}, {}, {}
 local function makeView()
   local view = {}
-  function view:clear() inputs, swatches, texts, selects = {}, {}, {}, {} end
+  function view:clear()
+    inputs, swatches, texts, selects = {}, {}, {}, {}
+    for _, option in ipairs(Palette.variants) do buttons[option[2]] = nil end
+  end
   function view:separator() end
   function view:scroll() return makeView() end
   function view:text(label) texts[#texts + 1] = label end
@@ -77,7 +80,8 @@ assert(not buttons["Reset section"])
 local choices = {}
 for _, choice in ipairs(selects[1].items) do choices[choice.value] = choice end
 assert(choices.crimson.label == "Crimson")
-assert(not choices.wallpaper.disabled)
+assert(selects[1].items[1].value == "default" and selects[1].items[2].value == "wallpaper")
+assert(not choices.wallpaper.disabled and not buttons.Tonal)
 -- Every bundled variant is parsed by the real loader and offered by Settings.
 local stockIds = [[
 catppuccin-frappe catppuccin-latte catppuccin-macchiato catppuccin-mocha
@@ -97,12 +101,16 @@ for id in stockIds:gmatch("%S+") do
 end
 selects[1].opts.onChange("wallpaper")
 assert(selects[1].opts.value == "wallpaper" and writes == 0)
+assert(buttons.Tonal.selected and buttons.Muted and buttons.M3)
+buttons.Muted.onClick()
+assert(buttons.Muted.selected and not buttons.Tonal.selected and writes == 0)
 selects[1].opts.onChange("crimson")
-assert(#inputs == 0 and colors.bg == defaults, "presets are uneditable and selection is staged")
+assert(not buttons.Muted and #inputs == 0 and colors.bg == defaults, "presets are uneditable and selection is staged")
 buttons.Save.onClick()
 assert(writes == 1 and recolors == 1 and cfg.bar.background == "#101010")
 assert(colors.accent == crimsonAccent)
 assert(Settings.read(prefsPath)[Palette.key] == "crimson")
+assert(Settings.read(prefsPath)[Palette.variantKey] == "muted")
 
 local customPath = Palette.customPath(prefsPath)
 selects[1].opts.onChange("custom")
@@ -165,13 +173,16 @@ assert(shell.saveSettings({[Palette.key] = "wallpaper"}))
 assert(Settings.read(prefsPath)[Palette.key] == "wallpaper")
 assert(model.palette.id == "wallpaper" and model.palette.warning)
 local wallpaperTheme = util.merge(require("palettes.default"), { bg = "#301d25" })
-local selected = Palette.selection(model.saved, prefsPath, {}, true, { colors = wallpaperTheme })
+assert(not model.validate({[Palette.variantKey] = "unknown"}))
+local variant = model.palette.variant
+local selected = Palette.selection(model.saved, prefsPath, {}, true, { colors = wallpaperTheme, variant = variant })
 app.applySettings(model.buildLive(model.saved, selected))
 assert(cfg.bar.background == wallpaperTheme.bg and not model.palette.warning)
 assert(shell.saveSettings({[Palette.key] = "wallpaper", ["style.fg"] = "fg"}))
 assert(colors.bg == wallpaperTheme.bg and model.palette.id == "wallpaper")
 local _, restarted = Config.startup(configPath, prefsPath)
 assert(restarted.palette.id == "wallpaper" and restarted.palette.active.bg == defaults)
+assert(restarted.palette.variant == variant)
 assert(shell.saveSettings({[Palette.key] = "default"}))
 assert(colors.bg == defaults)
 

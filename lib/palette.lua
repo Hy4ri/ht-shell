@@ -1,7 +1,8 @@
 local colors = require("colors")
 local util = require("lib.util")
 
-local M = { key = "palette.id" }
+local WallpaperPalette = require("lib.wallpaper_palette")
+local M = { key = "palette.id", variantKey = "palette.variant", variants = WallpaperPalette.variants }
 local defaults = require("palettes.default")
 local roles = {
   {"bg", "Shell background"},
@@ -158,7 +159,10 @@ function M.catalog(dir)
 end
 
 function M.options(presets)
-  local options = {{ value = "default", label = "Default" }}
+  local options = {
+    { value = "default", label = "Default" },
+    { value = "wallpaper", label = "Wallpaper" },
+  }
   local sorted = {}
   for _, entry in pairs(presets) do sorted[#sorted + 1] = entry end
   table.sort(sorted, function(a, b)
@@ -168,7 +172,6 @@ function M.options(presets)
   for _, entry in ipairs(sorted) do
     options[#options + 1] = { value = entry.id, label = entry.label }
   end
-  options[#options + 1] = { value = "wallpaper", label = "Wallpaper" }
   options[#options + 1] = { value = "custom", label = "Custom" }
   return options
 end
@@ -189,6 +192,7 @@ end
 
 function M.selection(values, path, presets, existing, wallpaper)
   local requested = values[M.key]
+  local variant = WallpaperPalette.variant(values[M.variantKey])
   local old = not requested and legacy(values, presets) or nil
   local id = requested or (old and "custom") or (existing and presets.crimson and "crimson") or "default"
   local custom, customError, customData
@@ -202,7 +206,9 @@ function M.selection(values, path, presets, existing, wallpaper)
     if not theme then warning = customError and ("Custom palette could not be read: " .. customError)
       or "Custom palette is missing. Using Default." end
   elseif id == "wallpaper" then
-    wallpaper = wallpaper or { warning = "Waiting for wallpaper colors." }
+    if not wallpaper or wallpaper.variant ~= variant then
+      wallpaper = { colors = wallpaper and wallpaper.colors, variant = variant, warning = "Waiting for wallpaper colors." }
+    end
     theme, warning = wallpaper.colors or defaults, wallpaper.warning
   elseif presets[id] then
     theme = presets[id].colors
@@ -210,7 +216,7 @@ function M.selection(values, path, presets, existing, wallpaper)
     warning = ("Palette %q is unavailable. Using Default."):format(id)
   end
   return {
-    id = theme and id or "default", colors = theme or defaults, warning = warning,
+    id = theme and id or "default", colors = theme or defaults, warning = warning, variant = variant,
     custom = custom or old, legacy = old, customError = customError, customData = customData,
     wallpaper = id == "wallpaper" and wallpaper or nil,
   }

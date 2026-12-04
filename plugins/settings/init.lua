@@ -335,7 +335,8 @@ local function openWindow(view, shell)
   end
 
   local function setDraft(field, value)
-    if value == (field.base or "") and (field.id ~= "palette.id" or not state.saved[field.id]) then
+    local keep = (field.id == "palette.id" or field.id == "palette.variant") and state.saved[field.id]
+    if value == (field.base or "") and not keep then
       state.draft[field.id] = nil
     else
       state.draft[field.id] = value
@@ -917,6 +918,25 @@ local function openWindow(view, shell)
           paint(1)
         end,
       })
+      return
+    end
+
+    if prefs.palette and field.id == prefs.palette.variantKey then
+      local items = field.rule.choices
+      local cols = CTRL_W >= 252 and 3 or 2
+      local width = math.floor((CTRL_W - (cols - 1) * 6) / cols)
+      for i, item in ipairs(items) do
+        if i > 1 and (i - 1) % cols == 0 then row = form:row() end
+        row.right:button(item[2], {
+          width = width, height = 34,
+          variant = "secondary", selected = item[1] == raw,
+          onClick = function()
+            if item[1] == raw then return end
+            setDraft(field, item[1])
+            paint(formOffsetFn())
+          end,
+        })
+      end
       return
     end
 
@@ -1701,10 +1721,13 @@ local function openWindow(view, shell)
             rowCount = rowCount + 1
             return form:row()
           end }
-          local custom = not activeGroupObj.paletteEditor
-            or fieldValue(prefs, prefs.palette.key) == "custom"
+          local paletteId = activeGroupObj.paletteEditor and fieldValue(prefs, prefs.palette.key)
           for _, field in ipairs(activeGroupObj.fields or {}) do
-            if (custom or field.id == prefs.palette.key) and shown(field, state.problems) then
+            local visible = not activeGroupObj.paletteEditor
+              or field.id == prefs.palette.key
+              or (paletteId == "custom" and field.id ~= prefs.palette.variantKey)
+              or (paletteId == "wallpaper" and field.id == prefs.palette.variantKey)
+            if visible and shown(field, state.problems) then
               if field.id == revealField then revealRow = rowCount + 1 end
               paintFieldRow(counted, field, bad, offsetFn, prefs)
             end
