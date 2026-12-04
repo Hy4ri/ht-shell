@@ -16,17 +16,24 @@ assert(tiny.x == 0 and tiny.y == 0 and tiny.w == 30 and tiny.h == 20)
 local path = os.tmpname()
 os.remove(path)
 local a = "DP-1"
-local chart = Layout.fit(def, area, { id = "control_center.ram", x = 6, y = 7, w = 248, h = 120, toggle = true })
+local chart = Layout.fit(def, area, { id = "control_center.ram", x = 6, y = 7, w = 248, h = 120, toggle = true, background = "surface", opacity = 0 })
 r.toggle = false
-assert(chart.toggle and Layout.resize(def, area, chart, 300, 150).toggle)
+local changed = Layout.resize(def, area, chart, 300, 150)
+assert(changed.toggle and changed.background == "surface" and changed.opacity == 0)
 assert(Layout.write(path, a, { r, chart }))
 assert(Layout.write(path, "HDMI-A-3", {}))
 local saved = assert(Layout.read(path))
 assert(saved[a][1].id == "clock" and saved[a][1].y == 481 and saved[a][1].toggle == false)
 assert(saved[a][2].id == "control_center.ram" and saved[a][2].toggle == true)
-r.toggle = nil
+assert(saved[a][2].background == "surface" and saved[a][2].opacity == 0)
+assert(saved[a][1].background == nil and saved[a][1].opacity == nil)
+r.toggle, r.opacity = nil, 45
 assert(Layout.write(path, a, { r }))
-assert(assert(Layout.read(path))[a][1].toggle == nil)
+local styled = assert(Layout.read(path))[a][1]
+assert(styled.toggle == nil and styled.background == nil and styled.opacity == 45)
+r.opacity = 101
+assert(not Layout.write(path, a, { r }))
+assert(assert(Layout.read(path))[a][1].opacity == 45)
 assert(saved["HDMI-A-3"] and #saved["HDMI-A-3"] == 0)
 assert(Layout.write(path, a, nil))
 saved = assert(Layout.read(path))

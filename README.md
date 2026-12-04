@@ -369,6 +369,11 @@ applies the changes immediately; **Cancel** or Escape leaves the layout unchange
 Select a **CPU** or **RAM** card to turn its **Graph** on or off. Each graph shows
 up to 60 seconds of recent samples; the setting is saved per card and monitor.
 
+Select any card and open **Background…** to pick a palette color and adjust its
+opacity. At **0%**, only the background disappears; text, icons, and controls
+stay visible. **Default** restores the card’s configured appearance without
+moving it. Background settings are saved per card and monitor.
+
 | Card | Config ID |
 | --- | --- |
 | Clock | `clock` |
@@ -403,7 +408,9 @@ This puts all three cards in a bottom-right stack on every output. Use
 `{ "clock", position = "top-left", outputs = { "eDP-1" }, options = { format = "%H:%M" } }`
 to move and customize an individual card. Positions are `top-left`, `top-right`, `bottom-left`,
 
-and `bottom-right`. The list runs from the chosen screen edge inward. List each card from an enabled
+and `bottom-right`. Set `background = "bg"`, `"surface"`, or `"accent_bg"` and
+`opacity = 60` (a whole percent from 0 to 100) on a card entry to set its Lua
+defaults. The list runs from the chosen screen edge inward. List each card from an enabled
 plugin at most once; it can also stay in the bar and keep its panel. Cards appear above the
 wallpaper, behind app windows, and do not reserve workspace space. Restart the shell
 after editing the list.

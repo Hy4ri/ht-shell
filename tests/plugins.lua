@@ -946,57 +946,57 @@ do
   vlcBtn.props.onClick()
   assertEq(selectedBus, "org.mpris.MediaPlayer2.vlc", "media panel selects player by bus")
 
-  -- Media panel honors widget.media.1.options.show_controls=false from saved preferences
+  -- Hiding inline transport must not change clicks or panel controls.
+  assertEq(mediaPlugin.widget.defaults.show_controls, false, "media bar buttons off by default")
+  local activePlayer = {
+    bus = "org.mpris.MediaPlayer2.vivaldi",
+    identity = "Vivaldi",
+    title = "Bohemian Rhapsody",
+    artist = "Queen",
+    status = "Playing",
+  }
+  local pauseCalls, toggled = 0, nil
+  local media = stubSvc({ active = activePlayer, players = { activePlayer } }, {
+    truncate = function(text) return text end,
+    playPause = function() pauseCalls = pauseCalls + 1 end,
+  })
+  local items = {}
+  local widget = {
+    opts = { show_controls = false },
+    shell = { media = media, icons = { pick = function(_, _, fallback) return fallback end } },
+    subscribe = function(w, svc, render) render(w, svc.get()) end,
+    clearItems = function() items = {} end,
+    box = function() return { add_child = function() end } end,
+    badge = function(_, _, text) return text end,
+    icon = function(_, glyph) return glyph end,
+    item = function(_, item) items[#items + 1] = item; return { el = item } end,
+    setContent = function() end,
+    action = function(_, name) toggled = name end,
+  }
+  mediaPlugin.widget.setup(widget)
+  assertEq(#items, 1, "media bar only renders track info when controls are off")
+  assertEq(items[1].name, "info", "track info remains in the bar widget")
+  mediaPlugin.widget.on.left_click(widget, { item = items[1] })
+  assertEq(toggled, "toggle", "media bar left-click opens the panel")
+  mediaPlugin.widget.on.right_click(widget)
+  assertEq(pauseCalls, 1, "media bar right-click still toggles playback")
+  widget.opts.show_controls = true
+  mediaPlugin.widget.setup(widget)
+  assertEq(#items, 4, "media bar still supports explicitly enabling transport buttons")
+
   local mNoCtrlView = Controls.view({}, nil)
   mediaPlugin.panel.open(mNoCtrlView, {
     preferences = function()
-      return {
-        saved = { ["widget.media.1.options.show_controls"] = "false" },
-      }
+      return { saved = { ["widget.media.1.options.show_controls"] = "false" } }
     end,
-    media = stubSvc({
-      active = {
-        bus = "org.mpris.MediaPlayer2.vivaldi",
-        identity = "Vivaldi",
-        title = "Bohemian Rhapsody",
-        artist = "Queen",
-        status = "Playing",
-      },
-      players = {
-        { bus = "org.mpris.MediaPlayer2.vivaldi", identity = "Vivaldi" },
-      },
-    }),
+    media = media,
   })
-  assert(hasText(mNoCtrlView, "Bohemian Rhapsody"), "media panel still shows title when show_controls=false")
-  assert(hasText(mNoCtrlView, "Queen"), "media panel still shows artist when show_controls=false")
-  assert(not findIcon(mNoCtrlView, "prev"), "media panel hides Previous when show_controls=false")
-  assert(not findIcon(mNoCtrlView, "pause"), "media panel hides Pause when show_controls=false")
-  assert(not findIcon(mNoCtrlView, "play"), "media panel hides Play when show_controls=false")
-  assert(not findIcon(mNoCtrlView, "next"), "media panel hides Next when show_controls=false")
-  assert(findBtn(mNoCtrlView, "Vivaldi"), "media panel still lists players when show_controls=false")
-
-  -- Media panel honors show_controls=false from config layout entries
-  local mEntryNoCtrlView = Controls.view({}, nil)
-  mediaPlugin.panel.open(mEntryNoCtrlView, {
-    preferences = function()
-      return {
-        saved = {},
-        entries = {
-          { name = "media", idx = 1, spec = { "media", show_controls = false } },
-        },
-      }
-    end,
-    media = stubSvc({
-      active = {
-        bus = "org.mpris.MediaPlayer2.vivaldi",
-        identity = "Vivaldi",
-        title = "Track",
-        status = "Paused",
-      },
-      players = {},
-    }),
-  })
-  assert(not findBtn(mEntryNoCtrlView, "Play"), "media panel hides Play when entry spec sets show_controls=false")
+  assert(findIcon(mNoCtrlView, "prev"), "media panel retains Previous with bar controls off")
+  local pause = findIcon(mNoCtrlView, "pause")
+  assert(pause, "media panel retains Pause with bar controls off")
+  pause.props.onClick()
+  assertEq(pauseCalls, 2, "media panel Pause still toggles playback")
+  assert(findIcon(mNoCtrlView, "next"), "media panel retains Next with bar controls off")
 
   -- Media panel empty state omits transport buttons
   local mEmptyView = Controls.view({}, nil)

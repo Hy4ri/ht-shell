@@ -1,5 +1,6 @@
 -- Transient, single-output layout editor. Preview geometry and mounted cards
 -- share the same logical coordinate system; only Save changes the chosen layout.
+local Appearance = require("lib.desktop_appearance")
 local Icons = require("lib.bar_icons")
 local colors = require("colors")
 local Layout = require("lib.desktop_layout")
@@ -141,14 +142,14 @@ function Editor:remove()
   if not rect or self.owner.definitions[rect.id].required then return end
   table.remove(self.draft, index)
   local nextRect = self.draft[math.min(index, #self.draft)]
-  self.selected = nextRect and nextRect.id
+  self.selected, self.editingStyle = nextRect and nextRect.id, nil
   self:markChanged()
   self:paint()
 end
 
 function Editor:resetConfig()
   self.draft = self.owner:rectangles(self.port, true, self.area)
-  self.selected = self.draft[1] and self.draft[1].id
+  self.selected, self.editingStyle = self.draft[1] and self.draft[1].id, nil
   self.dirty, self.reset, self.error = true, true, nil
   self:paint()
 end
@@ -191,9 +192,10 @@ function Editor:drawCard(r)
   local selected = r.id == self.selected
   local def = self.owner.definitions[r.id]
   local preview = self.owner.drawPreview
-  local bg = self:rect(self.graphics, rect,
-    preview and colors.transparent or (selected and colors.accent_bg or colors.bg),
-    selected and colors.accent or colors.border, self.rounding)
+  local fill, outline
+  if self.owner.appearance then fill, outline = self.owner:appearance(r) end
+  local bg = self:rect(self.graphics, rect, fill or colors.transparent,
+    selected and colors.accent or outline or colors.border, self.rounding)
   local caption
   if preview then
     bg:set_grouped(true)
@@ -214,19 +216,47 @@ local function geometry(r)
   return ("%d, %d  ·  %d × %d"):format(r.x, r.y, r.w, r.h)
 end
 
-function Editor:paint()
-  self.graphics:clear_children()
-  self.buttons, self.nodes, self.pageActions = {}, {}, {}
-  self.pageHint, self.pageHintText = nil, nil
-  local w, h, c = self.monitor.w, self.monitor.h, self.canvas
-  local x, sidebar = PAD, SIDEBAR
-  local g = self.graphics
+function Editor:stylePanel(rect)
+  local g, x = self.graphics, PAD
+  local role = self.owner:style(rect)
+  local _, _, opacity = self.owner:appearance(rect)
+  self:button(box(x, 150, SIDEBAR, 32), "Back to widgets", function()
+    self.editingStyle = nil
+    self:paint()
+  end)
+  self:label(g, "Background color", x, 188, SIDEBAR, "caption")
+  local choices = {{ false, "Default" }, table.unpack(Appearance.choices)}
+  for i, choice in ipairs(choices) do
+    local value, label = choice[1], choice[2]
+    local active = value == (role or false)
+    self:button(box(x + ((i - 1) % 2) * 104, 208 + ((i - 1) // 2) * 32, 100, 28), label, function()
+      if value then
+        if rect.background == value then return end
+        rect.background = value
+      else
+        if rect.background == nil and rect.opacity == nil then return end
+        rect.background, rect.opacity = nil, nil
+      end
+      self:markChanged()
+      self:paint()
+    end, active and "primary" or nil, "caption")
+  end
+  local function setOpacity(value)
+    rect.opacity = value
+    self:markChanged()
+    self:paint()
+  end
+  self:label(g, ("Opacity %d%%"):format(opacity), x, 280, 120, "caption")
+  self:button(box(x + 120, 273, 38, 30), "−", opacity > 0 and function()
+    setOpacity(math.max(0, opacity - 10))
+  end or nil)
+  self:button(box(x + 166, 273, 38, 30), "+", opacity < 100 and function()
+    setOpacity(math.min(100, opacity + 10))
+  end or nil)
+end
 
-  self:label(g, self.owner.editTitle or "Edit desktop", x, 18, sidebar, "title")
-  self:label(g, self.port, x, 50, sidebar, "caption")
-  local selected = self:selection()
-  self:label(g, selected and self.owner.definitions[selected.id].title or "No widget selected", x, 96, sidebar, "body")
-  self.detail = self:label(g, selected and geometry(selected) or "Select one in the preview", x, 124, sidebar, "caption")
+function Editor:widgetList(selected)
+  local g, x, sidebar, h = self.graphics, PAD, SIDEBAR, self.monitor.h
   local def = selected and self.owner.definitions[selected.id]
   local toggle = def and def.toggle
   if def and def.required then
@@ -242,7 +272,15 @@ function Editor:paint()
   else
     self:button(box(x, 150, sidebar, 34), "Remove widget", selected and function() self:remove() end)
   end
-  self:label(g, "Add widget", x, 201, sidebar, "title")
+  local startY, pitch, height = 234, 39, 34
+  if self.owner.appearance then
+    self:button(box(x, 190, sidebar, 30), "Background…", selected and function()
+      self.editingStyle = true
+      self:paint()
+    end)
+    startY, pitch, height = 244, 33, 30
+  end
+  self:label(g, "Add widget", x, startY - 25, sidebar, "title")
 
   local present = {}
   for _, r in ipairs(self.draft) do present[r.id] = true end
@@ -254,28 +292,44 @@ function Editor:paint()
     if a.title == b.title then return a.id < b.id end
     return a.title < b.title
   end)
-  local startY = 234
-  local rows = math.max(1, (h - startY - 124) // 39)
-  if #available > rows then rows = math.max(1, (h - 92 - startY - 54) // 39) end
+  local space = h - 92 - startY
+  local rows = math.max(1, space // pitch)
+  if #available > rows then rows = math.max(1, (space - 54) // pitch) end
   local pages = math.max(1, math.ceil(#available / rows))
   self.page = math.min(self.page, pages)
   for i = 1, rows do
     local def = available[(self.page - 1) * rows + i]
     if not def then break end
-    self:button(box(x, startY + (i - 1) * 39, sidebar, 34), def.icon and def.title or "+  " .. def.title,
+    self:button(box(x, startY + (i - 1) * pitch, sidebar, height), def.icon and def.title or "+  " .. def.title,
       function() self:add(def) end, nil, nil, def.icon)
   end
   if #available == 0 then
     local status = next(self.owner.definitions) and "All widgets added" or "No widgets enabled"
     self:label(g, status, x, startY, sidebar, "caption")
   elseif pages > 1 then
-    local y = startY + rows * 39
+    local y = startY + rows * pitch
     self:pageAction(box(x, y, 44, 32), -1, self.page > 1)
     self:label(g, ("%d/%d"):format(self.page, pages), x + 82, y + 7, 50, "caption")
     self:pageAction(box(x + sidebar - 44, y, 44, 32), 1, self.page < pages)
     self.pageHint = self:label(g, "", x, y + 34, sidebar, "caption")
     self:updatePageHint()
   end
+end
+
+function Editor:paint()
+  self.graphics:clear_children()
+  self.buttons, self.nodes, self.pageActions = {}, {}, {}
+  self.pageHint, self.pageHintText = nil, nil
+  local w, h, c = self.monitor.w, self.monitor.h, self.canvas
+  local x, sidebar = PAD, SIDEBAR
+  local g = self.graphics
+
+  self:label(g, self.owner.editTitle or "Edit desktop", x, 18, sidebar, "title")
+  self:label(g, self.port, x, 50, sidebar, "caption")
+  local selected = self:selection()
+  self:label(g, selected and self.owner.definitions[selected.id].title or "No widget selected", x, 96, sidebar, "body")
+  self.detail = self:label(g, selected and geometry(selected) or "Select one in the preview", x, 124, sidebar, "caption")
+  if selected and self.editingStyle then self:stylePanel(selected) else self:widgetList(selected) end
 
   if self.pageFocus then
     local hasFocus = false
@@ -312,8 +366,7 @@ function Editor:adjust(index, origin, dx, dy, resize)
   if resize then
     r = Layout.resize(def, self.area, origin, origin.w + dx, origin.h + dy)
   else
-    r = Layout.fit(def, self.area, { id = origin.id, x = origin.x + dx, y = origin.y + dy,
-      w = origin.w, h = origin.h, toggle = origin.toggle })
+    r = Layout.fit(def, self.area, util.merge(origin, { x = origin.x + dx, y = origin.y + dy }))
   end
   local prev = self.draft[index]
   if r.x == prev.x and r.y == prev.y and r.w == prev.w and r.h == prev.h then return end
@@ -369,7 +422,7 @@ function Editor:pointerButton(button, down)
   if not r then return end
   local grip = self:grip(self:screenBox(r))
   local resize = r.id == self.selected and not self.owner.definitions[r.id].fixed_size and Layout.hit(grip, p.x, p.y)
-  if r.id ~= self.selected then self.selected = r.id; self:paint() end
+  if r.id ~= self.selected then self.selected, self.editingStyle = r.id, nil; self:paint() end
   self.drag = { index = i, from = r, x = p.x, y = p.y, resize = resize }
 end
 
@@ -389,7 +442,7 @@ function Editor:key(ev)
     local nextIdx = (at - 1 + (shift and -1 or 1)) % count + 1
     local nextPage = pageActions[nextIdx - #self.draft]
     self.pageFocus = nextPage and nextPage.delta or nil
-    if self.draft[nextIdx] then self.selected = self.draft[nextIdx].id end
+    if self.draft[nextIdx] then self.selected, self.editingStyle = self.draft[nextIdx].id, nil end
     self:paint()
     return
   end
