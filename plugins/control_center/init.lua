@@ -204,7 +204,23 @@ local TILE_ICONS = {
   power_profiles = "scales", media = "music", clipboard = "clipboard",
 }
 
-local PANEL_TILES = { power_profiles = true, media = true, clipboard = true }
+local PANEL_TILES = { media = true, clipboard = true }
+
+local function powerProfileTile(service)
+  local st = safeGet(service)
+  if not st.active then return st.loading and "Loading…" or "N/A" end
+  local label, icon = service.describe(st.active)
+  local profiles = st.profiles or {}
+  if not st.pending and service.setProfile and #profiles > 1 then
+    for i, id in ipairs(profiles) do
+      if id == st.active then
+        local nextProfile = profiles[i % #profiles + 1]
+        return label, icon, function() service.setProfile(nextProfile) end
+      end
+    end
+  end
+  return label, icon
+end
 
 local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel, hint)
   if #ids == 0 then
@@ -218,20 +234,16 @@ local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel,
     local label = Shortcuts.labels[id]
     local subtitle, variant, invoke
     local icon = TILE_ICONS[id]
-    if PANEL_TILES[id] then
+    if id == "power_profiles" then
+      label = "Profile"
+      subtitle, icon, invoke = powerProfileTile(shell.power_profiles)
+      icon = icon or TILE_ICONS[id]
+    elseif PANEL_TILES[id] then
       invoke = openShortcutPanel(id)
-      if id == "power_profiles" then
-        local service = shell.power_profiles
-        local st = safeGet(service)
-        label = "Profile"
-        if st.active then subtitle, icon = service.describe(st.active)
-        else subtitle = st.loading and "Loading…" or "N/A" end
-        icon = icon or TILE_ICONS[id]
-      end
     else
       subtitle, variant, invoke = TILES[id](shell, port, audioState)
     end
-    local suffix = invoke and subtitle or (not invoke and "N/A")
+    local suffix = (invoke or id == "power_profiles") and subtitle or (not invoke and "N/A")
     local actionLabel = suffix and (label .. " · " .. suffix) or label
     if id == "wifi" and subtitle == "Off" then icon = "wifi_off"
     elseif id == "bluetooth" and subtitle == "Off" then icon = "bluetooth_off"
