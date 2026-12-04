@@ -17,8 +17,11 @@ assert(Appearance.resolve({}, "surface", 0) == colors.transparent)
 do
   local Editor = require("lib.layout_editor")
   local keys = require("lib.modal").KEY
-  local defs = { pinned = { title = "Pinned" } }
-  for i = 1, 12 do defs["card" .. i] = { title = "Card " .. i } end
+  local defs = { pinned = { id = "pinned", title = "Pinned" } }
+  for i = 1, 12 do
+    local id = "card" .. i
+    defs[id] = { id = id, title = "Card " .. i }
+  end
   local editor = setmetatable({
     owner = { definitions = defs, appearance = function() return nil, nil, 50 end,
       style = function() return "surface" end },
