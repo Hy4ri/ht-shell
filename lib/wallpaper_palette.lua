@@ -43,26 +43,89 @@ end
 
 function M.fromSample(bytes, variant)
   if not bytes or #bytes ~= BYTES then return nil end
-  local bins, best = {}, { 0 }
-  for i = 1, #bytes, 3 do
+  -- bins[k] = { w_sum, r_sum, g_sum, b_sum, count, max_chroma, interior_count }
+  local bins, totalChrom = {}, 0
+  for idx = 0, SIZE * SIZE - 1 do
+    local i = idx * 3 + 1
     local r, g, b = bytes:byte(i, i + 2)
     local hi, lo = math.max(r, g, b), math.min(r, g, b)
     local chroma = hi - lo
     if chroma >= 12 then
+      totalChrom = totalChrom + 1
       local hue = hi == r and (g - b) / chroma
         or hi == g and 2 + (b - r) / chroma or 4 + (r - g) / chroma
       local k = math.floor(hue * 2 + 0.5) % 12
-      local bin = bins[k] or { 0, 0, 0, 0 }
+      local bin = bins[k] or { 0, 0, 0, 0, 0, 0, 0 }
       local weight = chroma * chroma
       bin[1], bin[2], bin[3], bin[4] = bin[1] + weight,
         bin[2] + r * weight, bin[3] + g * weight, bin[4] + b * weight
+      bin[5] = bin[5] + 1
+      if chroma > bin[6] then bin[6] = chroma end
+      local x, y = idx % SIZE, idx // SIZE
+      if x >= 12 and x < SIZE - 12 and y >= 12 and y < SIZE - 12 then
+        bin[7] = bin[7] + 1
+      end
       bins[k] = bin
-      if bin[1] > best[1] then best = bin end
     end
   end
   local theme = {}
   for k, v in pairs(defaults) do theme[k] = v end
-  if best[1] == 0 then return theme end
+  if totalChrom == 0 then
+    local function gray(v) return mix({ v, v, v }, { v, v, v }, 0) end
+    if variant == "m3" then return theme, gray(128) end
+    -- Monochrome / B&W wallpaper: use neutral grays instead of the blue default.
+    theme.bg_deep = gray(17)
+    theme.bg = gray(24)
+    theme.surface = gray(40)
+    theme.hover = gray(53)
+    theme.pressed = gray(68)
+    theme.accent = gray(168)
+    theme.accent_bg = gray(54)
+    theme.active = gray(216)
+    return theme
+  end
+
+  local bgKey, bgBin = nil, { 0 }
+  for k, bin in pairs(bins) do
+    if bin[1] > bgBin[1] then bgKey, bgBin = k, bin end
+  end
+
+  local best = bgBin
+  -- 1. Vivid contrasting pop-accent (e.g. red nebula over dark blue space):
+  -- >= 90 deg from background, >= 2% chromatic pixels, higher peak chroma than bg.
+  local popBin, popScore = nil, 0
+  for k, bin in pairs(bins) do
+    local dist = math.min((k - bgKey) % 12, (bgKey - k) % 12)
+    if dist >= 3 and bin[5] / totalChrom >= 0.02 and bin[6] > bgBin[6] * 1.15 then
+      local score = bin[1] * (dist / 6)
+      if score > popScore then popScore, popBin = score, bin end
+    end
+  end
+  if popBin then
+    best = popBin
+  elseif bgKey == 6 or bgKey == 7 or bgKey == 8 then
+    -- 2. Cool/sky backdrop suppression (e.g. backlit cherry blossoms on blue sky):
+    -- promote warm/magenta/pink interior subjects over cool cyan/blue backdrops.
+    local warmKeys = { 10, 11, 0, 1, 2 }
+    local warmAll, warmInterior = 0, 0
+    for _, k in ipairs(warmKeys) do
+      local bin = bins[k]
+      if bin then
+        warmAll = warmAll + bin[5]
+        warmInterior = warmInterior + bin[7]
+      end
+    end
+    if warmAll / totalChrom >= 0.02 and warmInterior / totalChrom >= 0.012 then
+      local warmBin, warmWeight = nil, 0
+      for _, k in ipairs(warmKeys) do
+        local bin = bins[k]
+        if bin and bin[6] >= 40 and bin[1] > warmWeight then
+          warmWeight, warmBin = bin[1], bin
+        end
+      end
+      if warmBin then best = warmBin end
+    end
+  end
   local seed = { best[2] / best[1], best[3] / best[1], best[4] / best[1] }
   -- Separate hue from exposure: a thin red line on black is still red,
   -- even if downsampling lowered every channel of its representative color.

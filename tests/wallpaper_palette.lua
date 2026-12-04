@@ -21,11 +21,47 @@ end
 local red = assert(Palette.fromSample(sample(255, 0, 0)))
 local gray = assert(Palette.fromSample(sample(127, 127, 127)))
 assert(red.bg ~= default.bg and red.accent ~= default.accent)
-for key, v in pairs(default) do
-  assert(gray[key] == v and red[key])
+for key in pairs(default) do
+  assert(gray[key] and red[key])
+end
+do
+  local r, g, b = gray.accent:match("^#(%x%x)(%x%x)(%x%x)$")
+  assert(r == g and g == b, "monochrome wallpaper should stay neutral gray, got " .. gray.accent)
+  assert(contrast(gray.accent, gray.bg) >= 4.5)
 end
 assert(red.annotation_red == default.annotation_red and red.danger == default.danger)
 assert(not Palette.fromSample("") and not Palette.fromSample(nil))
+
+-- Vivid pop-accent: red nebula ridge over dominant dark blue space picks red.
+do
+  local px = {}
+  for idx = 0, 96 * 96 - 1 do
+    if idx < 96 * 96 - 700 then
+      px[idx + 1] = string.char(0, 57, 91)
+    else
+      px[idx + 1] = string.char(220, 20, 20)
+    end
+  end
+  local popTheme = assert(Palette.fromSample(table.concat(px), "tonal"))
+  local r, g, b = popTheme.accent:match("#(%x%x)(%x%x)(%x%x)")
+  assert(tonumber(r, 16) > tonumber(b, 16) + 80, "expected red pop-accent, got " .. popTheme.accent)
+end
+
+-- Cool-backdrop suppression: warm/pink interior over blue sky picks pink/magenta.
+do
+  local px = {}
+  for idx = 0, 96 * 96 - 1 do
+    local x, y = idx % 96, idx // 96
+    if x >= 38 and x < 58 and y >= 38 and y < 58 then
+      px[idx + 1] = string.char(175, 115, 165)
+    else
+      px[idx + 1] = string.char(75, 120, 165)
+    end
+  end
+  local cherryTheme = assert(Palette.fromSample(table.concat(px), "tonal"))
+  local r, g, b = cherryTheme.accent:match("#(%x%x)(%x%x)(%x%x)")
+  assert(tonumber(r, 16) > tonumber(g, 16) + 40, "expected pink/magenta accent over blue sky, got " .. cherryTheme.accent)
+end
 local backgrounds = {}
 for _, variant in ipairs({"tonal", "vibrant", "neutral", "muted"}) do
   local theme = assert(Palette.fromSample(sample(255, 0, 0), variant))
