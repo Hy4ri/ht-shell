@@ -1,4 +1,4 @@
--- Media bar widget: current track with inline transport controls.
+-- Media bar widget: current track with optional inline transport controls.
 --   item prev / play_pause / next   transport
 --   item info / left_click panel    toggle media panel
 local colors = require("colors")
@@ -118,40 +118,6 @@ local function render(w, st)
   w:setContent(box)
 end
 
-local function parseBool(v)
-  if type(v) == "boolean" then return v end
-  if v == "true" then return true end
-  if v == "false" then return false end
-  return nil
-end
-
-local function shouldShowControls(shell)
-  local prefs = shell and shell.preferences and shell.preferences()
-  if type(prefs) == "table" then
-    local saved = prefs.saved and prefs.saved["widget.media.1.options.show_controls"]
-    local parsed = parseBool(saved)
-    if parsed ~= nil then return parsed end
-    if type(prefs.entries) == "table" then
-      for _, e in ipairs(prefs.entries) do
-        if e.name == "media" and type(e.spec) == "table" and e.spec.show_controls ~= nil then
-          return e.spec.show_controls ~= false
-        end
-      end
-    end
-    local field = prefs.fieldById and prefs.fieldById["widget.media.1.options.show_controls"]
-    if field then
-      local base = parseBool(field.base)
-      if base ~= nil then return base end
-    end
-  end
-  if shell and shell.config then
-    local val = shell.config("media", "show_controls")
-    local parsed = parseBool(val)
-    if parsed ~= nil then return parsed end
-  end
-  return true
-end
-
 local function desktopMedia(view, shell, _, bounds)
   local media = shell.media
   local width = bounds.content_width
@@ -196,7 +162,7 @@ return {
   desktop = { title = "Media", icon = "music", unframed = true, height = 156, min_width = 214, min_height = 148, setup = desktopMedia },
   defaults = {
     show_icon = true,
-    show_controls = true,
+    show_controls = false, -- Inline bar buttons only; the panel always has transport controls.
     show_artist = true,
     hide_when_empty = true,
     hide_when_stopped = false,
@@ -320,18 +286,16 @@ return {
           v:text(player.artist, { role = "caption" })
         end
         local bus = player.bus or player.name
-        if shouldShowControls(shell) then
-          local transport = v:row(8)
-          transport:button("Previous", { width = 106, onClick = function()
-            if media.previous then media.previous(bus) end
-          end })
-          transport:button(player.status == "Playing" and "Pause" or "Play", { width = 106, onClick = function()
-            if media.playPause then media.playPause(bus) end
-          end })
-          transport:button("Next", { width = 106, onClick = function()
-            if media.next then media.next(bus) end
-          end })
-        end
+        local transport = v:row(8)
+        transport:button("Previous", { width = 106, onClick = function()
+          if media.previous then media.previous(bus) end
+        end })
+        transport:button(player.status == "Playing" and "Pause" or "Play", { width = 106, onClick = function()
+          if media.playPause then media.playPause(bus) end
+        end })
+        transport:button("Next", { width = 106, onClick = function()
+          if media.next then media.next(bus) end
+        end })
         for _, p in ipairs(st.players or {}) do
           local pbus = p.bus or p.name
           v:button(p.identity or p.short_name or p.name or "Player", {
