@@ -4,10 +4,11 @@ local Process = require("lib.process")
 
 local M = {
   variants = {
-    {"tonal", "Tonal", 0.08, 0.20, 0},
-    {"vibrant", "Vibrant", 0.13, 0.31, 0},
-    {"neutral", "Neutral", 0.02, 0.14, 0},
-    {"muted", "Muted", 0.06, 0.15, 0.50},
+    -- name, label, surface tint, selection fill, accent saturation
+    {"tonal", "Tonal", 0.07, 0.19, 0.90},
+    {"vibrant", "Vibrant", 0.10, 0.25, 1.00},
+    {"neutral", "Neutral", 0.02, 0.12, 0.74},
+    {"muted", "Muted", 0.05, 0.15, 0.54},
     {"m3", "M3"},
   },
 }
@@ -19,7 +20,7 @@ function M.variant(id)
 end
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)") or "./lib/"
-local SIZE = 32
+local SIZE = 96
 local BYTES = SIZE * SIZE * 3
 
 local function rgb(hex)
@@ -63,22 +64,41 @@ function M.fromSample(bytes, variant)
   for k, v in pairs(defaults) do theme[k] = v end
   if best[1] == 0 then return theme end
   local seed = { best[2] / best[1], best[3] / best[1], best[4] / best[1] }
-  if variant == "m3" then return theme, mix(seed, seed, 0) end
-  local _, _, tint, fill, desaturation = table.unpack(variants[M.variant(variant)])
-  local mid = (math.min(table.unpack(seed)) + math.max(table.unpack(seed))) * 0.5
-  seed = rgb(mix(seed, {mid, mid, mid}, desaturation))
+  -- Separate hue from exposure: a thin red line on black is still red,
+  -- even if downsampling lowered every channel of its representative color.
+  local peak, base = math.max(table.unpack(seed)), math.min(table.unpack(seed))
+  local hue, normalized = {}, {}
+  for i, channel in ipairs(seed) do
+    hue[i] = 255 * (channel - base) / (peak - base)
+    normalized[i] = 255 * channel / peak
+  end
+  if variant == "m3" then return theme, mix(normalized, normalized, 0) end
+  local _, _, tint, fill, saturation = table.unpack(variants[M.variant(variant)])
+  local strength = math.min(1, 1.25 * (peak - base) / peak)
+  local anchor = rgb(mix({128, 128, 128}, hue, saturation * strength))
+  local tintSeed = rgb(mix({0, 0, 0}, anchor, 0.65))
   for _, role in ipairs({ "bg_deep", "bg", "surface", "hover", "pressed" }) do
-    theme[role] = mix(rgb(defaults[role]), seed, tint)
+    theme[role] = mix(rgb(defaults[role]), tintSeed, tint)
   end
-  theme.accent_bg = mix(rgb(theme.surface), seed, fill)
-  local white = rgb(defaults.fg)
-  -- Check the brightest interactive surface, not just the background.
-  local floor = math.max(luminance(theme.pressed), luminance(theme.accent_bg)) + 0.05
-  for step = 0, 20 do
-    theme.accent = mix(seed, white, step / 20)
-    if luminance(theme.accent) + 0.05 >= 4.5 * floor then break end
+  theme.accent_bg = mix(rgb(theme.surface), tintSeed, fill)
+  local black, white = {0, 0, 0}, {255, 255, 255}
+  -- Accent text needs 4.5:1 on resting surfaces. The same role marks focus
+  -- rings and other non-text chrome on brighter interactive fills (3:1).
+  local function floor(ratio, a, b)
+    return ratio * (math.max(luminance(a), luminance(b)) + 0.05)
   end
-  theme.active = mix(rgb(theme.accent), white, 0.35)
+  local threshold = math.max(floor(4.5, theme.bg, theme.surface),
+    floor(3, theme.pressed, theme.accent_bg))
+  local function at(step)
+    return step <= 50 and mix(black, anchor, step / 50) or mix(anchor, white, step / 50 - 1)
+  end
+  local low, high = 0, 100
+  while low < high do
+    local step = (low + high) // 2
+    if luminance(at(step)) + 0.05 >= threshold then high = step else low = step + 1 end
+  end
+  theme.accent = at(low)
+  theme.active = mix(rgb(theme.accent), white, 0.24)
   return theme
 end
 
@@ -104,8 +124,8 @@ function M.new(backend, publish)
     end
     -- Redirect a literal path into stdin so ImageMagick never parses filename syntax.
     local script = [[test -f "$1" && exec magick -limit thread 1 '-[0]' -colorspace sRGB \
-      -background black -alpha remove -thumbnail '32x32!' -depth 8 rgb:- < "$1"]]
-    cancel = Process.run(backend, { "sh", "-c", script, "wallpaper-palette", path },
+      -background black -alpha remove -thumbnail "$2" -depth 8 rgb:- < "$1"]]
+    cancel = Process.run(backend, { "sh", "-c", script, "wallpaper-palette", path, ("%dx%d!"):format(SIZE, SIZE) },
       { max_output = BYTES, timeout_ms = 5000 }, function(bytes)
         cancel = nil
         local theme, seed = M.fromSample(bytes, variant)

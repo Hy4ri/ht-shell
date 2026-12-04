@@ -3,7 +3,7 @@ local Palette = require("lib.wallpaper_palette")
 local Process = require("lib.process")
 
 local function sample(r, g, b)
-  return string.char(r, g, b):rep(32 * 32)
+  return string.char(r, g, b):rep(96 * 96)
 end
 local function luminance(hex)
   local r, g, b = hex:match("^#(%x%x)(%x%x)(%x%x)")
@@ -31,19 +31,37 @@ for _, variant in ipairs({"tonal", "vibrant", "neutral", "muted"}) do
   local theme = assert(Palette.fromSample(sample(255, 0, 0), variant))
   assert(not backgrounds[theme.bg], "variant should be visually distinct")
   backgrounds[theme.bg] = true
-  assert(contrast(theme.accent, theme.pressed) >= 4.5)
+  assert(contrast(theme.accent, theme.surface) >= 4.5)
+  assert(contrast(theme.accent, theme.pressed) >= 3)
 end
 local _, materialSeed = Palette.fromSample(sample(255, 0, 0), "m3")
 assert(materialSeed == "#ff0000")
+
+-- A tiny, dim colored mark on black still supplies a saturated red, not gray.
+local dimRed = string.char(0, 0, 0):rep(96 * 96 - 12) .. string.char(42, 3, 4):rep(12)
+local last = {}
+for _, variant in ipairs({"tonal", "vibrant", "neutral", "muted"}) do
+  local theme = Palette.fromSample(dimRed, variant)
+  local r, g, b = theme.accent:match("#(%x%x)(%x%x)(%x%x)")
+  assert(tonumber(r,16) - math.max(tonumber(g,16), tonumber(b,16)) >= 46, theme.accent)
+  assert(not last[theme.accent], theme.accent)
+  last[theme.accent] = true
+end
+local _, dimSeed = Palette.fromSample(dimRed, "m3")
+assert(dimSeed == "#ff1218", dimSeed)
 for r = 0, 255, 51 do
   for g = 0, 255, 51 do
     for b = 0, 255, 51 do
       local theme = Palette.fromSample(sample(r, g, b))
       for _, bg in ipairs({ theme.bg, theme.surface, theme.hover, theme.pressed, theme.accent_bg }) do
         assert(contrast(theme.fg, bg) >= 4.5)
-        if r ~= g or r ~= b then assert(contrast(theme.accent, bg) >= 4.5) end
+        if r ~= g or r ~= b then assert(contrast(theme.accent, bg) >= 3) end
       end
       assert(contrast(theme.muted, theme.bg) >= 4.5)
+      if r ~= g or r ~= b then
+        assert(contrast(theme.accent, theme.bg) >= 4.5)
+        assert(contrast(theme.accent, theme.surface) >= 4.5)
+      end
     end
   end
 end
@@ -55,7 +73,7 @@ assert(Palette.source({ A = wp(nil) }) == nil)
 local jobs, published = {}, {}
 local run = Process.run
 Process.run = function(_, argv, opts, cb)
-  assert(opts.max_output == (argv[1] == "node" and 1024 or 3072))
+  assert(opts.max_output == (argv[1] == "node" and 1024 or 96 * 96 * 3))
   local job = { path = argv[5], seed = argv[3], done = cb }
   jobs[#jobs + 1] = job
   return function() job.cancelled = true end
@@ -106,6 +124,9 @@ if fixture then
     if not done then os.execute("sleep 0.01") end
   end
   assert(done and theme and not warning, warning or "timed out")
+  assert(contrast(theme.accent, theme.bg) >= 4.5)
+  assert(contrast(theme.accent, theme.surface) >= 4.5)
+  assert(contrast(theme.accent, theme.pressed) >= 3)
   print(("wallpaper sample: bg %s, accent %s"):format(theme.bg, theme.accent))
 end
 print("wallpaper palette: ok")
