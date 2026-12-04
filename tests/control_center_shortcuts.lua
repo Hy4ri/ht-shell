@@ -16,11 +16,16 @@ local ok, err = xpcall(function()
     get = function() return {sink = {percent = 40}, source = {muted = false}} end,
     toggleMute = function(target) muted = target end,
   }, nightlight = {toggle = function() end}}, app)
-  local profile = {active = "balanced"}
+  local profile = {active = "balanced", profiles = {"power-saver", "balanced", "performance"}}
   local profileUpdate
   shell.power_profiles = {
     describe = PowerProfiles.describe,
     get = function() return profile end,
+    setProfile = function(id)
+      assert(not profile.pending)
+      profile.pending = id
+      profileUpdate()
+    end,
     subscribe = function(fn)
       profileUpdate = fn
       fn()
@@ -138,12 +143,33 @@ local ok, err = xpcall(function()
   click("Save")
   reopen()
   assert(buttons["Profile · Balanced"] and buttons["Media Controls"] and buttons["Clipboard History"])
-  profile.active = "power-saver"
-  assert(profileUpdate)()
-  assert(buttons["Profile · Power Saver"] and not buttons["Profile · Balanced"])
-  click("Profile · Power Saver")
-  assert(opened == "power_profiles" and target == "DP-1" and not profileUpdate)
-  reopen()
+  local function cycle(from, icon, nextId)
+    local label = "Profile · " .. from
+    assert(buttons[label][1].icon == "svg:" .. icon)
+    click(label)
+    assert(not opened and profile.pending == nextId)
+    assert(buttons[label][1].enabled == false)
+    profile.active, profile.pending = nextId, nil
+    assert(profileUpdate)()
+    assert(not buttons[label])
+  end
+  cycle("Balanced", "scales", "performance")
+  cycle("Performance", "bolt", "power-saver")
+  cycle("Power Saver", "leaf", "balanced")
+
+  profile.profiles = {"balanced", "power-saver"}
+  profileUpdate()
+  cycle("Balanced", "scales", "power-saver")
+  profile.profiles = {"power-saver"}
+  profileUpdate()
+  assert(buttons["Profile · Power Saver"][1].enabled == false)
+  profile = {loading = true}
+  profileUpdate()
+  assert(buttons["Profile · Loading…"][1].enabled == false)
+  profile = {}
+  profileUpdate()
+  assert(buttons["Profile · N/A"][1].enabled == false)
+
   click("Media Controls")
   assert(opened == "media" and target == "DP-1")
   reopen()

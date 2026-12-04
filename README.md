@@ -152,8 +152,9 @@ Open **Control Center → Main → Edit shortcuts**. Choose another action to
 replace a shortcut, use **Remove** to clear a row, or choose **Add shortcut**
 when there is room. You can keep anywhere from zero to six shortcuts.
 **Save** applies the list immediately and keeps it across restarts; **Cancel**
-discards the draft. **Power Profile** shows the active mode and opens the
-profile picker. **Media Controls** and **Clipboard History** open their panels.
+discards the draft. **Power Profile** shows the active mode and cycles through
+the available profiles on click. **Media Controls** and **Clipboard History**
+open their panels.
 The sidebar and sliders aren't affected.
 
 ## Clipboard history
