@@ -1,0 +1,96 @@
+-- Headless wallpaper accent sampler. The shell owns the palette and its lifecycle.
+local defaults = require("palettes.default")
+local Process = require("lib.process")
+
+local M = {}
+local SIZE = 32
+local BYTES = SIZE * SIZE * 3
+
+local function rgb(hex)
+  return { tonumber(hex:sub(2, 3), 16), tonumber(hex:sub(4, 5), 16), tonumber(hex:sub(6, 7), 16) }
+end
+
+local function mix(a, b, amount)
+  local function channel(i) return math.floor(a[i] + (b[i] - a[i]) * amount + 0.5) end
+  return ("#%02x%02x%02x"):format(channel(1), channel(2), channel(3))
+end
+
+local function luminance(hex)
+  local c = rgb(hex)
+  for i, v in ipairs(c) do
+    v = v / 255
+    c[i] = v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4
+  end
+  return 0.2126 * c[1] + 0.7152 * c[2] + 0.0722 * c[3]
+end
+
+function M.fromSample(bytes)
+  if not bytes or #bytes ~= BYTES then return nil end
+  local bins, best = {}, { 0 }
+  for i = 1, #bytes, 3 do
+    local r, g, b = bytes:byte(i, i + 2)
+    local hi, lo = math.max(r, g, b), math.min(r, g, b)
+    local chroma = hi - lo
+    if chroma >= 12 then
+      local hue = hi == r and (g - b) / chroma
+        or hi == g and 2 + (b - r) / chroma or 4 + (r - g) / chroma
+      local k = math.floor(hue * 2 + 0.5) % 12
+      local bin = bins[k] or { 0, 0, 0, 0 }
+      local weight = chroma * chroma
+      bin[1], bin[2], bin[3], bin[4] = bin[1] + weight,
+        bin[2] + r * weight, bin[3] + g * weight, bin[4] + b * weight
+      bins[k] = bin
+      if bin[1] > best[1] then best = bin end
+    end
+  end
+  local theme = {}
+  for k, v in pairs(defaults) do theme[k] = v end
+  if best[1] == 0 then return theme end
+  local seed = { best[2] / best[1], best[3] / best[1], best[4] / best[1] }
+  for _, role in ipairs({ "bg_deep", "bg", "surface", "hover", "pressed" }) do
+    theme[role] = mix(rgb(defaults[role]), seed, 0.08)
+  end
+  theme.accent_bg = mix(rgb(theme.surface), seed, 0.20)
+  local white = rgb(defaults.fg)
+  -- Check the brightest interactive surface, not just the background.
+  local floor = math.max(luminance(theme.pressed), luminance(theme.accent_bg)) + 0.05
+  for step = 0, 20 do
+    theme.accent = mix(seed, white, step / 20)
+    if luminance(theme.accent) + 0.05 >= 4.5 * floor then break end
+  end
+  theme.active = mix(rgb(theme.accent), white, 0.35)
+  return theme
+end
+
+function M.source(wallpapers)
+  local first
+  for port, wp in pairs(wallpapers) do
+    if wp.spec.path and (not first or port < first) then first = port end
+  end
+  return first and wallpapers[first].spec.path or nil
+end
+
+function M.new(backend, publish)
+  local request, cancel = false, nil
+  return function(path) -- false: off; nil: enabled but no image
+    if path == request then return end
+    request = path
+    if cancel then cancel(); cancel = nil end
+    if path == false then return end
+    if not path or path:find("%z") then
+      publish(path, nil, "Set a wallpaper to generate shell colors.")
+      return
+    end
+    -- Redirect a literal path into stdin so ImageMagick never parses filename syntax.
+    local script = [[test -f "$1" && exec magick -limit thread 1 '-[0]' -colorspace sRGB \
+      -background black -alpha remove -thumbnail '32x32!' -depth 8 rgb:- < "$1"]]
+    cancel = Process.run(backend, { "sh", "-c", script, "wallpaper-palette", path },
+      { max_output = BYTES, timeout_ms = 5000 }, function(bytes)
+        cancel = nil
+        local colors = M.fromSample(bytes)
+        publish(path, colors, not colors and "Could not sample wallpaper. Check the image and ImageMagick (magick)." or nil)
+      end)
+  end
+end
+
+return M

@@ -530,7 +530,7 @@ function M.model(config, values, plugins, selection)
   palette.paletteEditor = true
   model.palette = {
     key = Palette.key, id = selection.id, warning = selection.warning,
-    custom = selection.custom, active = selection.colors,
+    custom = selection.custom, active = selection.colors, wallpaper = selection.wallpaper,
     options = function() return Palette.options(Palette.catalog()) end,
   }
   add(model, palette, Palette.key, field("id", "text", "Palette"), selection.id)
@@ -858,7 +858,7 @@ function M.commit(model, values, revision)
     return nil, writeErr
   end
   return written, nil, nil, nil, {
-    values = stored, palette = Palette.selection(stored, model.path, catalog, true),
+    values = stored, palette = Palette.selection(stored, model.path, catalog, true, model.palette.wallpaper),
   }
 end
 

@@ -26,6 +26,8 @@ local Desktop = require("lib.desktop")
 local LevelOsd = require("lib.level_osd")
 local SystemFeedback = require("lib.system_feedback")
 local Wallpaper = require("lib.wallpaper")
+local Palette = require("lib.palette")
+local WallpaperPalette = require("lib.wallpaper_palette")
 local Rotation = require("lib.wallpaper_rotation")
 local WidgetSpec = require("lib.widget_spec")
 
@@ -94,9 +96,11 @@ local function mountOutputs(app)
   local backend = app.ctx.backend
   for _, output in ipairs(backend:get_outputs()) do attachOutput(app, output) end
   app.wallpaperRotation:sync()
+  app.syncWallpaperPalette()
   app.outputConnection = backend:on_output_added(function(output)
     attachOutput(app, output)
     app.wallpaperRotation:sync()
+    app.syncWallpaperPalette()
     app.notificationToasts:sync(notifications.get())
     nightlight.reapply()
     brightness.rescan(true)
@@ -187,6 +191,32 @@ function M.start(ht, backend, config, trace, preferences)
 
   app.levelOsd = LevelOsd.new(app)
 
+  local function followsWallpaper()
+    local prefs = app.preferences
+    return prefs and prefs.palette and prefs.palette.id == "wallpaper"
+  end
+
+  local sampleWallpaper = WallpaperPalette.new(backend, function(path, theme, warning)
+    if not followsWallpaper() or WallpaperPalette.source(app.wallpapers) ~= path then return end
+    local model = app.preferences
+    local previous = model.palette.wallpaper
+    local selection = Palette.selection(model.saved, model.path, {}, true, {
+      colors = theme or (previous and previous.colors), warning = warning,
+    })
+    local config, prefs, changed = model.buildLive(model.saved, selection)
+    app.applySettings(config, prefs, changed)
+  end)
+  local syncQueued
+  function app.syncWallpaperPalette()
+    if not followsWallpaper() then sampleWallpaper(false); return end
+    if syncQueued then return end
+    syncQueued = true
+    backend:add_timer(1, function()
+      syncQueued = false
+      if followsWallpaper() then sampleWallpaper(WallpaperPalette.source(app.wallpapers)) end
+    end)
+  end
+
   function app.openTrayItemMenu(output, item)
     output = output or backend:get_outputs()[1]
     if output and item then app.trayMenu:toggleItemMenu(output, item) end
@@ -216,6 +246,7 @@ function M.start(ht, backend, config, trace, preferences)
         Wallpaper.saveState(app.savedWallpapers)
       end
     end
+    if ok then app.syncWallpaperPalette() end
     return ok
   end
 
@@ -258,7 +289,7 @@ function M.start(ht, backend, config, trace, preferences)
     local rebuildDesktop = paletteChanged or fontChanged or old.rounding ~= nextConfig.rounding
       or old.format_24h ~= nextConfig.format_24h or changed(old.desktop, nextConfig.desktop)
     local rebuildWallpaper = false
-    for _, key in ipairs({"enabled", "path", "fit", "background", "namespace", "outputs", "persist"}) do
+    for _, key in ipairs({"enabled", "path", "fit", "namespace", "outputs", "persist"}) do
       if changed(old.wallpaper[key], nextConfig.wallpaper[key]) then rebuildWallpaper = true; break end
     end
     local startRotation = Rotation.interval(old.wallpaper) == 0 and Rotation.interval(nextConfig.wallpaper) > 0
@@ -274,6 +305,12 @@ function M.start(ht, backend, config, trace, preferences)
       for _, wp in pairs(app.wallpapers) do wp:destroy() end
       if nextConfig.wallpaper.persist == false then app.savedWallpapers = {outputs = {}}
       elseif old.wallpaper.persist == false then app.savedWallpapers = Wallpaper.loadState() end
+    elseif old.wallpaper.background ~= nextConfig.wallpaper.background then
+      -- A palette change must not replace an in-memory rotated wallpaper.
+      for port, wp in pairs(app.wallpapers) do
+        local per = nextConfig.wallpaper.outputs and nextConfig.wallpaper.outputs[port]
+        wp:setBackground(type(per) == "table" and per.background or nextConfig.wallpaper.background)
+      end
     end
 
     app.config, app.preferences = nextConfig, model
@@ -310,6 +347,7 @@ function M.start(ht, backend, config, trace, preferences)
       for _, output in ipairs(backend:get_outputs()) do attachOutput(app, output) end
     end
     app.wallpaperRotation:sync()
+    app.syncWallpaperPalette()
   end
 
   function app.isLocked()

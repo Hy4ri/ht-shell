@@ -913,7 +913,6 @@ local function openWindow(view, shell)
       row.right:select(paletteItems, {
         width = CTRL_W, height = 34, value = available and value or prefs.palette.id,
         onChange = function(id)
-          if id == "wallpaper" then return end
           setDraft(field, id)
           paint(1)
         end,

@@ -168,7 +168,7 @@ function M.options(presets)
   for _, entry in ipairs(sorted) do
     options[#options + 1] = { value = entry.id, label = entry.label }
   end
-  options[#options + 1] = { value = "wallpaper", label = "Wallpaper (not available yet)", disabled = true }
+  options[#options + 1] = { value = "wallpaper", label = "Wallpaper" }
   options[#options + 1] = { value = "custom", label = "Custom" }
   return options
 end
@@ -187,7 +187,7 @@ local function legacy(values, presets)
   if next(overrides) then return util.merge(base, overrides) end
 end
 
-function M.selection(values, path, presets, existing)
+function M.selection(values, path, presets, existing, wallpaper)
   local requested = values[M.key]
   local old = not requested and legacy(values, presets) or nil
   local id = requested or (old and "custom") or (existing and presets.crimson and "crimson") or "default"
@@ -201,15 +201,18 @@ function M.selection(values, path, presets, existing)
     theme = custom or old
     if not theme then warning = customError and ("Custom palette could not be read: " .. customError)
       or "Custom palette is missing. Using Default." end
+  elseif id == "wallpaper" then
+    wallpaper = wallpaper or { warning = "Waiting for wallpaper colors." }
+    theme, warning = wallpaper.colors or defaults, wallpaper.warning
   elseif presets[id] then
     theme = presets[id].colors
   elseif id ~= "default" then
-    warning = id == "wallpaper" and "Wallpaper colors are not available yet. Using Default."
-      or ("Palette %q is unavailable. Using Default."):format(id)
+    warning = ("Palette %q is unavailable. Using Default."):format(id)
   end
   return {
     id = theme and id or "default", colors = theme or defaults, warning = warning,
     custom = custom or old, legacy = old, customError = customError, customData = customData,
+    wallpaper = id == "wallpaper" and wallpaper or nil,
   }
 end
 
@@ -255,7 +258,7 @@ function M.save(path, choices, values, previous, current)
   local id = values[M.key] or current.id
   -- Keep a stale selection on disk when saving unrelated settings, so restoring
   -- the missing file can restore that choice. Explicitly choosing Default clears it.
-  if id ~= "default" and id ~= "custom" and not choices[id] and id ~= previous[M.key] then
+  if id ~= "default" and id ~= "custom" and id ~= "wallpaper" and not choices[id] and id ~= previous[M.key] then
     return nil, "Choose an available palette."
   end
   local stored = util.merge(values, {[M.key] = id})

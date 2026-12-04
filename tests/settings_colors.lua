@@ -77,7 +77,7 @@ assert(not buttons["Reset section"])
 local choices = {}
 for _, choice in ipairs(selects[1].items) do choices[choice.value] = choice end
 assert(choices.crimson.label == "Crimson")
-assert(choices.wallpaper.disabled)
+assert(not choices.wallpaper.disabled)
 -- Every bundled variant is parsed by the real loader and offered by Settings.
 local stockIds = [[
 catppuccin-frappe catppuccin-latte catppuccin-macchiato catppuccin-mocha
@@ -96,7 +96,7 @@ for id in stockIds:gmatch("%S+") do
   labels[choice.label] = true
 end
 selects[1].opts.onChange("wallpaper")
-assert(selects[1].opts.value == "default" and writes == 0)
+assert(selects[1].opts.value == "wallpaper" and writes == 0)
 selects[1].opts.onChange("crimson")
 assert(#inputs == 0 and colors.bg == defaults, "presets are uneditable and selection is staged")
 buttons.Save.onClick()
@@ -159,6 +159,21 @@ for _, preset in ipairs({{"tokyo-night-night", "#1a1b26"}, {"catppuccin-latte", 
   assert(loaded.bar.background == expectedBg)
 end
 assert(shell.saveSettings({[Palette.key] = "default"}))
+
+-- Wallpaper selection persists; generated colors are live-only and survive unrelated saves.
+assert(shell.saveSettings({[Palette.key] = "wallpaper"}))
+assert(Settings.read(prefsPath)[Palette.key] == "wallpaper")
+assert(model.palette.id == "wallpaper" and model.palette.warning)
+local wallpaperTheme = util.merge(require("palettes.default"), { bg = "#301d25" })
+local selected = Palette.selection(model.saved, prefsPath, {}, true, { colors = wallpaperTheme })
+app.applySettings(model.buildLive(model.saved, selected))
+assert(cfg.bar.background == wallpaperTheme.bg and not model.palette.warning)
+assert(shell.saveSettings({[Palette.key] = "wallpaper", ["style.fg"] = "fg"}))
+assert(colors.bg == wallpaperTheme.bg and model.palette.id == "wallpaper")
+local _, restarted = Config.startup(configPath, prefsPath)
+assert(restarted.palette.id == "wallpaper" and restarted.palette.active.bg == defaults)
+assert(shell.saveSettings({[Palette.key] = "default"}))
+assert(colors.bg == defaults)
 
 -- A data-only user palette can be added and removed without a code change.
 local presetsDir = os.tmpname()
