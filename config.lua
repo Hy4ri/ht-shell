@@ -55,6 +55,7 @@ return {
   },
   style = {
     fg = "fg",
+    bg = "surface", -- raised-control fill behind every bar widget
     hover = "hover",
     active = "pressed",
     padding = 6,
