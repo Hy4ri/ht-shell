@@ -4,7 +4,7 @@ local function presentation(w, st)
   local icons = w.shell.icons
   local opts = w.opts or {}
   local normal = opts.label or icons.bell
-  if not st.available then return normal, nil, colors.muted end
+  if not st.available then return normal, nil, colors.fg_muted end
   local symbol = st.dnd and (opts.dnd_label or icons.bell_off) or normal
   local count = (opts.show_total and st.count or st.unread) or 0
   return symbol, count > 0 and tostring(count) or nil
@@ -87,7 +87,7 @@ return {
             end })
           end
         else
-          v:text("No notifications", { role = "caption", color = colors.muted })
+          v:text("No notifications", { role = "caption", color = colors.fg_muted })
         end
       end)
     end,

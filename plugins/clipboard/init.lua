@@ -17,7 +17,7 @@ local function presentation(w, st)
   local icons = w.shell.icons
   local opts = w.opts or {}
   local symbol = opts.label or icons.clipboard
-  if not st.available then return symbol, nil, colors.muted end
+  if not st.available then return symbol, nil, colors.fg_muted end
   local count = st.count or 0
   return symbol, opts.show_count ~= false and count > 0 and tostring(count) or nil
 end
@@ -57,13 +57,13 @@ end
 local function renderPreview(pane, clip, item, clearFirst)
   if clearFirst and pane:clear() == false then return end
   if not item then
-    pane:text("Hover an item to preview", { role = "caption", color = colors.muted })
+    pane:text("Hover an item to preview", { role = "caption", color = colors.fg_muted })
     return
   end
 
   local meta = previewMeta(clip, item)
   if meta ~= "" then
-    pane:text(meta, { role = "caption", color = colors.muted, clamp = PREVIEW_W, clampHeight = PREVIEW_META_H })
+    pane:text(meta, { role = "caption", color = colors.fg_muted, clamp = PREVIEW_W, clampHeight = PREVIEW_META_H })
   end
 
   if item.kind == "image" then
@@ -74,7 +74,7 @@ local function renderPreview(pane, clip, item, clearFirst)
     if path and path ~= "" then
       pane:image(path, { width = PREVIEW_W, height = PREVIEW_BODY_H, fit = "contain" })
     else
-      pane:text("Image preview unavailable", { role = "caption", color = colors.muted })
+      pane:text("Image preview unavailable", { role = "caption", color = colors.fg_muted })
     end
     return
   end
@@ -96,14 +96,14 @@ local function renderPreview(pane, clip, item, clearFirst)
       color = colors.fg,
     })
   else
-    scroller:text("Empty text", { role = "caption", color = colors.muted })
+    scroller:text("Empty text", { role = "caption", color = colors.fg_muted })
   end
 
   if truncated then
     local note = (item.bytes or 0) > 0 and clip.formatBytes
       and string.format("Showing first %s of %s", clip.formatBytes(MAX_PREVIEW_BYTES), clip.formatBytes(item.bytes))
       or "Preview truncated"
-    scroller:text(note, { role = "caption", color = colors.muted })
+    scroller:text(note, { role = "caption", color = colors.fg_muted })
   end
 end
 
@@ -144,7 +144,7 @@ return {
         })
         if #items > 0 then
           local label = #items == 1 and "1 item" or string.format("%d items", #items)
-          topBar.right:text(label, { role = "caption", color = colors.muted })
+          topBar.right:text(label, { role = "caption", color = colors.fg_muted })
         end
         if st.last_error then v:text(st.last_error, { role = "caption" }) end
         if #items == 0 then

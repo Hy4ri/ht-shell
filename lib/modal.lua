@@ -28,7 +28,7 @@ local ANCHOR_ALL = 1 | 2 | 4 | 8
 local themeRoles = {
   backdrop = "scrim", bg = "bg", border = "border", surface = "surface",
   surface_hover = "hover", surface_active = "pressed", accent = "accent",
-  danger_hover = "danger", fg = "fg", muted = "muted",
+  danger_hover = "danger", fg = "fg", on_accent = "on_accent", muted = "fg_muted",
 }
 Modal.THEME = setmetatable({ pad = 14, gap = 8, header = 44, control_h = 36 }, {
   __index = function(_, key) return colors[themeRoles[key]] end,
@@ -53,16 +53,16 @@ local BUTTONS = {
   },
   primary = {
     bg = "accent", hover = "accent_bg", active = "pressed",
-    fg = "fg", border = "accent", align_left = false,
+    fg = "on_accent", hover_fg = "fg", border = "accent", align_left = false,
   },
   danger = {
     bg = "danger", hover = "danger", active = "danger",
-    fg = "fg", hover_fg = "fg", border = "accent",
+    fg = "on_accent", hover_fg = "on_accent", border = "danger",
     align_left = false,
   },
   ghost = {
     bg = "transparent", hover = "hover", active = "pressed",
-    fg = "muted", border = "transparent", border_width = 0, align_left = false,
+    fg = "fg_muted", border = "transparent", border_width = 0, align_left = false,
   },
 }
 
@@ -115,7 +115,7 @@ function Modal.button(ht, label, opts)
   local bgHov = util.hex(ht, opts.hover or colors[variant.hover])
   local bgAct = util.hex(ht, opts.active or colors[variant.active])
   local bgFocus = opts.focus_bg and util.hex(ht, opts.focus_bg) or bgHov
-  local fgRest = util.hex(ht, not enabled and colors.muted or (selected and colors.fg or (opts.fg or colors[variant.fg])))
+  local fgRest = util.hex(ht, not enabled and colors.fg_muted or (selected and colors.fg or (opts.fg or colors[variant.fg])))
   local fgHov = util.hex(ht, opts.hover_fg or colors[variant.hover_fg] or (selected and colors.fg or (opts.fg or colors[variant.fg])))
   local borderCol = util.hex(ht, not enabled and colors.border or (selected and colors.accent or (opts.border or colors[variant.border])))
   local focusCol = util.hex(ht, opts.focus_color or colors.accent)
@@ -164,7 +164,7 @@ function Modal.button(ht, label, opts)
   end
   iconEl = buildArtwork(opts.icon_desc, opts.icon_path)
   if not iconEl and type(iconSpec) == "table" and ht.ImageBuilder then
-    local iconColor = not enabled and colors.muted or (selected and colors.fg or (opts.fg or colors[variant.fg]))
+    local iconColor = not enabled and colors.fg_muted or (selected and colors.fg or (opts.fg or colors[variant.fg]))
     local svg = iconSpec.path and (icons.svg(iconSpec, iconColor, iconPx) or icons.svg(iconSpec, colors.fg, iconPx))
       or (iconSpec.is_svg and (icons.svgFile(iconSpec.file, iconColor) or icons.svgFile(iconSpec.file, colors.fg)))
     if svg then
@@ -310,7 +310,7 @@ end
 local TEXT_ROLES = {
   title = { font = "HT_FONT_H3", color = colors.fg },
   body = { font = "HT_FONT_TEXT", color = colors.fg },
-  caption = { font = "HT_FONT_SMALL", color = colors.muted },
+  caption = { font = "HT_FONT_SMALL", color = colors.fg_muted },
 }
 
 function Modal.text(ht, str, opts)

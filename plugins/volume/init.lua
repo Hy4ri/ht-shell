@@ -4,7 +4,7 @@ local function presentation(w, st)
   local icons = w.shell.icons
   local custom = w.opts and w.opts.icons
   if not st.available or not st.sink then
-    return icons.pick(custom, "unavailable", "volume_off"), nil, colors.muted
+    return icons.pick(custom, "unavailable", "volume_off"), nil, colors.fg_muted
   end
   local sink = st.sink
   local pct = sink.percent or 0

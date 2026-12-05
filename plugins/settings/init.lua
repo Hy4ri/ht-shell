@@ -1187,7 +1187,7 @@ local function openWindow(view, shell)
       local row = nextRow()
       if state.revealTrigger == index then reveal = n end
       local invalid = problem and problem.row == index
-      local tone = invalid and colors.warning or (trigger.enabled and colors.fg or colors.muted)
+      local tone = invalid and colors.warning or (trigger.enabled and colors.fg or colors.fg_muted)
       row.left:text("At", { role = "body", color = tone })
       row.left:input({ width = delayWidth, height = 34, value = trigger.after, placeholder = "Seconds",
         onChange = function(value) trigger.after = value; change() end,
@@ -1528,7 +1528,7 @@ local function openWindow(view, shell)
         width = rail.width - indent, height = 32, font_pt = child and 10.5 or 11,
         variant = expanded and "secondary" or "ghost",
         selected = selected and not expanded,
-        alignLeft = true, color = child and colors.sec_fg or colors.fg,
+        alignLeft = true, color = child and colors.fg_secondary or colors.fg,
         onClick = onClick,
       })
     end
@@ -1757,7 +1757,7 @@ local function openWindow(view, shell)
     local statusText = state.note or defaultStatus()
     footerStatus = footer.left:text(statusText, {
       role = "caption",
-      color = state.noteWarn and colors.warning or colors.muted,
+      color = state.noteWarn and colors.warning or colors.fg_muted,
       clamp = INNER_W - 280,
     })
 

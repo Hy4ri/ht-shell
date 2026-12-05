@@ -9,7 +9,7 @@ local function presentation(w, st)
     if st.error and not st.loading then
       return symbol, opts.error_text or "!", colors.warning
     end
-    return symbol, opts.loading_text or "…", colors.muted
+    return symbol, opts.loading_text or "…", colors.fg_muted
   end
   local next_prayer = st.next_prayer
   local left = prayers.formatRemaining(next_prayer.remaining_sec)
@@ -53,13 +53,13 @@ return {
           v:text(left ~= "" and ("in " .. left .. (st.next_prayer.tomorrow and "  ·  Tomorrow" or "")) or "", { color = colors.accent, clamp = width })
         elseif st.loading then
           v:heading("Prayer Times", { clamp = width })
-          v:text("Loading prayer times...", { role = "caption", color = colors.muted, clamp = width })
+          v:text("Loading prayer times...", { role = "caption", color = colors.fg_muted, clamp = width })
         elseif st.error then
           v:heading("Prayer Times", { clamp = width })
           v:text(tostring(st.error), { role = "caption", color = colors.warning, clamp = width })
         else
           v:heading("Prayer Times", { clamp = width })
-          v:text("No prayer times available", { role = "caption", color = colors.muted, clamp = width })
+          v:text("No prayer times available", { role = "caption", color = colors.fg_muted, clamp = width })
         end
 
         local list = st.prayers or {}
@@ -70,7 +70,7 @@ return {
               and prayers.formatClock(entry.time, st.format_24h)
               or tostring(entry.time or "--:--")
             local color = entry.is_next and colors.accent
-              or (entry.passed and colors.muted or colors.fg)
+              or (entry.passed and colors.fg_muted or colors.fg)
             local row = schedule:row(8)
             row:text(tostring(entry.name or entry.key or ""), { width = width // 2, role = "caption", color = color })
             row:text(formatted, { width = width - width // 2 - 8, role = "caption", color = color })
@@ -102,13 +102,13 @@ return {
           dateLine = dateLine and (dateLine .. "  ·  " .. st.hijri) or st.hijri
         end
         if dateLine and dateLine ~= "" then
-          v:text(dateLine, { role = "caption", color = colors.muted })
+          v:text(dateLine, { role = "caption", color = colors.fg_muted })
         end
         if st.next_prayer then
           local left = prayers.formatRemaining and prayers.formatRemaining(st.next_prayer.remaining_sec) or ""
           local summary = "Next: " .. tostring(st.next_prayer.name or "")
           if left ~= "" then summary = summary .. " in " .. left end
-          v:text(summary, { color = colors.active })
+          v:text(summary, { color = colors.info })
         end
         local list = st.prayers or {}
         if #list > 0 then
@@ -118,18 +118,18 @@ return {
               and prayers.formatClock(entry.time, st.format_24h)
               or tostring(entry.time or "--:--")
             local suffix = entry.is_next and "  ·  Next" or ""
-            local color = entry.is_next and colors.active
-              or (entry.passed and colors.muted or colors.fg)
+            local color = entry.is_next and colors.info
+              or (entry.passed and colors.fg_muted or colors.fg)
             v:text(string.format("%-10s %s%s", tostring(entry.name or entry.key or ""), formatted, suffix), {
               color = color,
             })
           end
         elseif st.loading then
-          v:text("Loading prayer times...", { role = "caption", color = colors.muted })
+          v:text("Loading prayer times...", { role = "caption", color = colors.fg_muted })
         elseif st.error then
           v:text(tostring(st.error), { role = "caption", color = colors.warning })
         else
-          v:text("No prayer times available", { role = "caption", color = colors.muted })
+          v:text("No prayer times available", { role = "caption", color = colors.fg_muted })
         end
       end)
     end,

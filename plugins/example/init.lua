@@ -52,7 +52,7 @@ local function presentation(w, st)
     text = string.format("%s (%ds)", text, st.ticks)
   end
 
-  local iconColor = st.pinned and colors.active or colors.sec_fg
+  local iconColor = st.pinned and colors.info or colors.fg_secondary
   return symbol, text, iconColor
 end
 
@@ -172,7 +172,7 @@ return {
         activeTitle = nil,
       }
       w.data.lbl = w:iconLabel({
-        color = colors.sec_fg,
+        color = colors.fg_secondary,
         text_color = w.style.fg,
       })
 

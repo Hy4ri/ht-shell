@@ -86,7 +86,7 @@ return {
         local items = st.items or st or {}
         if type(items) ~= "table" or items.items then items = st.items or {} end
         if #items == 0 then
-          v:text("No tray items", { role = "caption", color = colors.muted })
+          v:text("No tray items", { role = "caption", color = colors.fg_muted })
           return
         end
         local list = v:column({ nav = true })

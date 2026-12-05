@@ -1,39 +1,26 @@
 return {
-  name              = "Crimson",
-  -- Backgrounds & surfaces
-  bg_deep           = "#080808", -- recessed wells (inputs)
-  bg                = "#101010", -- shell background (bar, panels, cards, modals, toasts, menus)
-  surface           = "#333333", -- raised controls (buttons, chips)
+  name          = "Crimson",
 
-  -- Text & icons
-  fg                = "#ececec", -- primary text and icons
-  sec_fg            = "#c8c8c8", -- secondary / metadata text
-  muted             = "#a3a3a3", -- muted / disabled / hint text
+  bg_deep       = "#080808",
+  bg            = "#101010",
+  surface       = "#333333",
 
-  -- Interactive states (stepped above surface so they work on bg and surface)
-  hover             = "#444444", -- hovered element
-  pressed           = "#555555", -- pressed element
+  fg            = "#ececec",
+  fg_secondary  = "#c8c8c8",
+  fg_muted      = "#a3a3a3",
 
-  -- Accent & status
-  accent            = "#990000", -- primary accent (borders, active chrome, focus)
-  accent_bg         = "#4a2226", -- tinted accent fill (selected items, active chips)
-  urgent_bg         = "#69401d", -- urgent workspace fill
-  fullscreen_bg     = "#25475d", -- inactive fullscreen workspace fill
-  danger            = "#b52626", -- destructive action fill
-  warning           = "#f2b56a", -- warning text / state
-  error             = "#ff9d96", -- error / critical text
-  active            = "#ffb4ac", -- active status text
+  hover         = "#444444",
+  pressed       = "#555555",
 
-  -- Borders & overlays
-  border            = "#ffffff24", -- borders and separators
-  scrim             = "#00000088", -- modal / lockscreen backdrop
-  transparent       = "#00000000",
+  accent        = "#990000",
+  accent_bg     = "#4a2226",
+  on_accent     = "#ffffff",
+  danger        = "#b52626",
+  success       = "#72cf8d",
+  warning       = "#f2b56a",
+  error         = "#ff9d96",
+  info          = "#ffb4ac",
 
-  -- Screenshot annotation ink palette
-  annotation_red    = "#e23c3c",
-  annotation_yellow = "#f2c94c",
-  annotation_green  = "#4cd964",
-  annotation_blue   = "#4da3ff",
-  annotation_white  = "#f5f5f5",
-  annotation_black  = "#141414",
+  border        = "#ffffff24",
+  scrim         = "#00000088",
 }
