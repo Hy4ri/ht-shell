@@ -530,7 +530,8 @@ function M.model(config, values, plugins, selection)
   palette.paletteEditor = true
   model.palette = {
     key = Palette.key, id = selection.id, warning = selection.warning,
-    custom = selection.custom, active = selection.colors,
+    variantKey = Palette.variantKey, variant = selection.variant,
+    custom = selection.custom, active = selection.colors, wallpaper = selection.wallpaper,
     options = function() return Palette.options(Palette.catalog()) end,
   }
   add(model, palette, Palette.key, field("id", "text", "Palette"), selection.id)
@@ -538,6 +539,7 @@ function M.model(config, values, plugins, selection)
     local custom = selection.custom or selection.colors
     add(model, palette, role.id, field(role.key, "color", role.label), custom[role.key])
   end
+  add(model, palette, Palette.variantKey, field("variant", { choices = Palette.variants }, "Variant"), selection.variant)
   local panels
   local panelRule = choices({"bar", "Next to bar widget"}, {"center", "Screen center"})
   for _, id in ipairs(plugins and plugins.order or {}) do
@@ -858,7 +860,7 @@ function M.commit(model, values, revision)
     return nil, writeErr
   end
   return written, nil, nil, nil, {
-    values = stored, palette = Palette.selection(stored, model.path, catalog, true),
+    values = stored, palette = Palette.selection(stored, model.path, catalog, true, model.palette.wallpaper),
   }
 end
 

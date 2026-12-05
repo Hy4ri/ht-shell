@@ -240,6 +240,13 @@ function Wallpaper:set(path, fit)
   return true
 end
 
+function Wallpaper:setBackground(hex)
+  self.spec.background = hex
+  local ht = self.ctx.ht
+  local color = util.hex(ht, hex) or util.hex(ht, colors.bg_deep)
+  self.bg:rebuild():color(function() return color end):commence()
+end
+
 function Wallpaper:destroy()
   if self.dead then return end
   self.dead = true
@@ -249,6 +256,7 @@ function Wallpaper:destroy()
   pcall(function() self.win:close() end)
   self.win, self.bg, self.img = nil, nil, nil
   if self.app.wallpaperRotation then self.app.wallpaperRotation:sync() end
+  if self.app.syncWallpaperPalette then self.app.syncWallpaperPalette() end
 end
 
 return Wallpaper

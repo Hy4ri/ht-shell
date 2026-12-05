@@ -1,7 +1,8 @@
 local colors = require("colors")
 local util = require("lib.util")
 
-local M = { key = "palette.id" }
+local WallpaperPalette = require("lib.wallpaper_palette")
+local M = { key = "palette.id", variantKey = "palette.variant", variants = WallpaperPalette.variants }
 local defaults = require("palettes.default")
 local roles = {
   {"bg", "Shell background"},
@@ -158,7 +159,10 @@ function M.catalog(dir)
 end
 
 function M.options(presets)
-  local options = {{ value = "default", label = "Default" }}
+  local options = {
+    { value = "default", label = "Default" },
+    { value = "wallpaper", label = "Wallpaper" },
+  }
   local sorted = {}
   for _, entry in pairs(presets) do sorted[#sorted + 1] = entry end
   table.sort(sorted, function(a, b)
@@ -168,7 +172,6 @@ function M.options(presets)
   for _, entry in ipairs(sorted) do
     options[#options + 1] = { value = entry.id, label = entry.label }
   end
-  options[#options + 1] = { value = "wallpaper", label = "Wallpaper (not available yet)", disabled = true }
   options[#options + 1] = { value = "custom", label = "Custom" }
   return options
 end
@@ -187,8 +190,9 @@ local function legacy(values, presets)
   if next(overrides) then return util.merge(base, overrides) end
 end
 
-function M.selection(values, path, presets, existing)
+function M.selection(values, path, presets, existing, wallpaper)
   local requested = values[M.key]
+  local variant = WallpaperPalette.variant(values[M.variantKey])
   local old = not requested and legacy(values, presets) or nil
   local id = requested or (old and "custom") or (existing and presets.crimson and "crimson") or "default"
   local custom, customError, customData
@@ -201,15 +205,20 @@ function M.selection(values, path, presets, existing)
     theme = custom or old
     if not theme then warning = customError and ("Custom palette could not be read: " .. customError)
       or "Custom palette is missing. Using Default." end
+  elseif id == "wallpaper" then
+    if not wallpaper or wallpaper.variant ~= variant then
+      wallpaper = { colors = wallpaper and wallpaper.colors, variant = variant, warning = "Waiting for wallpaper colors." }
+    end
+    theme, warning = wallpaper.colors or defaults, wallpaper.warning
   elseif presets[id] then
     theme = presets[id].colors
   elseif id ~= "default" then
-    warning = id == "wallpaper" and "Wallpaper colors are not available yet. Using Default."
-      or ("Palette %q is unavailable. Using Default."):format(id)
+    warning = ("Palette %q is unavailable. Using Default."):format(id)
   end
   return {
-    id = theme and id or "default", colors = theme or defaults, warning = warning,
+    id = theme and id or "default", colors = theme or defaults, warning = warning, variant = variant,
     custom = custom or old, legacy = old, customError = customError, customData = customData,
+    wallpaper = id == "wallpaper" and wallpaper or nil,
   }
 end
 
@@ -255,7 +264,7 @@ function M.save(path, choices, values, previous, current)
   local id = values[M.key] or current.id
   -- Keep a stale selection on disk when saving unrelated settings, so restoring
   -- the missing file can restore that choice. Explicitly choosing Default clears it.
-  if id ~= "default" and id ~= "custom" and not choices[id] and id ~= previous[M.key] then
+  if id ~= "default" and id ~= "custom" and id ~= "wallpaper" and not choices[id] and id ~= previous[M.key] then
     return nil, "Choose an available palette."
   end
   local stored = util.merge(values, {[M.key] = id})
