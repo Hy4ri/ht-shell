@@ -9,7 +9,7 @@ local function presentation(w, st)
   end
   if st.connecting then return icons.pick(custom, "connecting", "wifi"), "…" end
   if not st.connected or not st.primary then
-    return icons.pick(custom, "offline", "wifi_off"), nil, colors.muted
+    return icons.pick(custom, "offline", "wifi_off"), nil, colors.fg_muted
   end
   local p = st.primary
   local opts = w.opts or {}
@@ -75,10 +75,10 @@ return {
       local net = shell.network or {}
       local width = bounds and bounds.content_width or 216
       local stack = view:column({ gap = 3 })
-      stack:text("NETWORK", { role = "caption", color = colors.sec_fg })
+      stack:text("NETWORK", { role = "caption", color = colors.fg_secondary })
       local nameLbl = stack:text("", { font_pt = 16, clamp = width })
       local statusLbl = stack:text("", { role = "caption", clamp = width })
-      local rateLbl = stack:text("", { role = "caption", color = colors.sec_fg, clamp = width })
+      local rateLbl = stack:text("", { role = "caption", color = colors.fg_secondary, clamp = width })
       view:subscribe({ subscribe = net.subscribeRates or net.subscribe, get = net.get }, function(st)
         st = st or {}
         if st.connecting then

@@ -86,12 +86,12 @@ return {
           if kind then meta = meta .. "  ·  " .. kind[1] end
           local glyph = row:column({ width = ICON_SIZE, gap = 0 })
           glyph:spacer(3)
-          glyph:icon(kind and kind[2] or "bell", { size = ICON_SIZE, color = colors.muted })
+          glyph:icon(kind and kind[2] or "bell", { size = ICON_SIZE, color = colors.fg_muted })
           local text = row:column({ width = TEXT_WIDTH, gap = 2 })
           text:text(item.title ~= "" and item.title or "Untitled notification", {
             wrap = true, width = TEXT_WIDTH, maxLines = 2, font_pt = 12,
           })
-          text:text(plain(meta), { role = "caption", font_pt = 9, color = colors.muted, clamp = TEXT_WIDTH })
+          text:text(plain(meta), { role = "caption", font_pt = 9, color = colors.fg_muted, clamp = TEXT_WIDTH })
           local marking = st.marking == item.id
           row:button("", {
             variant = "ghost", fg = colors.fg, icon = marking and "svg:clock" or "svg:check",

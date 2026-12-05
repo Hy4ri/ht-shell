@@ -11,7 +11,7 @@ os.remove(prefsPath)
 local f = assert(io.open(configPath, "w"))
 assert(f:write([[
 local colors = require("colors")
-return { bar = { background = colors.bg }, style = { fg = "sec_fg" } }
+return { bar = { background = colors.bg }, style = { fg = "fg_secondary" } }
 ]]))
 assert(f:close())
 
@@ -24,6 +24,9 @@ end
 assert(model.fieldById["colors.bg"] and model.fieldById["colors.bg"].title == "Shell background")
 assert(not model.fieldById["colors.sec_bg"])
 assert(not model.fieldById["colors.transparent"] and not model.fieldById["colors.annotation_red"])
+assert(model.fieldById["colors.fg_secondary"] and model.fieldById["colors.fg_muted"])
+assert(model.fieldById["colors.on_accent"] and model.fieldById["colors.success"] and model.fieldById["colors.info"])
+assert(not model.fieldById["colors.urgent_bg"] and not model.fieldById["colors.fullscreen_bg"])
 assert(model.locate("colors.border").title == "Colors")
 local defaults = colors.bg
 local crimsonAccent = assert(loadfile("palettes/crimson.lua"))().accent
@@ -152,7 +155,7 @@ buttons.Save.onClick()
 assert(writes == 4 and recolors == 4 and cfg.bar.background == "#233a52")
 assert(contents(customPath) == savedCustom)
 cfg, model = Config.startup(configPath, prefsPath)
-assert(cfg.bar.background == "#233a52" and colors.border == "#f8ebfa42" and cfg.style.fg == "sec_fg")
+assert(cfg.bar.background == "#233a52" and colors.border == "#f8ebfa42" and cfg.style.fg == "fg_secondary")
 app.config, app.preferences = cfg, model
 assert(shell.saveSettings({[Palette.key] = "default"}))
 assert(colors.bg == defaults and require("lib.modal").THEME.bg == defaults)
@@ -430,6 +433,35 @@ local wsItem = wsWidget:item({ name = "1" })
 assert(wsItem.style.selected == "accent", "workspace item must inherit widget selected color")
 local wsOverride = Widget.new(fakeBar, { name = "workspaces", widget = "workspaces", style = { selected = "warning" } }, { defaults = {}, setup = function() end })
 assert(wsOverride.style.selected == "warning", "per-widget style.selected must override ctx.style.selected")
+
+-- Every stock palette in palettes/*.lua must load cleanly and meet WCAG contrast.
+local function lum(hex)
+  local r, g, b = hex:match("^#(%x%x)(%x%x)(%x%x)")
+  local function lin(v)
+    v = tonumber(v, 16) / 255
+    return v <= 0.04045 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4
+  end
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+end
+local function contrast(a, b)
+  local la, lb = lum(a) + 0.05, lum(b) + 0.05
+  return math.max(la, lb) / math.min(la, lb)
+end
+local stockPresets = Palette.catalog("/nonexistent-user-palettes-dir")
+local stockCount = 0
+local function checkTheme(id, theme)
+  assert(contrast(theme.fg, theme.bg) >= 4.5, id .. ": fg/bg contrast < 4.5")
+  assert(contrast(theme.on_accent, theme.accent) >= 4.5, id .. ": on_accent/accent contrast < 4.5")
+  assert(contrast(theme.on_accent, theme.danger) >= 4.5, id .. ": on_accent/danger contrast < 4.5")
+  assert(contrast(theme.success, theme.bg) >= 4.5, id .. ": success/bg contrast < 4.5")
+  assert(contrast(theme.info, theme.bg) >= 4.5, id .. ": info/bg contrast < 4.5")
+end
+checkTheme("default", require("palettes.default"))
+for id, entry in pairs(stockPresets) do
+  stockCount = stockCount + 1
+  checkTheme(id, entry.colors)
+end
+assert(stockCount == 34, "expected 34 stock presets, got " .. tostring(stockCount))
 
 os.remove(badConfigPath)
 os.remove(configPath)

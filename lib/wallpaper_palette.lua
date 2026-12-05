@@ -81,7 +81,8 @@ function M.fromSample(bytes, variant)
     theme.pressed = gray(68)
     theme.accent = gray(168)
     theme.accent_bg = gray(54)
-    theme.active = gray(216)
+    theme.on_accent = gray(18)
+    theme.info = gray(216)
     return theme
   end
 
@@ -162,7 +163,9 @@ function M.fromSample(bytes, variant)
     if luminance(at(step)) + 0.05 >= threshold then high = step else low = step + 1 end
   end
   theme.accent = at(low)
-  theme.active = mix(rgb(theme.accent), white, 0.24)
+  local accLum = luminance(theme.accent)
+  theme.on_accent = (1.05 / (accLum + 0.05)) >= ((accLum + 0.05) / 0.06) and mix(white, white, 0) or defaults.bg_deep
+  theme.info = mix(rgb(theme.accent), white, 0.24)
   return theme
 end
 
@@ -203,8 +206,8 @@ function M.new(backend, publish)
             local seen, count = {}, 0
             for line in (output or ""):gmatch("[^\n]+") do
               local role, hex = line:match("^(%w[%w_]*) (#%x+)$")
-              if not role or seen[role] or not theme[role] or role:match("^annotation_")
-                or role == "transparent" or #hex ~= (role == "scrim" and 9 or 7) then
+              if not role or seen[role] or not theme[role]
+                or #hex ~= (role == "scrim" and 9 or 7) then
                 count = -1
                 break
               end

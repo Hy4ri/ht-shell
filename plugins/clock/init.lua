@@ -40,7 +40,7 @@ local function monthGrid(view, year, month, today, weekStart, compact, drill, te
     local title = card:row(0)
     title:button(MONTHS[month], {
       width = span, height = 25, font_pt = 12, variant = "ghost",
-      alignLeft = true, fg = current and colors.fg or colors.sec_fg, onClick = drill,
+      alignLeft = true, fg = current and colors.fg or colors.fg_secondary, onClick = drill,
     })
   end
 
@@ -53,7 +53,7 @@ local function monthGrid(view, year, month, today, weekStart, compact, drill, te
   end
   local header = card:row(gap)
   for i = 0, 6 do
-    cell(header, WEEKDAYS[(weekStart - 1 + i) % 7 + 1], colors.muted)
+    cell(header, WEEKDAYS[(weekStart - 1 + i) % 7 + 1], colors.fg_muted)
   end
 
   local first = tonumber(os.date("%w", atNoon(year, month, 1))) + 1
@@ -68,11 +68,11 @@ local function monthGrid(view, year, month, today, weekStart, compact, drill, te
         local weekday = (weekStart - 1 + col) % 7 + 1
         local weekend = weekday == 1 or weekday == 7
         local mark = current and day == today.day
-        cell(week, tostring(day), mark and (textOnly and colors.accent or colors.fg) or (weekend and colors.sec_fg or colors.fg), mark)
+        cell(week, tostring(day), mark and (textOnly and colors.accent or colors.fg) or (weekend and colors.fg_secondary or colors.fg), mark)
       elseif not compact then
-        cell(week, tostring(day < 1 and prevLast + day or day - last), colors.muted)
+        cell(week, tostring(day < 1 and prevLast + day or day - last), colors.fg_muted)
       else
-        cell(week, " ", colors.muted)
+        cell(week, " ", colors.fg_muted)
       end
     end
   end
@@ -254,7 +254,7 @@ return {
     local icons = w.shell.icons
     local use24h = w.ctx and w.ctx.format24h == true
     local fmt = w.opts.format or (use24h and "%H:%M" or "%I:%M %p")
-    local lbl = w:iconLabel({ color = colors.sec_fg, text_color = w.style.fg })
+    local lbl = w:iconLabel({ color = colors.fg_secondary, text_color = w.style.fg })
     local symbol = (icons.resolve and icons.resolve(w.opts.icon, icons.clock)) or (w.opts.icon or icons.clock)
     w:every(w.opts.interval, function()
       lbl:set(symbol, os.date(fmt))

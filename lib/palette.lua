@@ -9,18 +9,20 @@ local roles = {
   {"bg_deep", "Input background"},
   {"surface", "Raised controls"},
   {"fg", "Primary text"},
-  {"sec_fg", "Secondary text"},
-  {"muted", "Muted text"},
+  {"fg_secondary", "Secondary text"},
+  {"fg_muted", "Muted text"},
   {"accent", "Accent"},
   {"accent_bg", "Selected background"},
+  {"on_accent", "Text on accent"},
   {"hover", "Hover"},
   {"pressed", "Pressed"},
   {"border", "Borders"},
   {"scrim", "Backdrop"},
   {"danger", "Destructive actions"},
+  {"success", "Success text"},
   {"warning", "Warning text"},
   {"error", "Error text"},
-  {"active", "Active status"},
+  {"info", "Info / active text"},
 }
 
 M.fields = {}
@@ -31,10 +33,10 @@ local function add(key, label)
 end
 for _, role in ipairs(roles) do add(table.unpack(role)) end
 
--- Include future theme roles without surfacing structural transparency or ink.
+-- Include future theme roles without surfacing structural transparency.
 local extra = {}
 for key in pairs(colors) do
-  if not listed[key] and key ~= "transparent" and not key:match("^annotation_") then
+  if not listed[key] and key ~= "transparent" then
     extra[#extra + 1] = key
   end
 end
@@ -85,6 +87,13 @@ function M.sanitizeStyle(styleTable, source)
   return out
 end
 
+local LEGACY_RENAMES = { sec_fg = "fg_secondary", muted = "fg_muted", active = "info" }
+local LEGACY_DROPPED = {
+  transparent = true, urgent_bg = true, fullscreen_bg = true,
+  annotation_red = true, annotation_yellow = true, annotation_green = true,
+  annotation_blue = true, annotation_white = true, annotation_black = true,
+}
+
 local function read(path, optionalName)
   local file, err, code = io.open(path, "rb")
   if not file then return nil, nil, code ~= 2 and err or nil end
@@ -108,18 +117,27 @@ local function read(path, optionalName)
       if not rest then return nil, nil, "Expected a comma after " .. key .. "." end
       body = rest
     end
+    local target = optionalName and LEGACY_RENAMES[key] or key
     if key == "name" then
       if name or #value > 80 or not value:match("%S") or value:find("%c") or not utf8.len(value) then
         return nil, nil, "Invalid or repeated palette name."
       end
       name = value
-    elseif not defaults[key] or out[key] or not util.colorHex(value) then
+    elseif optionalName and LEGACY_DROPPED[key] then
+      if not util.colorHex(value) then
+        return nil, nil, "Unknown, repeated, or invalid color: " .. key .. "."
+      end
+    elseif not defaults[target] or out[target] or not util.colorHex(value) then
       return nil, nil, "Unknown, repeated, or invalid color: " .. key .. "."
     else
-      out[key] = util.colorHex(value):lower()
+      out[target] = util.colorHex(value):lower()
     end
   end
   if not name and not optionalName then return nil, nil, "Missing palette name." end
+  if optionalName then
+    if not out.on_accent then out.on_accent = defaults.on_accent end
+    if not out.success then out.success = defaults.success end
+  end
   for key in pairs(defaults) do
     if not out[key] then return nil, nil, "Missing color: " .. key .. "." end
   end

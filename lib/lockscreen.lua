@@ -174,7 +174,7 @@ end
 
 function LockScreen:setStatus(msg, isError)
   local ht = self.ctx.ht
-  local col = util.hex(ht, isError and colors.error or colors.muted)
+  local col = util.hex(ht, isError and colors.error or colors.fg_muted)
   local text = (msg and msg ~= "") and msg or " "
   for _, surf in ipairs(self.surfaces) do
     if surf.statusTxt then
@@ -413,7 +413,7 @@ function LockScreen:createSurface(output)
 
   local statusArea = ht.NullBuilder.begin():size(View.size(ht, inputW, Layout.STATUS_HEIGHT)):commence()
   surf.statusArea = View.place(ht, input, statusArea, 0, inputH)
-  local status = View.label(ht, " ", colors.muted, ht.font_size(ht.HT_FONT_SMALL))
+  local status = View.label(ht, " ", colors.fg_muted, ht.font_size(ht.HT_FONT_SMALL))
   surf.statusTxt = View.center(ht, statusArea, status)
 
   local state = self.hypr and self.hypr.state

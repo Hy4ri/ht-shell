@@ -4,9 +4,9 @@
 local colors = require("colors")
 
 local function statusColor(ws, selected)
-  if ws.urgent then return colors.urgent_bg end
+  if ws.urgent then return colors.danger end
   if selected then return nil end
-  if ws.has_fullscreen then return colors.fullscreen_bg end
+  if ws.has_fullscreen then return colors.hover end
   if ws.windows > 0 then return colors.surface end
 end
 

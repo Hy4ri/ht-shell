@@ -100,7 +100,7 @@ local net = reactive("network", "network", nil, { show_ssid = false, icons = { w
 net.update({ connected = true, primary = { type = "wifi", ssid = "Network", signal = 52 } })
 assert(net.presentation[1] == "Custom" and net.presentation[2] == "52%")
 net.update({ connected = false })
-assert(net.presentation[1] == icons.wifi_off and net.presentation[3] == colors.muted)
+assert(net.presentation[1] == icons.wifi_off and net.presentation[3] == colors.fg_muted)
 local bt = reactive("bluetooth", "bluetooth", nil, { hide_when_off = true })
 bt.update({ available = true, powered = false })
 assert(bt.presentation[1] == nil)
@@ -150,7 +150,7 @@ shownDisplay.percent = 15
 bri.update({ available = true })
 assert(bri.presentation[1] == icons.brightness_low and bri.presentation[2] == "15%")
 bri.update({ available = false })
-assert(bri.presentation[1] == icons.brightness_low and bri.presentation[3] == colors.muted)
+assert(bri.presentation[1] == icons.brightness_low and bri.presentation[3] == colors.fg_muted)
 local syncTxt = widget:text("1", { async = false })
 assert(syncTxt.value == "1" and syncTxt.async == false)
 local wsMod = pluginWidget("workspaces")
@@ -203,12 +203,12 @@ wsState.workspaces[1].urgent = true
 wsState.workspaces[1].has_fullscreen = true
 wsState.workspaces[1].windows = 2
 wsW.update(wsState)
-assert(first.statusColor == colors.urgent_bg and first.tooltip == "2 windows · Urgent")
+assert(first.statusColor == colors.danger and first.tooltip == "2 windows · Urgent")
 assert(second.padding == first.padding + 6 and wsW.layouts == 1)
 
 wsState.workspaces[1].urgent = false
 wsW.update(wsState)
-assert(first.statusColor == colors.fullscreen_bg and wsW.layouts == 1)
+assert(first.statusColor == colors.hover and wsW.layouts == 1)
 wsState.active["eDP-1"] = 1
 wsW.update(wsState)
 assert(wsItems[1] == first and wsItems[2] == second and #wsTexts == 2)

@@ -76,7 +76,7 @@ function Editor:button(r, label, onClick, variant, role, iconName)
   local fill = active and (variant == "primary" and colors.accent_bg or colors.surface) or colors.bg_deep
   self:rect(self.graphics, r, fill, variant == "primary" and active and colors.accent or colors.border, self.rounding)
   local offset = self:icon(self.graphics, iconName, r.x + 10, r.y + 9, 16) and 34 or 10
-  self:label(self.graphics, label, r.x + offset, r.y + 7, r.w - offset - 10, role or "body", active and colors.fg or colors.muted)
+  self:label(self.graphics, label, r.x + offset, r.y + 7, r.w - offset - 10, role or "body", active and colors.fg or colors.fg_muted)
   if active then self.buttons[#self.buttons + 1] = { bounds = r, click = onClick } end
 end
 
@@ -87,7 +87,7 @@ function Editor:pageAction(r, delta, enabled)
     focused and colors.accent or colors.border, self.rounding)
   local icon = delta < 0 and "chevron_left" or "chevron_right"
   if not self:icon(self.graphics, icon, r.x + (r.w - 16) // 2, r.y + (r.h - 16) // 2, 16,
-      enabled and colors.fg or colors.muted) then
+      enabled and colors.fg or colors.fg_muted) then
     self:label(self.graphics, delta < 0 and "‹" or "›", r.x + 12, r.y + 7, r.w - 12)
   end
   if enabled then

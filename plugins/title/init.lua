@@ -12,7 +12,7 @@ return {
     show_icon = true, show_app_icon = false, max_chars = 60, max_width = 440,
     empty = "", async = false, animate = false,
   },
-  style = { fg = "sec_fg" },
+  style = { fg = "fg_secondary" },
   setup = function(w)
     local icons = w.shell.icons
     local lbl = w:iconLabel({

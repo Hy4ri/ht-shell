@@ -29,7 +29,9 @@ do
   assert(r == g and g == b, "monochrome wallpaper should stay neutral gray, got " .. gray.accent)
   assert(contrast(gray.accent, gray.bg) >= 4.5)
 end
-assert(red.annotation_red == default.annotation_red and red.danger == default.danger)
+assert(red.danger == default.danger and red.success == default.success)
+assert(contrast(red.on_accent, red.accent) >= 4.5, "on_accent must contrast with accent")
+assert(contrast(gray.on_accent, gray.accent) >= 4.5, "gray on_accent must contrast with gray accent")
 assert(not Palette.fromSample("") and not Palette.fromSample(nil))
 
 -- Vivid pop-accent: red nebula ridge over dominant dark blue space picks red.
@@ -96,7 +98,7 @@ for r = 0, 255, 51 do
       for _, bg in ipairs({ theme.bg, theme.surface, theme.hover, theme.pressed, theme.accent_bg }) do
         assert(contrast(theme.fg, bg) >= 4.5)
       end
-      assert(contrast(theme.muted, theme.bg) >= 4.5)
+      assert(contrast(theme.fg_muted, theme.bg) >= 4.5)
       if r ~= g or r ~= b then
         assert(contrast(theme.accent, theme.bg) >= 3.0)
       end

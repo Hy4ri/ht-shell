@@ -65,7 +65,7 @@ function M.font(def, w, h, scale)
 end
 
 function M.widget(ht, parent, def, rect, text, scale)
-  local color = def.id == "date" and colors.sec_fg or colors.fg
+  local color = def.id == "date" and colors.fg_secondary or colors.fg
   local font = ht.font_size(ht.HT_FONT_ABSOLUTE, M.font(def, rect.w, rect.h, scale))
   return M.center(ht, parent, M.label(ht, text, color, font, rect.w, rect.h))
 end
@@ -77,7 +77,7 @@ function M.previewInput(ht, parent, def, logical, rect, placeholder, scale, roun
   local pad = math.floor(8 * scale + 0.5)
   local innerW, innerH = math.max(1, rect.w - 2 * pad), math.max(1, h - math.floor(10 * scale + 0.5))
   local inner = M.center(ht, input, M.inputBox(ht, innerW, innerH, rounding))
-  local label = M.label(ht, placeholder, colors.muted, font, math.max(1, innerW - 2), innerH, ht.HT_FONT_ALIGN_LEFT)
+  local label = M.label(ht, placeholder, colors.fg_muted, font, math.max(1, innerW - 2), innerH, ht.HT_FONT_ALIGN_LEFT)
   label:set_margin(2)
   label:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
   inner:add_child(label)

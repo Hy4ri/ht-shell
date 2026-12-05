@@ -240,17 +240,18 @@ function Screenshot.buildFilename(dir, now, fmt)
   return cleanDir .. "/" .. base .. "-" .. tostring(os.time()) .. ".png"
 end
 
-local INK_MAP = {
-  red = "annotation_red",
-  yellow = "annotation_yellow",
-  green = "annotation_green",
-  blue = "annotation_blue",
-  white = "annotation_white",
-  black = "annotation_black",
+-- Fixed drawing pen inks (intentionally independent of the shell color theme).
+Screenshot.INKS = {
+  red = "#e23c3c",
+  yellow = "#f2c94c",
+  green = "#4cd964",
+  blue = "#4da3ff",
+  white = "#f5f5f5",
+  black = "#141414",
 }
 
 function Screenshot.inkHex(name)
-  return colors[INK_MAP[name]] or colors.annotation_red or colors.accent
+  return Screenshot.INKS[name] or Screenshot.INKS.red
 end
 
 -- ── Monitor metadata helper ─────────────────────────────────────────────────
@@ -375,9 +376,10 @@ local function makeIconButton(ht, opts)
     :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h))
     :commence()
 
+  local iconFg = primary and colors.on_accent or colors.fg
   if opts.dot then
     local d = opts.dot
-    local dotCol = util.hex(ht, colors.fg)
+    local dotCol = util.hex(ht, iconFg)
     local dot = ht.RectangleBuilder.begin()
       :color(function() return dotCol end)
       :border_thickness(0)
@@ -396,12 +398,12 @@ local function makeIconButton(ht, opts)
     row:set_position_mode(ht.HT_POSITION_ABSOLUTE)
     row:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
     for _, name in ipairs(opts.icons) do
-      local el = buildSvgImage(ht, name, colors.fg, px)
+      local el = buildSvgImage(ht, name, iconFg, px)
       if el then row:add_child(el) end
     end
     box:add_child(row)
   elseif opts.icon then
-    local el = buildSvgImage(ht, opts.icon, colors.fg, opts.icon_size or 16)
+    local el = buildSvgImage(ht, opts.icon, iconFg, opts.icon_size or 16)
     if el then
       el:set_position_mode(ht.HT_POSITION_ABSOLUTE)
       el:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)

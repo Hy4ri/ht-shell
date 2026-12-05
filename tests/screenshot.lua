@@ -94,10 +94,10 @@ local p2 = Screenshot.buildFilename(tmpDir, 1700000000)
 assert(p2 ~= p1 and p2:match("%-1%.png$"), "collision appends -1")
 os.remove(p1); os.execute("rmdir " .. tmpDir)
 
--- 6. Ink colors resolve from colors.lua
-eq(Screenshot.inkHex("red"), colors.annotation_red)
-eq(Screenshot.inkHex("blue"), colors.annotation_blue)
-eq(Screenshot.inkHex("unknown"), colors.annotation_red)
+-- 6. Ink colors resolve from fixed Screenshot.INKS (not theme palette)
+eq(Screenshot.inkHex("red"), Screenshot.INKS.red)
+eq(Screenshot.inkHex("blue"), Screenshot.INKS.blue)
+eq(Screenshot.inkHex("unknown"), Screenshot.INKS.red)
 
 -- 7. Config & Settings integration
 local cfg = Config.load("/nonexistent/config.lua")
@@ -119,10 +119,10 @@ if okR and render then
   local iw, ih = render.image_size(src)
   if iw == 16 and ih == 16 then
     local ok, err = render.composite(src, dst, 2, 2, 10, 8, 16, 16, {
-      { kind = "draw", color = colors.annotation_red, size = 2, points = { {3, 3}, {8, 7} } },
-      { kind = "line", color = colors.annotation_yellow, size = 2, x1 = 3, y1 = 8, x2 = 10, y2 = 4 },
-      { kind = "box", color = colors.annotation_green, size = 2, x1 = 4, y1 = 3, x2 = 10, y2 = 9 },
-      { kind = "circle", color = colors.annotation_blue, size = 2, x1 = 4, y1 = 3, x2 = 10, y2 = 9 },
+      { kind = "draw", color = Screenshot.INKS.red, size = 2, points = { {3, 3}, {8, 7} } },
+      { kind = "line", color = Screenshot.INKS.yellow, size = 2, x1 = 3, y1 = 8, x2 = 10, y2 = 4 },
+      { kind = "box", color = Screenshot.INKS.green, size = 2, x1 = 4, y1 = 3, x2 = 10, y2 = 9 },
+      { kind = "circle", color = Screenshot.INKS.blue, size = 2, x1 = 4, y1 = 3, x2 = 10, y2 = 9 },
     })
     assert(ok, "composite failed: " .. tostring(err))
     local ow, oh = assert(render.image_size(dst))

@@ -5,11 +5,11 @@ local function presentation(w, st)
   local custom = w.opts and w.opts.icons
   local opts = w.opts or {}
   if not st.available then
-    return icons.pick(custom, "unavailable", "bluetooth_off"), nil, colors.muted
+    return icons.pick(custom, "unavailable", "bluetooth_off"), nil, colors.fg_muted
   end
   if not st.powered then
     if opts.hide_when_off then return nil end
-    return icons.pick(custom, "off", "bluetooth_off"), nil, colors.muted
+    return icons.pick(custom, "off", "bluetooth_off"), nil, colors.fg_muted
   end
   local connected = st.connected or {}
   if #connected == 1 then
@@ -82,7 +82,7 @@ return {
         local busy = st.busy or {}
         local list = v:scroll({ width = 336, height = 280, gap = 4, nav = true })
         if #paired > 0 then
-          list:text("Paired", { role = "caption", color = colors.muted })
+          list:text("Paired", { role = "caption", color = colors.fg_muted })
           for _, dev in ipairs(paired) do
             local label = dev.name or dev.address or "Device"
             if busy[dev.path] then
@@ -106,7 +106,7 @@ return {
         end
         if #discovered > 0 then
           if #paired > 0 then list:spacer(6) end
-          list:text("Nearby", { role = "caption", color = colors.muted })
+          list:text("Nearby", { role = "caption", color = colors.fg_muted })
           for _, dev in ipairs(discovered) do
             local label = dev.name or dev.address or "Device"
             label = label .. (busy[dev.path] and "  ·  Pairing..." or "  ·  Pair")
@@ -123,7 +123,7 @@ return {
         if #paired == 0 and #discovered == 0 then
           list:text(st.discovering and "Scanning for devices..." or "No devices", {
             role = "caption",
-            color = colors.muted,
+            color = colors.fg_muted,
           })
         end
       end)

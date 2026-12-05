@@ -633,7 +633,7 @@ local function make(ctx, parent, root, extra)
           if okFam and type(fam) == "string" and fam ~= "" then family = fam end
         end
         family = family or (ctx and ctx.defaultFont) or "Sans Serif"
-        local colHex = opts.color or (role == "caption" and colors.muted or colors.fg)
+        local colHex = opts.color or (role == "caption" and colors.fg_muted or colors.fg)
         local col = util.hex(toolkit, colHex)
         local rows, measuredH = fitText(clean, family, fontPt, wrapW, maxLines)
         totalH = measuredH or 0
@@ -695,7 +695,7 @@ local function make(ctx, parent, root, extra)
             renderOpts.clamp = toolkit.vec2(renderOpts.width, lineH)
           end
           if not opts.color and (opts.role == "caption" or opts.role == "muted") then
-            renderOpts.color = colors.sec_fg
+            renderOpts.color = colors.fg_secondary
           end
         end
         if renderOpts.width then
@@ -802,7 +802,7 @@ local function make(ctx, parent, root, extra)
         hover = opts.hover,
         active = opts.active,
         border = opts.border,
-        fg = opts.enabled == false and colors.muted or (opts.fg or opts.color),
+        fg = opts.enabled == false and colors.fg_muted or (opts.fg or opts.color),
         icon = opts.icon,
         icon_desc = opts.icon_desc,
         icon_path = opts.icon_path,
@@ -1240,7 +1240,7 @@ local function make(ctx, parent, root, extra)
       end
       first, last = start, finish
       if not thumb and limit > 1 then
-        local col = util.hex(toolkit, colors.muted)
+        local col = util.hex(toolkit, colors.fg_muted)
         thumbH = math.max(24, math.floor(height * shown / #rows))
         thumb = toolkit.RectangleBuilder.begin()
           :color(function() return col end)
@@ -1872,7 +1872,7 @@ local function make(ctx, parent, root, extra)
               width = 40,
               height = 28,
               bg = selected and colors.accent or colors.surface,
-              fg = selected and colors.fg or colors.fg,
+              fg = selected and colors.on_accent or colors.fg,
               border = isToday and colors.accent or colors.border,
               onClick = function()
                 parts.day = day
@@ -1953,7 +1953,7 @@ local function make(ctx, parent, root, extra)
       local chips = well:row(6)
       local palette = {
         colors.bg, colors.surface, colors.fg, colors.accent,
-        colors.warning, colors.active,
+        colors.success, colors.warning, colors.info,
       }
       for hue = 0, 300, 30 do palette[#palette + 1] = hslHex(hue, 0.72, 0.48) end
       for _, hex in ipairs(palette) do

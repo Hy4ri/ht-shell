@@ -1094,8 +1094,10 @@ local function testColorRoles()
   differs(colors.pressed, colors.hover, "pressed/hover")
   differs(colors.accent_bg, colors.surface, "accent_bg/surface")
   differs(colors.error, colors.accent, "error text/accent chrome")
-  differs(colors.sec_fg, colors.fg, "sec_fg/fg")
-  differs(colors.muted, colors.sec_fg, "muted/sec_fg")
+  differs(colors.fg_secondary, colors.fg, "fg_secondary/fg")
+  differs(colors.fg_muted, colors.fg_secondary, "fg_muted/fg_secondary")
+  differs(colors.on_accent, colors.accent, "on_accent/accent")
+  differs(colors.success, colors.error, "success/error")
 
   -- Enforce: zero hardcoded hex/ht.color literals outside colors.lua (and util.hex),
   -- and every colors.<key> reference must exist in colors.lua.
@@ -1104,7 +1106,9 @@ local function testColorRoles()
     local f = assert(io.open(path, "rb"))
     local src = f:read("*a")
     f:close()
-    assert(not src:match('["\']#%x%x%x+["\']'),
+    local checkSrc = path == "lib/screenshot.lua"
+      and src:gsub("Screenshot%.INKS%s*=%s*%b{}", "") or src
+    assert(not checkSrc:match('["\']#%x%x%x+["\']'),
       "hardcoded hex color in " .. path)
     if path ~= "lib/util.lua" then
       assert(not src:match("ht%.color%("),

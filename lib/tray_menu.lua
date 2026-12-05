@@ -217,7 +217,7 @@ function TrayMenu:render()
   local rowAct = util.hex(ht, colors.pressed)
   local sepCol = util.hex(ht, colors.border)
   local fgNorm = util.hex(ht, colors.fg)
-  local fgMuted = util.hex(ht, colors.muted)
+  local fgMuted = util.hex(ht, colors.fg_muted)
 
   local function addOption(labelText, opts)
     opts = opts or {}

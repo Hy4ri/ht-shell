@@ -21,7 +21,7 @@ local function presentation(w, st)
     if st.error and not st.loading then
       return icons.pick(custom, "error", "cloud"), "!", colors.warning
     end
-    return icons.pick(custom, "loading", "cloud"), "…", colors.muted
+    return icons.pick(custom, "loading", "cloud"), "…", colors.fg_muted
   end
   local cur, parts = st.current, {}
   if opts.show_location and st.location and st.location ~= "" then parts[#parts + 1] = st.location end
@@ -73,21 +73,21 @@ return {
             local day = i == 1 and "Today" or tostring(d.day or d.date or "--")
             local row = forecast:row(6)
             local icon = d.label ~= "Unknown" and CONDITIONS[d.key] or nil
-            if icon then row:icon(icon, { size = 16, color = colors.sec_fg }) end
+            if icon then row:icon(icon, { size = 16, color = colors.fg_secondary }) end
             local line = string.format("%-5s %s / %s", day, hi, lo)
             if d.label and d.label ~= "" and (not icon or d.key == "freezing_rain" or d.label:find("hail", 1, true)) then
               line = line .. "  ·  " .. d.label
             end
             local labelWidth = width - (icon and 22 or 0)
-            row:text(line, { role = "caption", color = i == 1 and colors.muted or nil,
+            row:text(line, { role = "caption", color = i == 1 and colors.fg_muted or nil,
               width = labelWidth, clamp = labelWidth })
           end
         elseif st.loading then
-          stack:text("Loading weather...", { role = "caption", color = colors.muted, clamp = width })
+          stack:text("Loading weather...", { role = "caption", color = colors.fg_muted, clamp = width })
         elseif st.error then
           stack:text(tostring(st.error), { role = "caption", color = colors.warning, clamp = width })
         else
-          stack:text("Weather unavailable", { role = "caption", color = colors.muted, clamp = width })
+          stack:text("Weather unavailable", { role = "caption", color = colors.fg_muted, clamp = width })
         end
       end)
     end,
@@ -138,7 +138,7 @@ return {
         end
         local header = v:split(REFRESH_SIZE, HEADER_GAP)
         local condition = cur and (CONDITIONS[cur.key] or "cloud") or "cloud"
-        header.left:icon(condition, { size = CONDITION_ICON_SIZE, color = colors.sec_fg })
+        header.left:icon(condition, { size = CONDITION_ICON_SIZE, color = colors.fg_secondary })
         local hint = header.left:text(loc, {
           role = "title",
           clamp = CONTENT_WIDTH - CONDITION_ICON_SIZE - REFRESH_SIZE - 2 * HEADER_GAP,
@@ -170,7 +170,7 @@ return {
             meta[#meta + 1] = "Wind " .. wind .. (dir ~= "" and (" " .. dir) or "")
           end
           if #meta > 0 then
-            v:text(table.concat(meta, "  ·  "), { role = "caption", color = colors.muted })
+            v:text(table.concat(meta, "  ·  "), { role = "caption", color = colors.fg_muted })
           end
           local hourly = st.hourly or {}
           local daily = st.daily or {}
@@ -178,7 +178,7 @@ return {
             v:separator()
             local list = v:scroll({ width = CONTENT_WIDTH, height = 240, gap = 4 })
             if #hourly > 0 then
-              list:text("Hourly", { role = "caption", color = colors.muted })
+              list:text("Hourly", { role = "caption", color = colors.fg_muted })
               for i = 1, math.min(#hourly, 6) do
                 local h = hourly[i]
                 local line = string.format("%-6s %s", tostring(h.time or "--:--"), fmtTemp(h.temp_c, st.units))
@@ -191,7 +191,7 @@ return {
             end
             if #daily > 0 then
               if #hourly > 0 then list:spacer(6) end
-              list:text("5-Day Forecast", { role = "caption", color = colors.muted })
+              list:text("5-Day Forecast", { role = "caption", color = colors.fg_muted })
               for _, d in ipairs(daily) do
                 local hi = fmtShort(d.temp_max_c, st.units)
                 local lo = fmtShort(d.temp_min_c, st.units)
@@ -205,11 +205,11 @@ return {
             end
           end
         elseif st.loading then
-          v:text("Loading weather...", { role = "caption", color = colors.muted })
+          v:text("Loading weather...", { role = "caption", color = colors.fg_muted })
         elseif st.error then
           v:text(tostring(st.error), { role = "caption", color = colors.warning })
         else
-          v:text("Weather unavailable", { role = "caption", color = colors.muted })
+          v:text("Weather unavailable", { role = "caption", color = colors.fg_muted })
         end
       end)
     end,

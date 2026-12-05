@@ -44,7 +44,7 @@ local function render(w, st)
         name = "empty",
         data = { action = "panel" },
         padding = w.opts.item_padding,
-        content = w:badge(icons.pick(custom, "music", "music"), empty, { color = colors.muted }),
+        content = w:badge(icons.pick(custom, "music", "music"), empty, { color = colors.fg_muted }),
       })
       local box = w:box(0)
       box:add_child(it.el)
@@ -83,7 +83,7 @@ local function render(w, st)
       padding = w.opts.control_padding,
       content = w:icon(icons.pick(custom, "prev", "prev"), {
         icon_size = 14,
-        color = canPrev and colors.sec_fg or colors.muted,
+        color = canPrev and colors.fg_secondary or colors.fg_muted,
       }),
     }).el)
     box:add_child(w:item({
@@ -92,7 +92,7 @@ local function render(w, st)
       padding = w.opts.control_padding,
       content = w:icon(playGlyph, {
         icon_size = 14,
-        color = playing and colors.fg or colors.sec_fg,
+        color = playing and colors.fg or colors.fg_secondary,
       }),
     }).el)
     box:add_child(w:item({
@@ -101,7 +101,7 @@ local function render(w, st)
       padding = w.opts.control_padding,
       content = w:icon(icons.pick(custom, "next", "next"), {
         icon_size = 14,
-        color = canNext and colors.sec_fg or colors.muted,
+        color = canNext and colors.fg_secondary or colors.fg_muted,
       }),
     }).el)
   end
@@ -111,7 +111,7 @@ local function render(w, st)
     data = { action = "panel" },
     padding = w.opts.item_padding,
     content = w:badge(not showControls and icons.pick(custom, "music", "music") or nil, trackText, {
-      color = playing and colors.fg or colors.muted,
+      color = playing and colors.fg or colors.fg_muted,
     }),
   }).el)
 
@@ -123,7 +123,7 @@ local function desktopMedia(view, shell, _, bounds)
   local width = bounds.content_width
   local transportWidth = math.min(width, 300)
   local sideWidth = (transportWidth - 22) // 3
-  view:text("NOW PLAYING", { role = "caption", color = colors.sec_fg })
+  view:text("NOW PLAYING", { role = "caption", color = colors.fg_secondary })
   local body = view:column({ gap = 8 })
   body:bind(media, function(v, st)
     local p = st.active
@@ -142,7 +142,7 @@ local function desktopMedia(view, shell, _, bounds)
     local function button(label, width, allowed, run)
       transport:button(label, {
         variant = "ghost", width = width, height = 36,
-        font_pt = 11, fg = colors.sec_fg,
+        font_pt = 11, fg = colors.fg_secondary,
         enabled = p.can_control == true and allowed == true,
         onClick = function()
           local current = media.get().active
@@ -268,7 +268,7 @@ return {
         st = st or {}
         local player = st.active or st.player or st.current
         if type(player) ~= "table" or next(player) == nil then
-          v:text("Nothing playing", { role = "caption", color = colors.muted })
+          v:text("Nothing playing", { role = "caption", color = colors.fg_muted })
           for _, p in ipairs(st.players or {}) do
             local pbus = p.bus or p.name
             v:button(p.identity or p.short_name or p.name or "Player", {

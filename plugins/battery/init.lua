@@ -63,11 +63,11 @@ return {
       local width = bounds.content_width
       view:bind(bat, function(v, st)
         local stack = v:column({ gap = 2 })
-        stack:text("POWER", { role = "caption", color = colors.sec_fg, clamp = width })
+        stack:text("POWER", { role = "caption", color = colors.fg_secondary, clamp = width })
         local laptop = (st.laptop and st.laptop[1]) or st.primary
         local peripherals = st.devices or {}
         if not laptop and #peripherals == 0 then
-          v:text("No battery detected", { role = "caption", color = colors.muted, clamp = width })
+          v:text("No battery detected", { role = "caption", color = colors.fg_muted, clamp = width })
           return
         end
         if laptop then
@@ -93,7 +93,7 @@ return {
             line = line .. " (" .. istate .. ")"
           end
           local ilow = item.state ~= "charging" and type(ipct) == "number" and ipct <= 20
-          devices:text(line, { role = "caption", color = ilow and colors.warning or colors.muted, clamp = width })
+          devices:text(line, { role = "caption", color = ilow and colors.warning or colors.fg_muted, clamp = width })
         end
       end)
     end,
@@ -110,7 +110,7 @@ return {
     setup = function(w)
       w:bindIconLabel(w.shell.battery, function(widget, st)
         local dev = (st.laptop and st.laptop[1]) or (st.devices and st.devices[1])
-        if not dev then return widget.shell.icons.battery, nil, colors.muted end
+        if not dev then return widget.shell.icons.battery, nil, colors.fg_muted end
         local symbol, value = presentation(widget, dev)
         local low = dev.state ~= "charging" and (dev.percentage or 0) <= 20
         return symbol, value, low and colors.warning or nil
@@ -127,7 +127,7 @@ return {
         local dev = st.primary or (st.devices and st.devices[1]) or (st.all and st.all[1])
         if not dev then
           v:heading("Battery")
-          v:text("No battery detected", { role = "caption", color = colors.muted })
+          v:text("No battery detected", { role = "caption", color = colors.fg_muted })
           return
         end
         local pct = dev.percent or dev.percentage or st.percent
@@ -149,7 +149,7 @@ return {
             if dur then eta = dur .. " remaining" end
           end
         end
-        if eta then v:text(eta, { role = "caption", color = colors.muted }) end
+        if eta then v:text(eta, { role = "caption", color = colors.fg_muted }) end
         local details = {}
         if type(dev.energy_rate) == "number" and dev.energy_rate > 0.1 then
           details[#details + 1] = string.format("%.1f W", dev.energy_rate)
@@ -158,7 +158,7 @@ return {
           details[#details + 1] = string.format("Health %d%%", math.floor(dev.health + 0.5))
         end
         if #details > 0 then
-          v:text(table.concat(details, "  ·  "), { role = "caption", color = colors.muted })
+          v:text(table.concat(details, "  ·  "), { role = "caption", color = colors.fg_muted })
         end
         local others = {}
         local pool = (st.all and #st.all > 0) and st.all or (st.devices or {})
@@ -169,7 +169,7 @@ return {
         end
         if #others > 0 then
           v:separator()
-          v:text("Devices", { role = "caption", color = colors.muted })
+          v:text("Devices", { role = "caption", color = colors.fg_muted })
           for _, item in ipairs(others) do
             local label = item.name or (bat.formatKind and bat.formatKind(item.kind)) or "Device"
             local ipct = item.percentage
