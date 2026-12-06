@@ -9,11 +9,14 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/ht-bar"
 DOTS_LOCK="$HERE/../../../nix/flake.lock"
 
-# Pin hyprtoolkit a543b335 (includes Dec 1 PR #190 & #192 fixes) on top of hyprtoolkit-lua.
-HYPRTOOLKIT_REV="a543b335fa6fdaf660088af08848ab7bcca3382e"
+# Pin hyprtoolkit main through PR #208 on top of hyprtoolkit-lua.
+HYPRTOOLKIT_REV="0afc048b853c6d8bb94d6e6e1210d654c7d20db2"
+# The Lua flake follows its own hyprgraphics input. Match the toolkit's lock (0.8.0).
+# TODO(hyprtoolkit-lua#11): drop this override once the Lua lock supplies 0.8.0 or newer.
+HYPRGRAPHICS_REV="6ef287d2e389a0e3ad57e90c1fcfdc7fa26007fe"
 
-# Use the system's nixpkgs: the flake's own nixpkgs has an older glibc than the
-# host Mesa in /run/opengl-driver, and GBM init aborts (UPSTREAM.md #8).
+# Use the system's nixpkgs to match the host Mesa in /run/opengl-driver.
+# PR #208 handles GBM startup failures without aborting, but doesn't fix driver compatibility.
 nixpkgs_ref() {
   if [[ -r "$DOTS_LOCK" ]] && command -v jq >/dev/null; then
     local rev
@@ -29,6 +32,7 @@ if [[ "${1:-}" == "--rebuild" || ! -x "$CACHE/result/bin/hyprtoolkit-lua" ]]; th
   nix build --out-link "$CACHE/result" \
     --override-input nixpkgs "$(nixpkgs_ref)" \
     --override-input hyprtoolkit "github:hyprwm/hyprtoolkit/$HYPRTOOLKIT_REV" \
+    --override-input hyprgraphics "github:hyprwm/hyprgraphics/$HYPRGRAPHICS_REV" \
     github:hyprwm/hyprtoolkit-lua
 fi
 

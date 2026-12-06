@@ -298,7 +298,15 @@ local function builder(tag)
     __index = function(_, key)
       return function(_, ...)
         calls[#calls + 1] = { tag = tag, key = key, args = { ... } }
-        if key == "commence" then return element() end
+        if key == "commence" then
+          local el = element()
+          if tag == "ComboboxBuilder" then
+            function el:set_current(index)
+              calls[#calls + 1] = { tag = tag, key = "set_current", args = { index } }
+            end
+          end
+          return el
+        end
         return b
       end
     end,
@@ -385,17 +393,30 @@ do
   assertEq(dragView:clear(), true, "clear succeeds after mouse-up without second onChanged")
 end
 
-local picked
-controls:select({
-  { label = "Speakers", value = "sp" },
-  { label = "Headphones", value = "hp" },
-}, { value = "hp", onChange = function(value, index, label)
-  picked = { value, index, label }
-end })
-last("ComboboxBuilder", "on_changed").args[1]({}, 1)
-assertEq(picked[1], "sp", "select onChange value")
-assertEq(picked[2], 1, "select onChange index")
-assertEq(picked[3], "Speakers", "select onChange label")
+do
+  local owner = Controls.view({ ht = toolkit }, element())
+  local picked, changedCount = nil, 0
+  local select = owner:select({
+    { label = "Speakers", value = "sp" },
+    { label = "Headphones", value = "hp" },
+    { label = "Disconnected", value = "off", disabled = true },
+  }, { value = "hp", onChange = function(value, index, label)
+    changedCount = changedCount + 1
+    picked = { value, index, label }
+    assert(owner:clear(), "select handler can clear its owning view")
+  end })
+  local onChanged = last("ComboboxBuilder", "on_changed").args[1]
+  onChanged({}, 3)
+  assertEq(select.props.value, "hp", "disabled select row preserves value")
+  assertEq(select.props.index, 2, "disabled select row preserves index")
+  assertEq(last("ComboboxBuilder", "set_current").args[1], 2, "disabled row restores native selection")
+  assertEq(changedCount, 0, "disabled select row does not dispatch")
+  onChanged({}, 1)
+  assertEq(changedCount, 1, "valid select row dispatches exactly once")
+  assertEq(picked[1], "sp", "select onChange value")
+  assertEq(picked[2], 1, "select onChange index")
+  assertEq(picked[3], "Speakers", "select onChange label")
+end
 
 local choice
 controls:choice({ "Left", "Right" }, {
