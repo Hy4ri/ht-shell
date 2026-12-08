@@ -366,29 +366,45 @@ end
 local SVG_FILE_LIMIT = 256 * 1024
 local fileCache = {}
 
--- Read a custom SVG file and substitute currentColor with the widget foreground.
+-- Encode the source as an isolated image so its XML, styles, and IDs stay intact.
+local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function digit(n) return alphabet:sub(n + 1, n + 1) end
+local function encodeTriple(s)
+  local a, b, c = s:byte(1, 3)
+  return digit(a >> 2)
+    .. digit(((a & 3) << 4) | ((b or 0) >> 4))
+    .. (b and digit(((b & 15) << 2) | ((c or 0) >> 6)) or "=")
+    .. (c and digit(c & 63) or "=")
+end
+
+-- Use the rendered SVG's alpha as a mask, not its paint values. This keeps
+-- holes, outlines, and opacity without editing the file.
 function M.svgFile(path, color)
   if type(path) ~= "string" or path == "" then return nil end
   local hex = type(color) == "string" and color:match("^#?(%x+)$") or ""
-  local key = path .. ":" .. hex
-  if fileCache[key] ~= nil then return fileCache[key] or nil end
-  local f = io.open(path, "rb")
-  if not f then
-    fileCache[key] = false
-    return nil
+  if #hex ~= 6 and #hex ~= 8 then return nil end
+  local source = fileCache[path]
+  if not source then
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local data = f:read(SVG_FILE_LIMIT + 1)
+    f:close()
+    if not data or #data > SVG_FILE_LIMIT or not data:find("<svg", 1, true) then return nil end
+    local tail = #data % 3
+    local encoded = data:sub(1, #data - tail):gsub("...", encodeTriple)
+    if tail > 0 then encoded = encoded .. encodeTriple(data:sub(-tail)) end
+    source = { encoded = encoded, variants = {} }
+    fileCache[path] = source
   end
-  local data = f:read(SVG_FILE_LIMIT + 1)
-  f:close()
-  if not data or #data == 0 or #data > SVG_FILE_LIMIT or not data:find("<svg", 1, true) then
-    fileCache[key] = false
-    return nil
+  if not source.variants[hex] then
+    local opacity = #hex == 8 and tonumber(hex:sub(7), 16) / 255 or 1
+    source.variants[hex] = ([=[<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<defs><filter id="tint" x="0" y="0" width="100%%" height="100%%" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-color="#%s" flood-opacity="%s"/><feComposite in2="SourceAlpha" operator="in"/>
+</filter></defs><image width="24" height="24" filter="url(#tint)" href="data:image/svg+xml;base64,%s"/>
+</svg>]=]):format(hex:sub(1, 6), tostring(opacity):gsub(",", "."), source.encoded)
   end
-  if #hex == 6 or #hex == 8 then
-    local col = "#" .. hex:sub(1, 6)
-    data = data:gsub("[Cc][Uu][Rr][Rr][Ee][Nn][Tt][Cc][Oo][Ll][Oo][Rr]", col)
-  end
-  fileCache[key] = data
-  return data
+  return source.variants[hex]
 end
 
 return M

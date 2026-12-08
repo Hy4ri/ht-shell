@@ -233,7 +233,11 @@ function Widget:icon(icon, o)
   end
   if icon.file then
     if icon.is_svg then
-      local svg = icons.svgFile(icon.file, resolveColor(o.color) or Palette.resolveVar(self.style.fg)) or icons.svgFile(icon.file, colors.fg)
+      -- Let a widget's chosen text color override the plugin's default tint.
+      local style = self.opts and self.opts.style
+      local tint = Palette.resolveVar(type(style) == "table" and style.fg)
+        or resolveColor(o.color) or Palette.resolveVar(self.style.fg)
+      local svg = icons.svgFile(icon.file, tint) or icons.svgFile(icon.file, colors.fg)
       if svg then
         return ht.ImageBuilder.begin():data(svg):size(size):commence()
       end

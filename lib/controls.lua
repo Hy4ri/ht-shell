@@ -1355,7 +1355,7 @@ local function make(ctx, parent, root, extra)
           return toolkit.ImageBuilder.begin():data(svg):size(absSize(px, px)):commence()
         end)
         if ok and el then add(el); painted = true end
-      elseif icon.file then
+      elseif icon.file and not icon.is_svg then
         local f = io.open(icon.file, "rb")
         if f then
           f:close()

@@ -50,6 +50,14 @@ switch to text and stay clickable. Icons inside opened panels are unchanged.
 For custom bar plugins, use `w:iconOrText(icon, label)` for icon-only buttons,
 or `w:iconLabel()` / `w:badge(icon, value)` for icon-and-text content.
 
+### Import an SVG icon
+
+In **Settings → Widgets**, open the icon picker and use **File** to enter a path
+such as `~/icons/custom.svg`. Imported SVG icons use the widget's **Text color**
+even when the file has its own fills or strokes. Transparent areas stay
+transparent, and the source file is unchanged. PNGs and app artwork keep their
+original colors.
+
 ## Keybinds & CLI Control
 
 Trigger any plugin action from Hyprland keybinds or the terminal using `./ht-ctl.lua`:

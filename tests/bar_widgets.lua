@@ -549,7 +549,7 @@ assert(stage.children[2].icon == desc)
 appTitleW.update({ title = "", class = "" })
 assert(stage.children[2].opacity == 0 and appTitleW.content.sizeSpec[3] == 0)
 
--- Icon catalog, svg:<name>, custom SVG file with currentColor, and Nerd glyphs.
+-- Icon catalog, svg:<name>, alpha-masked custom SVG files, and Nerd glyphs.
 local svgList = icons.svgList()
 local nerdList = icons.nerdList()
 assert(#svgList >= 70, "expected expanded SVG icon catalog")
@@ -565,14 +565,34 @@ assert(icons.resolve("svg:sun") == icons.sun)
 assert(icons.pick({ wifi = "svg:globe" }, "wifi", "wifi") == icons.globe)
 assert(icons.resolve(nerdList[1].glyph) == nerdList[1].glyph)
 
-local tmpSvg = os.tmpname() .. ".svg"
+local tmp = os.tmpname()
+local tmpSvg = tmp .. ".svg"
+assert(os.rename(tmp, tmpSvg))
+local original = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="red" d="M2 2L10 10"/><path fill="blue" d="M2 8h8v8z"/></svg>'
 local f = assert(io.open(tmpSvg, "wb"))
-f:write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke="currentColor" d="M0 0"/></svg>')
+f:write(original)
 f:close()
 local fileIcon = icons.resolve(tmpSvg)
 assert(type(fileIcon) == "table" and fileIcon.file == tmpSvg and fileIcon.is_svg == true)
-local tinted = icons.svgFile(tmpSvg, "#aabbcc")
-assert(tinted and tinted:find('stroke="#aabbcc"', 1, true) and not tinted:find("currentColor", 1, true))
+local tinted = assert(icons.svgFile(tmpSvg, "#aabbcc"))
+assert(tinted:find('flood-color="#aabbcc" flood-opacity="1"', 1, true))
+assert(tinted:find('in2="SourceAlpha" operator="in"', 1, true))
+assert(tinted:find('data:image/svg+xml;base64,', 1, true))
+assert(icons.svgFile(tmpSvg, "#aabbcc") == tinted)
+local faded = assert(icons.svgFile(tmpSvg, "#33445500"))
+assert(tonumber(faded:match('flood%-color="#334455" flood%-opacity="([^"]+)"')) == 0)
+assert(tinted:match("base64,([%w+/=]+)") == faded:match("base64,([%w+/=]+)"))
+assert(icons.svgFile(tmpSvg, "not-a-color") == nil)
+local importedWidget = setmetatable({
+  ctx = { ht = ht }, style = { fg = "fg" }, opts = { style = { fg = "accent" } },
+}, { __index = Widget })
+assert(importedWidget:icon(tmpSvg, { color = colors.warning }).data == icons.svgFile(tmpSvg, colors.accent))
+importedWidget.opts.style = nil
+assert(importedWidget:icon(tmpSvg, { color = colors.warning }).data == icons.svgFile(tmpSvg, colors.warning))
+assert(importedWidget:icon(tmpSvg).data == icons.svgFile(tmpSvg, colors.fg))
+f = assert(io.open(tmpSvg, "rb"))
+assert(f:read("*a") == original)
+f:close()
 os.remove(tmpSvg)
 
 -- The stock laptop battery is one fixed-width icon, even at 0 or 100.
