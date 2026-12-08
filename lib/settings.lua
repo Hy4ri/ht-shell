@@ -281,7 +281,10 @@ local widgetRules = {
   },
   media = {scroll_action = choices("none", "track", "volume"), volume_step = number(0.01, 1, "decimal")},
   brightness = {step = number(1, 100), dim_percent = number(1, 90)},
-  network = {speed_interval = number(100, 60000)},
+}
+local widgetOptionTitles = {
+  show_signal = "Show Wi-Fi signal strength",
+  show_speed = "Show download and upload speeds",
 }
 local placement = choices({"hidden", "Hidden"}, {"start", "Start"}, {"center", "Center"}, {"end", "End"})
 
@@ -441,7 +444,7 @@ local function discover(bind, defaults, basePath, rules)
     else
       local kind = rules[k] or (type(value) == "number" and number(0, 4096))
         or (type(value) == "boolean" and "boolean") or "text"
-      local heading = (basePath == "icons." and "Icon: " or "") .. label(k)
+      local heading = (basePath == "icons." and "Icon: " or "") .. (widgetOptionTitles[k] or label(k))
       if k == "active_extra_padding" and basePath == "" then
         heading = "Active extra padding per side (px; 0 = off)"
       end

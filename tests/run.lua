@@ -198,6 +198,12 @@ local function testSettings()
   eq(model.fieldById[showIconKey].rule, "boolean")
   eq(model.fieldById[showIconKey].base, "true")
   assert(not model.fieldById["widget.launcher.1.options.show_icon"])
+  local networkSignalKey = "widget.network.1.options.show_signal"
+  local networkSpeedKey = "widget.network.1.options.show_speed"
+  eq(model.fieldById[networkSignalKey].title, "Show Wi-Fi signal strength")
+  eq(model.fieldById[networkSignalKey].base, "true")
+  eq(model.fieldById[networkSpeedKey].title, "Show download and upload speeds")
+  eq(model.fieldById[networkSpeedKey].base, "false")
 
   local preview = model.build({["bar.size"] = "38", ["bar.outputs"] = "",
     ["widget.clock.1.section"] = "hidden", ["weather.format_24h"] = "", ["font.family"] = ""})
@@ -233,6 +239,8 @@ local function testSettings()
     ["widget.launcher.1.section"] = "center",
     ["widget.launcher.1.order"] = "1",
     ["widget.network.1.options.icons.wifi"] = "Wi-Fi",
+    [networkSignalKey] = "false",
+    [networkSpeedKey] = "true",
     ["future.setting"] = "kept",
   }
   assert(model.validate(values))
@@ -252,7 +260,8 @@ local function testSettings()
   eq(cfg.layout.center[2].format, "%H:%M")
   eq(cfg.layout.center[2].show_icon, false)
   eq(cfg.layout["end"][1].icons.wifi, "Wi-Fi"); eq(cfg.layout["end"][1].icons.offline, nil) -- nil uses the stock vector icon
-  eq(cfg.layout["end"][1].show_signal, true)
+  eq(cfg.layout["end"][1].show_signal, false)
+  eq(cfg.layout["end"][1].show_speed, true)
 
   local dupPath = os.tmpname()
   os.remove(dupPath)
