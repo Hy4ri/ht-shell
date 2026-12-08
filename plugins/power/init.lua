@@ -12,7 +12,7 @@ return {
   api = 1,
   defaults = { tooltip = "Power menu" },
   setup = function(w)
-    w:setContent(w:icon(w.opts.label or w.shell.icons.power))
+    w:setContent(w:iconOrText(w.opts.label or w.shell.icons.power, "Power"))
   end,
   on = {
     right_click = function(w)

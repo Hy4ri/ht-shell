@@ -68,8 +68,9 @@ assert(require("lib.util").truncate("أبجد", 3) == "أب…")
 
 -- Check the public setup/subscription seam, without a compositor or D-Bus.
 local function pluginWidget(name)
-  local chunk = assert(loadfile("plugins/" .. name .. "/init.lua"))
-  return require("lib.plugin").widgetOf(chunk())
+  local plugin = require("lib.plugin")
+  local dir = "plugins/" .. name
+  return plugin.widgetOf(assert(plugin.loadFile(dir .. "/init.lua", dir)))
 end
 local function reactive(name, service, api, override)
   local mod = pluginWidget(name)
@@ -175,7 +176,9 @@ local powerW = {
     elseif name == "lock" then powerCalls[#powerCalls + 1] = "lock" end
   end,
   bar = { output = "out1", app = {} },
+  iconOrText = Widget.iconOrText,
   icon = function(_, i) return { icon = i } end,
+  text = function(_, value) return { value = value } end,
   setContent = function(self, c) self.content = c end,
 }
 powerMod.setup(powerW)
@@ -183,6 +186,29 @@ assert(powerW.content.icon == icons.power)
 powerMod.on.left_click(powerW)
 powerMod.on.right_click(powerW)
 assert(powerCalls[1] == "toggle:out1" and powerCalls[2] == "lock")
+for name, pair in pairs({
+  launcher = {"apps", "Apps"}, power = {"power", "Power"}, lock = {"lock", "Lock"},
+  control_center = {"sliders", "Controls"}, screenshot = {"camera", "Screenshot"},
+  emoji = {"smile", "Emoji"}, wallpaper = {"picture", "Wallpaper"},
+}) do
+  local mod = pluginWidget(name)
+  powerW.opts = { label = icons[pair[1]] }
+  mod.setup(powerW)
+  assert(powerW.content.icon == icons[pair[1]], name)
+  powerW.opts.show_icon = false
+  mod.setup(powerW)
+  assert(powerW.content.value == pair[2] and not powerW.content.icon, name)
+end
+local trayWidget = setmetatable({
+  opts = {show_icon = false}, ctx = {ht = ht}, style = {fg = colors.fg},
+}, {__index = Widget})
+assert(trayWidget:trayIcon({title = "Example", iconPath = "/tmp/example.svg"}).value == "E")
+local textBt = reactive("bluetooth", "bluetooth", nil, {show_icon = false, hide_when_off = true})
+textBt.update({available = true, powered = true, connected = {}})
+assert(textBt.presentation[2] == "Bluetooth")
+textBt.update({available = true, powered = false})
+assert(textBt.presentation[1] == nil and textBt.presentation[2] == nil)
+
 local shownDisplay
 local bri = reactive("brightness", "brightness", {
   controlDisplay = function() return shownDisplay end,

@@ -4,7 +4,7 @@ return {
   provides = { "lock" },
   defaults = { tooltip = "Lock session" },
   setup = function(w)
-    w:setContent(w:icon(w.opts.label or w.shell.icons.lock))
+    w:setContent(w:iconOrText(w.opts.label or w.shell.icons.lock, "Lock"))
   end,
   on = {
     left_click = function(w)

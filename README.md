@@ -41,6 +41,15 @@ HT_BAR_TRACE=1 ./run.sh        # trace pointer, click, and scroll events
 HT_BAR_CONFIG=./test-config.lua HT_BAR_TRACE=1 ./run.sh   # event playground
 ```
 
+### Hide a bar widget’s icon
+
+In **Settings → Widgets**, select a widget and switch off **Show icon**. In Lua,
+use a layout entry like `{ "launcher", show_icon = false }`. Icon-only buttons
+switch to text and stay clickable. Icons inside opened panels are unchanged.
+
+For custom bar plugins, use `w:iconOrText(icon, label)` for icon-only buttons,
+or `w:iconLabel()` / `w:badge(icon, value)` for icon-and-text content.
+
 ## Keybinds & CLI Control
 
 Trigger any plugin action from Hyprland keybinds or the terminal using `./ht-ctl.lua`:

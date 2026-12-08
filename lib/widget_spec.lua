@@ -2,6 +2,10 @@
 local util = require("lib.util")
 local M = {}
 
+function M.defaults(mod)
+  return util.merge({ show_icon = true }, mod and mod.defaults)
+end
+
 -- Config entries: "name" | { "name", opt = ... }. Inline setup is not a plugin.
 function M.normalize(raw)
   local spec
