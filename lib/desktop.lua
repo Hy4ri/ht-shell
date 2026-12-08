@@ -164,6 +164,9 @@ local function openCard(app, output, spec)
     local textWidth = math.max(1, spec.width - 2 * PAD)
     card.view = Controls.view(app.ctx, body, nil, spec.unframed and textWidth or nil)
     local options = util.merge(spec.options or {})
+    if spec.id == "clock" and app.config.desktop.clock_format ~= nil then
+      options.format = app.config.desktop.clock_format
+    end
     if options.format_24h == nil then options.format_24h = app.ctx.format24h end
     if spec.toggle and options[spec.toggle.key] == nil then
       options[spec.toggle.key] = spec.toggle.default == true

@@ -602,7 +602,7 @@ assert(textBattery.presentation[2] == "9%")
 local clockSeen
 local clockMod = assert(loadfile("plugins/clock/init.lua"))()
 clockMod.setup({
-  shell = { icons = icons },
+  shell = { icons = icons, text = { clock = require("lib.clock_format").text } },
   opts = { icon = "svg:sun", interval = 1000 },
   style = { fg = colors.fg },
   iconLabel = function() return { set = function(_, ic) clockSeen = ic end } end,

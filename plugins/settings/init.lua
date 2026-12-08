@@ -1096,6 +1096,16 @@ local function openWindow(view, shell)
       return
     end
 
+    local placeholder
+    if field.clockDefault then
+      local hourMode = field.clockHourField and fieldValue(prefs, field.clockHourField)
+      if not hourMode or hourMode == "" then hourMode = fieldValue(prefs, "format_24h") end
+      local use24h = field.clock24h
+      if use24h == nil then use24h = hourMode == "true" end
+      local default = field.clockDefault(use24h, field.clockPadded)
+      if raw == "" and state.draft[field.id] == state.saved[field.id] then raw = default end
+      placeholder = default
+    end
     local hasFonts = field.id == "font.family" and type(shell.fonts) == "table"
       and type(shell.fonts.list) == "function"
     local isIcon = field.rule == "icon?"
@@ -1103,7 +1113,7 @@ local function openWindow(view, shell)
       width = (hasFonts or isIcon) and (CTRL_W - 84) or CTRL_W,
       height = 34,
       value = tostring(raw),
-      placeholder = field.rule == "list" and "All monitors"
+      placeholder = placeholder or (field.rule == "list" and "All monitors")
         or (hasFonts and "Default (Sans Serif)"
         or (isIcon and "Default icon" or "Default")),
       onChange = function(txt)

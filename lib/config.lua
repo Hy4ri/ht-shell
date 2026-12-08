@@ -17,6 +17,7 @@ local M = {}
 local function defaults()
   return {
     desktop = { widgets = {} },
+    control_center = {},
     rounding = theme.DEFAULT,  -- the one corner radius used everywhere
     bar = {
       position = "top",        -- top | bottom | left | right

@@ -190,8 +190,7 @@ return {
       local date = dial:text("", { role = "caption", clamp = width, color = colors.fg })
       view:every(1000, function()
         local now = os.time()
-        time:set(opts.format and os.date(opts.format, now)
-          or shell.text.formatClock(os.date("%H:%M", now), opts.format_24h))
+        time:set(shell.text.clock(opts.format, opts.format_24h, false, now))
         date:set(os.date(opts.date_format or "%A, %d %B", now))
       end, true)
     end,
@@ -253,11 +252,10 @@ return {
   setup = function(w)
     local icons = w.shell.icons
     local use24h = w.ctx and w.ctx.format24h == true
-    local fmt = w.opts.format or (use24h and "%H:%M" or "%I:%M %p")
     local lbl = w:iconLabel({ color = colors.fg_secondary, text_color = w.style.fg })
     local symbol = (icons.resolve and icons.resolve(w.opts.icon, icons.clock)) or (w.opts.icon or icons.clock)
     w:every(w.opts.interval, function()
-      lbl:set(symbol, os.date(fmt))
+      lbl:set(symbol, w.shell.text.clock(w.opts.format, use24h, true))
       if w.tip then w:tip(os.date("%A %d %B %Y")) end
     end, true)
   end,

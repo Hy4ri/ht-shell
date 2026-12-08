@@ -1,4 +1,5 @@
 -- Host service calls. Plugins use these. init and configure stay on the host.
+local ClockFormat = require("lib.clock_format")
 local M = {}
 
 local SERVICES = {
@@ -32,6 +33,7 @@ function M.open()
   shell.text = utilOk and {
     truncate = util.truncate,
     formatClock = util.formatClock,
+    clock = ClockFormat.text,
   } or {}
   return shell
 end
@@ -45,6 +47,10 @@ function M.bind(shell, app)
     openId = function() return app.panel.openId end,
     isOpen = function(id) return app.panel:isOpen(id) end,
   }
+  shell.controlCenterTime = function()
+    local cfg = app.config
+    return ClockFormat.text(cfg.control_center and cfg.control_center.clock_format, cfg.format_24h)
+  end
   shell.lock = function() return app:requestLock() end
   shell.editLockScreen = function(output) if app.lockScreen then app.lockScreen:toggleEdit(output) end end
   shell.screenshot = {

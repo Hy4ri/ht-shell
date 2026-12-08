@@ -622,6 +622,7 @@ do
 
   local mockShell = {
     icons = require("lib.bar_icons"),
+    controlCenterTime = function() return "9:05 AM" end,
     panel = {
       toggle = function(id) toggledPanel = id; openId = id end,
       close = function() openId = nil end,

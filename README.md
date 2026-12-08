@@ -71,6 +71,10 @@ For headless screenshots (no `grim` or `slurp` needed):
 HT_SCREENSHOT_MODE=focused HT_SCREENSHOT_COPY=1 ./plugins/screenshot/screenshot.lua
 ```
 
+## Clock formats
+
+Settings shows the active format in each clock’s editable field. Edit bar clocks individually under **Bar & Widgets → Widget settings**, the desktop and Control Center clocks under **Bar & Widgets → Other clocks**, and the lock clock under **Power & Lock → Lock screen**. Use `%H:%M:%S` for 24-hour time with seconds or `%-I:%M %p` for 12-hour time without a leading zero. Clear a field and save to use its 12- or 24-hour default again.
+
 ## Documentation
 
 Detailed configuration, feature guides, and plugin authoring docs live in the **[ht-shell Wiki](https://github.com/Hy4ri/ht-shell/wiki)**:
