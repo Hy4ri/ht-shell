@@ -9,6 +9,8 @@
 --   { "clock", on = { scroll_up = function(w, ev) ... end } }
 -- An inline setup function is ignored. Put a one-off UI in plugins/<id>/.
 --
+-- Hide icons per bar widget: { "clock", show_icon = false }.
+-- Icon-only buttons use text instead, so they remain clickable.
 -- Per-widget layout/look: padding, width (fixed length), align ("left"|"center"|"right"),
 -- tooltip, style = { bg, hover, active, selected, fg } (color var names from colors.lua), outputs = { "eDP-1" }.
 --

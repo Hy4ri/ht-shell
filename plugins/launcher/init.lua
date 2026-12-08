@@ -23,7 +23,7 @@ return {
   api = 1,
   defaults = { tooltip = "App launcher" },
   setup = function(w)
-    w:setContent(w:icon(w.opts.label or w.shell.icons.apps))
+    w:setContent(w:iconOrText(w.opts.label or w.shell.icons.apps, "Apps"))
   end,
   on = {
     right_click = function(w) w:action("rescan") end,

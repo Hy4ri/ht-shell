@@ -81,7 +81,7 @@ local function render(w, st)
       name = "prev",
       data = { action = "prev" },
       padding = w.opts.control_padding,
-      content = w:icon(icons.pick(custom, "prev", "prev"), {
+      content = w:iconOrText(icons.pick(custom, "prev", "prev"), "Prev", {
         icon_size = 14,
         color = canPrev and colors.fg_secondary or colors.fg_muted,
       }),
@@ -90,7 +90,7 @@ local function render(w, st)
       name = "play_pause",
       data = { action = "play_pause" },
       padding = w.opts.control_padding,
-      content = w:icon(playGlyph, {
+      content = w:iconOrText(playGlyph, playing and "Pause" or "Play", {
         icon_size = 14,
         color = playing and colors.fg or colors.fg_secondary,
       }),
@@ -99,7 +99,7 @@ local function render(w, st)
       name = "next",
       data = { action = "next" },
       padding = w.opts.control_padding,
-      content = w:icon(icons.pick(custom, "next", "next"), {
+      content = w:iconOrText(icons.pick(custom, "next", "next"), "Next", {
         icon_size = 14,
         color = canNext and colors.fg_secondary or colors.fg_muted,
       }),

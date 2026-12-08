@@ -197,13 +197,20 @@ local function testSettings()
   local showIconKey = "widget.clock.1.options.show_icon"
   eq(model.fieldById[showIconKey].rule, "boolean")
   eq(model.fieldById[showIconKey].base, "true")
-  assert(not model.fieldById["widget.launcher.1.options.show_icon"])
   local networkSignalKey = "widget.network.1.options.show_signal"
   local networkSpeedKey = "widget.network.1.options.show_speed"
   eq(model.fieldById[networkSignalKey].title, "Show Wi-Fi signal strength")
   eq(model.fieldById[networkSignalKey].base, "true")
   eq(model.fieldById[networkSpeedKey].title, "Show download and upload speeds")
   eq(model.fieldById[networkSpeedKey].base, "false")
+  for _, item in ipairs(model.catalog) do
+    local field = assert(model.fieldById["widget." .. item[1] .. ".1.options.show_icon"], item[1])
+    eq(field.rule, "boolean"); eq(field.base, "true")
+  end
+  local custom = Settings.model({layout = {start = {"custom_widget"}}}, nil, {
+    order = {"custom_widget"}, byId = {custom_widget = {widget = {defaults = {show_icon = false}}}},
+  })
+  eq(custom.fieldById["widget.custom_widget.1.options.show_icon"].base, "false")
 
   local preview = model.build({["bar.size"] = "38", ["bar.outputs"] = "",
     ["widget.clock.1.section"] = "hidden", ["weather.format_24h"] = "", ["font.family"] = ""})
@@ -238,6 +245,7 @@ local function testSettings()
     ["widget.clock.2.section"] = "hidden",
     ["widget.launcher.1.section"] = "center",
     ["widget.launcher.1.order"] = "1",
+    ["widget.launcher.1.options.show_icon"] = "false",
     ["widget.network.1.options.icons.wifi"] = "Wi-Fi",
     [networkSignalKey] = "false",
     [networkSpeedKey] = "true",
@@ -255,7 +263,8 @@ local function testSettings()
   eq(cfg.weather.format_24h, true); eq(cfg.weather.units, "imperial"); eq(cfg.prayers.school, 0)
   eq(cfg.font.family, "DejaVu Sans Mono")
   eq(#cfg.layout.start, 1); eq(cfg.layout.start[1].name, "inline")
-  eq(#cfg.layout.center, 2); eq(cfg.layout.center[1], "launcher")
+  eq(#cfg.layout.center, 2); eq(cfg.layout.center[1][1], "launcher")
+  eq(cfg.layout.center[1].show_icon, false)
   eq(cfg.layout.center[2].on.left_click(), "custom")
   eq(cfg.layout.center[2].format, "%H:%M")
   eq(cfg.layout.center[2].show_icon, false)

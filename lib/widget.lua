@@ -14,6 +14,7 @@ local icons = require("lib.bar_icons")
 local colors = require("colors")
 local Palette = require("lib.palette")
 local Target = require("lib.target")
+local WidgetSpec = require("lib.widget_spec")
 local util = require("lib.util")
 
 local function resolveColor(val)
@@ -26,7 +27,7 @@ Widget.__index = Widget
 
 -- bar: the owning bar; spec: normalized config entry; mod: widget module
 function Widget.new(bar, spec, mod)
-  local opts = util.merge(mod.defaults, spec)
+  local opts = util.merge(WidgetSpec.defaults(mod), spec)
   local handlers = {}
   if spec.on then handlers[#handlers + 1] = spec.on end
   if mod.on then handlers[#handlers + 1] = mod.on end
@@ -82,6 +83,10 @@ function Widget:tip(text)
 end
 
 function Widget:trayIcon(it)
+  local function textFallback()
+    return self:text(((it.title or it.id or "?"):match("%w") or "?"):upper(), { color = colors.fg })
+  end
+  if self.opts.show_icon == false then return textFallback() end
   local ht = self.ctx.ht
   local px = self.opts.icon_size or 16
   local sz = ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px, px)
@@ -103,7 +108,7 @@ function Widget:trayIcon(it)
     img:set_position_flag(self.vertical and ht.HT_POSITION_FLAG_HCENTER or ht.HT_POSITION_FLAG_VCENTER, true)
     return img
   end
-  return self:text(((it.title or it.id or "?"):match("%w") or "?"):upper(), { color = colors.fg })
+  return textFallback()
 end
 
 function Widget:action(name, ...)
@@ -312,13 +317,19 @@ local function stageBadge(self, glyph, value, o)
   return slot, txt
 end
 
--- Filter the optional leading icon, not standalone icons used as controls.
-local function showLabelIcon(self)
+-- Raw w:icon() is a rendering primitive. Bar presentation helpers opt in.
+local function showIcon(self)
   return not self.opts or self.opts.show_icon ~= false
 end
 
+-- Icon-only buttons keep a readable, clickable label in text-only mode.
+function Widget:iconOrText(icon, value, o)
+  if not showIcon(self) then return self:text(value, o) end
+  return self:icon(icon, o)
+end
+
 local function labelIcon(self, icon)
-  if not showLabelIcon(self) then return nil end
+  if not showIcon(self) then return nil end
   return icon ~= "" and icon or nil
 end
 
@@ -372,7 +383,7 @@ local function fixedIconLabel(self, o)
   local slotW = shrink and 0 or maxW
   local iconPx = o.icon_size or 16
   local gap = 4
-  local iconSpace = showLabelIcon(self) and (iconPx + gap) or 0
+  local iconSpace = showIcon(self) and (iconPx + gap) or 0
   local halfIcon = math.floor(iconSpace / 2)
   local glyphShift = iconSpace - halfIcon - math.floor(iconPx / 2)
   local align = o.align or (self.opts and self.opts.align) or "center"
@@ -522,7 +533,7 @@ function Widget:iconLabel(o)
   local fixed = o.fixed_width and o.fixed_width > 0
   -- Text-only labels can size naturally. A measured stage is only needed
   -- for the icon/text pair or when the caller requests a fixed-width slot.
-  if not self.vertical and ht and ht.NullBuilder and (showLabelIcon(self) or fixed) then
+  if not self.vertical and ht and ht.NullBuilder and (showIcon(self) or fixed) then
     return fixedIconLabel(self, o)
   end
   local currentIcon, currentValue, currentColor, text
@@ -557,6 +568,10 @@ function Widget:bindIconLabel(service, render, o)
   self.data.lbl = lbl
   self:subscribe(service, function(w, st)
     local icon, value, color, selected, tip = render(w, st)
+    if not showIcon(w) and icon and icon ~= "" and (not value or value == "") then
+      value = (w.opts and w.opts.tooltip) or w.name
+      if value == "" then value = w.name end
+    end
     lbl:set(icon, value, color)
     if selected ~= nil and w.setSelected then w:setSelected(selected == true) end
     if tip ~= nil and w.tip then w:tip(tip) end

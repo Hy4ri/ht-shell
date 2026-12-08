@@ -8,6 +8,7 @@ local Shortcuts = require("plugins.control_center.shortcuts")
 local Palette = require("lib.palette")
 local ScreenPosition = require("lib.screen_position")
 local OverlayOutputs = require("lib.overlay_outputs")
+local WidgetSpec = require("lib.widget_spec")
 local M = {}
 local sections = { "start", "center", "end" }
 local widgets = {
@@ -16,12 +17,10 @@ local widgets = {
   {"github", "GitHub notifications"}, {"idle", "Idle"},
   {"launcher", "App launcher"}, {"lock", "Lock screen"}, {"media", "Media"},
   {"network", "Network"}, {"nightlight", "Night light"}, {"notifications", "Notifications"},
-  {"power", "Power menu"}, {"prayers", "Prayer times"}, {"screenshot", "Screenshot"}, {"title", "Window title"}, {"tray", "System tray"},
+  {"power", "Power menu"}, {"power_profiles", "Power profiles"}, {"prayers", "Prayer times"}, {"screenshot", "Screenshot"}, {"title", "Window title"}, {"tray", "System tray"},
   {"volume", "Volume"}, {"wallpaper", "Wallpaper"}, {"weather", "Weather"},
   {"workspaces", "Workspaces"},
 }
-local widgetNames = {}
-for _, item in ipairs(widgets) do widgetNames[item[1]] = item[2] end
 
 local widgetPanels = {
   battery = {"toggleBattery", "Battery status"}, bluetooth = {"toggleBluetooth", "Bluetooth controls"},
@@ -504,11 +503,22 @@ end
 -- Build bindings from the underlying Lua layout, not the rearranged layout. This
 -- lets a hidden/moved instance retain its original Lua options and callbacks.
 function M.model(config, values, plugins, selection)
+  local catalog, widgetNames = {}, {}
+  for _, item in ipairs(widgets) do
+    catalog[#catalog + 1], widgetNames[item[1]] = item, item[2]
+  end
+  local loadedWidgets = plugins and plugins.byId or {}
+  for _, id in ipairs(plugins and plugins.order or {}) do
+    if loadedWidgets[id] and loadedWidgets[id].widget and not widgetNames[id] then
+      local title = label(id)
+      catalog[#catalog + 1], widgetNames[id] = {id, title}, title
+    end
+  end
   local model = {
     groups = {Bar = {}, Widgets = {}, Shell = {}},
     fields = {},
     fieldById = {},
-    catalog = widgets,
+    catalog = catalog,
     colorVars = Palette.vars,
   }
   local positions = group(model, "Bar", "Widget positions",
@@ -587,7 +597,7 @@ function M.model(config, values, plugins, selection)
       for i, raw in ipairs(list) do entry(raw, section, i) end
     end
   end
-  for _, item in ipairs(widgets) do
+  for _, item in ipairs(catalog) do
     if not seen[item[1]] then entry(item[1], "hidden", 999) end
   end
   -- Copies added in settings are not in config.lua. A placed section key is the
@@ -595,7 +605,7 @@ function M.model(config, values, plugins, selection)
   if type(values) == "table" then
     local pending = {}
     for key, raw in pairs(values) do
-      local name, idx = key:match("^widget%.(%a%w*)%.(%d+)%.section$")
+      local name, idx = key:match("^widget%.([%w_-]+)%.(%d+)%.section$")
       idx = tonumber(idx)
       if name and widgetNames[name] and idx and idx > (seen[name] or 0)
           and (raw == "start" or raw == "center" or raw == "end") then
@@ -619,6 +629,7 @@ function M.model(config, values, plugins, selection)
   end
   table.sort(sorted, function(a, b)
     if a.name == b.name then return a.idx < b.idx end
+    if widgetNames[a.name] == widgetNames[b.name] then return a.name < b.name end
     return widgetNames[a.name] < widgetNames[b.name]
   end)
 
@@ -645,8 +656,9 @@ function M.model(config, values, plugins, selection)
     bindPlacement(e, g, prefix)
     local Plugin = require("lib.plugin")
     local dir = "plugins/" .. e.name
-    local mod = Plugin.widgetOf(Plugin.loadFile(dir .. "/init.lua", dir))
-    e.defaults = mod and mod.defaults or {}
+    local loaded = loadedWidgets[e.name]
+    local mod = loaded and loaded.widget or Plugin.widgetOf(Plugin.loadFile(dir .. "/init.lua", dir))
+    e.defaults = WidgetSpec.defaults(mod)
     local function bindOption(d, path, fallback, mergeNested)
       local p = path .. d[1]
       local value = get(e.spec, p)

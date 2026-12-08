@@ -4,15 +4,7 @@ return {
   widget = {
     defaults = { tooltip = "Emoji picker" },
     setup = function(w)
-      local icons = w.shell.icons
-      local label = (w.opts and w.opts.label) or icons.smile
-      if w.icon then
-        w:setContent(w:icon(label))
-      else
-        w.data = {}
-        w.data.lbl = w:iconLabel()
-        w.data.lbl:set(label)
-      end
+      w:setContent(w:iconOrText(w.opts.label or w.shell.icons.smile, "Emoji"))
     end,
     on = {
       right_click = function(w) w:action("copy_last") end,

@@ -1060,7 +1060,7 @@ return {
   widget = {
     defaults = { tooltip = "Control Center" },
     setup = function(w)
-      w:setContent(w:icon(w.opts.label or w.shell.icons.sliders))
+      w:setContent(w:iconOrText(w.opts.label or w.shell.icons.sliders, "Controls"))
     end,
   },
   actions = {

@@ -8,15 +8,7 @@ return {
   widget = {
     defaults = { tooltip = "Wallpaper picker" },
     setup = function(w)
-      local icons = w.shell.icons
-      local label = (w.opts and w.opts.label) or icons.picture
-      if w.icon then
-        w:setContent(w:icon(label))
-      else
-        w.data = {}
-        w.data.lbl = w:iconLabel()
-        w.data.lbl:set(label)
-      end
+      w:setContent(w:iconOrText(w.opts.label or w.shell.icons.picture, "Wallpaper"))
     end,
     on = {
       right_click = function(w) w:action("random") end,

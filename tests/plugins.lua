@@ -989,7 +989,9 @@ do
     clearItems = function() items = {} end,
     box = function() return { add_child = function() end } end,
     badge = function(_, _, text) return text end,
+    iconOrText = require("lib.widget").iconOrText,
     icon = function(_, glyph) return glyph end,
+    text = function(_, value) return value end,
     item = function(_, item) items[#items + 1] = item; return { el = item } end,
     setContent = function() end,
     action = function(_, name) toggled = name end,
@@ -1004,6 +1006,14 @@ do
   widget.opts.show_controls = true
   mediaPlugin.widget.setup(widget)
   assertEq(#items, 4, "media bar still supports explicitly enabling transport buttons")
+  assertEq(items[2].content, "pause", "transport uses icons by default")
+  widget.opts.show_icon = false
+  mediaPlugin.widget.setup(widget)
+  assertEq(items[1].content, "Prev", "previous becomes text")
+  assertEq(items[2].content, "Pause", "pause becomes text")
+  assertEq(items[3].content, "Next", "next becomes text")
+  mediaPlugin.widget.on.left_click(widget, { item = items[2] })
+  assertEq(pauseCalls, 2, "text transport remains clickable")
 
   local mNoCtrlView = Controls.view({}, nil)
   mediaPlugin.panel.open(mNoCtrlView, {
@@ -1016,7 +1026,7 @@ do
   local pause = findIcon(mNoCtrlView, "pause")
   assert(pause, "media panel retains Pause with bar controls off")
   pause.props.onClick()
-  assertEq(pauseCalls, 2, "media panel Pause still toggles playback")
+  assertEq(pauseCalls, 3, "media panel Pause still toggles playback")
   assert(findIcon(mNoCtrlView, "next"), "media panel retains Next with bar controls off")
 
   -- Media panel empty state omits transport buttons
