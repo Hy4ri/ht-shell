@@ -1,5 +1,6 @@
 -- The settings window edits typed overrides, never the user's executable Lua.
 local util = require("lib.util")
+local ClockFormat = require("lib.clock_format")
 local Font = require("lib.font")
 local barIcons = require("lib.bar_icons")
 local Rotation = require("lib.wallpaper_rotation")
@@ -136,7 +137,9 @@ local shell = {
     field("lock_before_sleep", "boolean", "Lock before sleep"),
   }, nil, "togglePower", "Power menu"},
   {"Lock screen", "lock", {
-    field("format_24h", inherit, "Clock format"), field("show_date", "boolean", "Show date in default layout"),
+    field("format_24h", inherit, "Clock format"),
+    field("clock_format", "clock-format?", "Time format"),
+    field("show_date", "boolean", "Show date in default layout"),
     field("date_format", "date"),
     field("clock_size", number(10, 200)), field("date_size", number(8, 96)), field("placeholder", "text"),
     field("input_width", number(120, 900)), field("input_height", number(24, 100)),
@@ -268,7 +271,7 @@ local widgetRules = {
   wallpaper = {label = "icon?"},
   control_center = {label = "icon?"},
   notifications = {label = "icon?", dnd_label = "icon?"},
-  clock = {icon = "icon?", format = "date?", interval = number(100, 86400000)},
+  clock = {icon = "icon?", format = "clock-format?", interval = number(100, 86400000)},
   title = {icon = "icon?"},
   workspaces = {active_extra_padding = number(0, 64)},
   prayers = {icon = "icon?", loading_text = "text?", error_text = "text?"},
@@ -356,6 +359,9 @@ local function parse(rule, raw)
     local h, m = raw:match("^(%d%d):(%d%d)$")
     if h and tonumber(h) < 24 and tonumber(m) < 60 then return true, raw end
     return false, nil, "Enter a time between 00:00 and 23:59."
+  elseif rule == "clock-format" then
+    if ClockFormat.valid(raw) then return true, raw end
+    return false, nil, "Invalid clock format. Use strftime codes such as %H:%M."
   elseif rule == "date" then
     if pcall(os.date, raw) then return true, raw end
     return false, nil, "Invalid strftime format."
@@ -411,6 +417,7 @@ local function add(model, g, id, definition, value, apply)
   local base = rule == "idle-triggers" and IdleSchedule.encode(value or {}) or encode(value)
   local f = {
     id = id, title = title, rule = rule, base = base, apply = apply,
+    clockDefault = rule == "clock-format?" and ClockFormat.default or nil,
     category = g.category, group = g.title,
     where = g.category .. " / " .. g.title .. " / " .. title,
   }
@@ -444,7 +451,9 @@ local function discover(bind, defaults, basePath, rules)
       local kind = rules[k] or (type(value) == "number" and number(0, 4096))
         or (type(value) == "boolean" and "boolean") or "text"
       local heading = (basePath == "icons." and "Icon: " or "") .. (widgetOptionTitles[k] or label(k))
-      if k == "active_extra_padding" and basePath == "" then
+      if kind == "clock-format?" then
+        heading = "Time format"
+      elseif k == "active_extra_padding" and basePath == "" then
         heading = "Active extra padding per side (px; 0 = off)"
       end
       if basePath == "" and kind == "icon?" then
@@ -531,11 +540,31 @@ function M.model(config, values, plugins, selection)
   for _, g in ipairs(shell) do
     local section = group(model, "Shell", g[1], g[4], g[5], g[6])
     bindings(model, section, config, g[3], "", g[2] == "" and "" or g[2] .. ".")
+    if g[2] == "lock" then
+      model.fieldById["lock.clock_format"].clockHourField = "lock.format_24h"
+    end
     if g[2] == "idle" then
       section.idleEditor = true
       bindings(model, section, config, {field("triggers", "idle-triggers", "Triggers")}, "", "idle.")
     end
   end
+
+  local clocks = group(model, "Bar", "Other clocks",
+    "Use strftime codes. Clear to use the default.")
+  local desktopOpts = {}
+  local desktopWidgets = config.desktop and config.desktop.widgets
+  for _, entry in ipairs(type(desktopWidgets) == "table" and desktopWidgets or {}) do
+    if entry == "clock" or (type(entry) == "table" and entry[1] == "clock") then
+      if type(entry) == "table" and type(entry.options) == "table" then desktopOpts = entry.options end
+      break
+    end
+  end
+  local desktopClock = add(model, clocks, "desktop.clock_format",
+    field("clock_format", "clock-format?", "Desktop time format"), get(config, "desktop.clock_format") or desktopOpts.format,
+    function(v) set(config, "desktop.clock_format", v or "") end)
+  if desktopOpts.format_24h ~= nil then desktopClock.clock24h = desktopOpts.format_24h == true end
+  bindings(model, clocks, config, {field("clock_format", "clock-format?", "Control Center time")},
+    "", "control_center.")
 
   selection = selection or Palette.selection(values or {}, nil, {})
   local palette = group(model, "Shell", "Colors",
@@ -674,7 +703,10 @@ function M.model(config, values, plugins, selection)
         e.raw = e.spec; layoutEdited = true
       end)
     end
-    discover(function(d, path) bindOption(d, path, e.defaults, true) end,
+    discover(function(d, path)
+      local f = bindOption(d, path, e.defaults, true)
+      if d[2] == "clock-format?" then f.clockPadded = true end
+    end,
       e.defaults, "", widgetRules[e.name] or {})
     local clickRule = clickActionRule(mod, e.name)
     for _, ev in ipairs(clickEvents) do

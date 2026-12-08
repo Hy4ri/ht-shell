@@ -1,4 +1,5 @@
 -- Wayland ext-session-lock-v1 surfaces and the unlocked lock layout editor.
+local ClockFormat = require("lib.clock_format")
 local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
@@ -125,7 +126,7 @@ end
 
 function LockScreen:widgetText(id)
   if id == "clock" then
-    return util.formatClock(os.date("%H:%M"), self:use24h())
+    return ClockFormat.text(self:cfg().clock_format, self:use24h())
   elseif id == "date" then
     local format = self:cfg().date_format
     if format then

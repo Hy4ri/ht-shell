@@ -33,23 +33,6 @@ local function safeGet(svc)
   return {}
 end
 
-local function use24h(shell)
-  if shell.preferences then
-    local ok, prefs = pcall(shell.preferences)
-    if ok and prefs and prefs.fieldById and prefs.fieldById.format_24h then
-      local val = prefs.fieldById.format_24h.base
-      if val == "true" or val == true then return true end
-      if val == "false" or val == false then return false end
-    end
-  end
-  return false
-end
-
-local function formatTime(is24h)
-  if is24h then return os.date("%H:%M") end
-  return (os.date("%I:%M %p"):gsub("^0", ""))
-end
-
 local function maxVolumePct(audio)
   local m = audio and audio.maxVolume and audio.maxVolume()
   if type(m) ~= "number" or m <= 0 then return 150 end
@@ -59,7 +42,7 @@ end
 
 local function sidebarMeta(shell, id, port)
   if id == "main" then
-    return formatTime(use24h(shell))
+    return shell.controlCenterTime()
   elseif id == "bluetooth" then
     local st = safeGet(shell.bluetooth)
     if not st.available then return "N/A" end
@@ -260,8 +243,7 @@ local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel,
 end
 
 local function paintMain(pane, shell, port, ids, openShortcutPanel, hint)
-  local is24h = use24h(shell)
-  local timeStr = formatTime(is24h)
+  local timeStr = shell.controlCenterTime()
   local dateStr = os.date("%A, %d %B %Y")
 
   -- Date & Time header

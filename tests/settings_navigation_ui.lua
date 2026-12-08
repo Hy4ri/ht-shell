@@ -3,7 +3,11 @@ local plugin = assert(loadfile("plugins/settings/init.lua"))()
 local configPath, prefsPath = os.tmpname(), os.tmpname()
 os.remove(prefsPath)
 local file = assert(io.open(configPath, "w"))
-assert(file:write([[return {layout = {start = {"clock", "clock"}, center = {}, ["end"] = {}}}]]))
+assert(file:write([[return {
+  layout = {start = {{"clock", format = "%H:%M"}, "clock"}, center = {}, ["end"] = {}},
+  desktop = {widgets = {{"clock", options = {format = "%H.%M"}}}},
+  lock = {format_24h = true},
+}]]))
 assert(file:close())
 local _, prefs = Config.load(configPath, prefsPath)
 os.remove(configPath)
@@ -59,8 +63,18 @@ click("Edit widget")
 assert(texts["Clock (2)"])
 local field = assert(prefs.fieldById["widget.clock.2.options.format"])
 local formatInput
-for _, input in ipairs(inputs) do if input.value == field.base then formatInput = input; break end end
+for _, input in ipairs(inputs) do if input.value == "%I:%M %p" then formatInput = input; break end end
 assert(formatInput).onChange("%H:%M:%S")
+local function textbox(value)
+  for _, input in ipairs(inputs) do if input.value == value then return input end end
+  error("missing editable value: " .. value)
+end
+click("Other clocks")
+textbox("%H.%M").onChange("%-I:%M:%S %p")
+textbox("%-I:%M %p").onChange("%H:%M")
+click("Power & Lock")
+click("Lock screen")
+textbox("%H:%M").onChange("%I:%M %p")
 click("Search settings…")
 assert(inputs[#inputs].placeholder == "Search by setting or page")
 inputs[#inputs].onChange("wallpaper rotation")
@@ -71,6 +85,18 @@ assert(reveal.form == forms[#forms] and reveal.row == 4, "search must reveal the
 assert(not saved, "navigation must not save the draft")
 click("Save")
 assert(saved[field.id] == "%H:%M:%S" and not saved["widget.clock.1.options.format"])
+assert(saved["desktop.clock_format"] == "%-I:%M:%S %p")
+assert(saved["lock.clock_format"] == "%I:%M %p")
+assert(saved["control_center.clock_format"] == "%H:%M")
+local nextConfig = prefs.build(saved)
+assert(nextConfig.desktop.clock_format == saved["desktop.clock_format"])
+assert(nextConfig.lock.clock_format == saved["lock.clock_format"])
+assert(nextConfig.control_center.clock_format == saved["control_center.clock_format"])
+assert(nextConfig.layout.start[1].format == "%H:%M" and nextConfig.layout.start[2].format == saved[field.id])
+assert(not prefs.validate({[field.id] = "%Q"}))
+local resetConfig = prefs.build({["desktop.clock_format"] = "", ["lock.clock_format"] = "", [field.id] = ""})
+assert(resetConfig.desktop.clock_format == "" and resetConfig.lock.clock_format == nil)
+assert(resetConfig.layout.start[2].format == nil)
 click("Advanced")
 click("Plugin inspector")
 click("Inspect")

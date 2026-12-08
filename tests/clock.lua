@@ -1,5 +1,6 @@
 local Plugin = require("lib.plugin")
 local colors = require("colors")
+local ClockFormat = require("lib.clock_format")
 
 local path = "plugins/clock"
 local clock = assert(Plugin.loadFile(path .. "/init.lua", path))
@@ -8,7 +9,7 @@ assert(clock.desktop and clock.desktop.setup, "calendar must preserve the deskto
 local widget = Plugin.widgetOf(clock)
 local toggles, shown = 0
 local w = {
-  shell = { icons = { clock = "clock" } },
+  shell = { icons = { clock = "clock" }, text = { clock = ClockFormat.text } },
   opts = { format = "%H:%M", interval = 1000, alt_format = "%Y" },
   style = { fg = colors.fg },
   action = function(_, name)
@@ -25,6 +26,28 @@ widget.setup(w)
 widget.on.left_click(w)
 widget.on.left_click(w)
 assert(toggles == 2 and shown == "15:42", "clock clicks toggle the popup, not the format")
+
+local morning = os.time({ year = 2024, month = 12, day = 31, hour = 9, min = 5, sec = 7 })
+assert(ClockFormat.text(nil, false, true, morning) == "09:05 AM")
+assert(ClockFormat.text(nil, false, false, morning) == "9:05 AM")
+assert(ClockFormat.text(nil, true, true, morning) == "09:05")
+assert(ClockFormat.text("%%-I %-I:%M:%S", false, false, morning) == "%-I 9:05:07")
+assert(ClockFormat.valid("%-I:%M %p") and not ClockFormat.valid("%Q") and not ClockFormat.valid("*t"))
+
+local rendered = {}
+local desktopView = {}
+function desktopView:column() return self end
+function desktopView:text()
+  local index = #rendered + 1
+  rendered[index] = ""
+  return {set = function(_, value) rendered[index] = value end}
+end
+function desktopView:every(_, fn) fn() end
+local realTime = os.time
+os.time = function() return now end
+clock.desktop.setup(desktopView, w.shell, { format = "%H:%M:%S" }, {content_width = 220, height = 104})
+os.time = realTime
+assert(rendered[1] == realDate("%H:%M:%S", now))
 
 local function fakeView()
   local ui = {}
