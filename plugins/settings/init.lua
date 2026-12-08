@@ -607,7 +607,7 @@ local function openWindow(view, shell)
     if state.iconTab == "file" then
       local fileVal = tostring(current or "")
       local hint = pane:split(24, 0)
-      hint.left:text("Path to an .svg (or image) file. SVGs using currentColor match bar text.", {
+      hint.left:text("SVG icons use the widget text color. Other image files keep their colors.", {
         role = "caption", clamp = PANE_W - 8,
       })
       local entry = pane:split(38, 6)

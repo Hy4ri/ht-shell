@@ -175,7 +175,7 @@ function Modal.button(ht, label, opts)
           :commence()
       end)
       if ok and el then iconEl = el end
-    elseif iconSpec.file then
+    elseif iconSpec.file and not iconSpec.is_svg then
       local f = io.open(iconSpec.file, "rb")
       if f then
         f:close()
