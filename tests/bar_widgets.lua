@@ -101,6 +101,53 @@ net.update({ connected = true, primary = { type = "wifi", ssid = "Network", sign
 assert(net.presentation[1] == "Custom" and net.presentation[2] == "52%")
 net.update({ connected = false })
 assert(net.presentation[1] == icons.wifi_off and net.presentation[3] == colors.fg_muted)
+-- The real widget subscription seam must switch live feeds, not just its label.
+do
+  local mod = pluginWidget("network")
+  local st = { connected = true, primary = { type = "wifi", ssid = "Network", signal = 52 } }
+  local callbacks = {}
+  local function subscribe(kind)
+    return function(fn)
+      assert(next(callbacks) == nil, "only one active network subscription per widget")
+      callbacks[kind] = fn
+      fn(st)
+      return function() callbacks[kind] = nil end
+    end
+  end
+  local w = setmetatable({
+    alive = true, unsubs = {}, opts = { show_signal = false, show_speed = true },
+    shell = { icons = icons, network = {
+      subscribe = subscribe("status"), subscribeRates = subscribe("rates"),
+      formatRate = function(n) return n .. "B/s" end,
+    } },
+    iconLabel = function(self)
+      return { set = function(_, ...) self.presentation = table.pack(...) end }
+    end,
+  }, { __index = Widget })
+  mod.setup(w)
+  assert(callbacks.rates and not callbacks.status, "speed mode subscribes to live rates")
+  assert(w.presentation[1] == icons.wifi and w.presentation[2] == "Network ↓… ↑…")
+  st.rates_available, st.rx_rate, st.tx_rate = true, 123, 45
+  callbacks.rates(st)
+  assert(w.presentation[2] == "Network ↓123B/s ↑45B/s")
+  w.opts.show_signal = true
+  callbacks.rates(st)
+  assert(w.presentation[2] == "Network 52% ↓123B/s ↑45B/s")
+  st.primary = { type = "ethernet" }
+  callbacks.rates(st)
+  assert(w.presentation[1] == icons.ethernet and w.presentation[2] == "↓123B/s ↑45B/s")
+  callbacks.rates({ connecting = true })
+  assert(w.presentation[2] == "…")
+  callbacks.rates({ connected = false })
+  assert(w.presentation[1] == icons.wifi_off and w.presentation[2] == nil)
+  mod.on.right_click(w)
+  assert(callbacks.status and not callbacks.rates and w.presentation[2] == nil)
+  mod.on.right_click(w)
+  assert(callbacks.rates and w.presentation[2] == "↓123B/s ↑45B/s")
+  assert(#w.unsubs == 1, "toggles must not accumulate teardown callbacks")
+  w.unsubs[1]() -- Invoked by Widget:destroy.
+  assert(next(callbacks) == nil)
+end
 local bt = reactive("bluetooth", "bluetooth", nil, { hide_when_off = true })
 bt.update({ available = true, powered = false })
 assert(bt.presentation[1] == nil)

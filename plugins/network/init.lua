@@ -2,31 +2,36 @@ local colors = require("colors")
 
 local function presentation(w, st)
   local icons = w.shell.icons
-  local network = w.shell.network
-  local custom = w.opts and w.opts.icons
-  if w.data and w.data.showSpeed and st.connected and network.formatRate then
-    return nil, string.format("↓%s ↑%s", network.formatRate(st.rx_rate), network.formatRate(st.tx_rate))
-  end
+  local opts = w.opts or {}
+  local custom = opts.icons
+  st = st or {}
   if st.connecting then return icons.pick(custom, "connecting", "wifi"), "…" end
   if not st.connected or not st.primary then
     return icons.pick(custom, "offline", "wifi_off"), nil, colors.fg_muted
   end
   local p = st.primary
-  local opts = w.opts or {}
+  local icon, parts = nil, {}
   if p.type == "wifi" then
-    local parts = {}
+    icon = icons.pick(custom, "wifi", "wifi")
     if opts.show_ssid ~= false and p.ssid and p.ssid ~= "" then
       local trunc = w.shell.text and w.shell.text.truncate
       parts[#parts + 1] = trunc and trunc(p.ssid, opts.max_ssid or 14) or p.ssid
     end
     if opts.show_signal ~= false and p.signal then parts[#parts + 1] = string.format("%d%%", p.signal) end
-    return icons.pick(custom, "wifi", "wifi"), table.concat(parts, " ")
   elseif p.type == "ethernet" then
-    return icons.pick(custom, "ethernet", "ethernet")
+    icon = icons.pick(custom, "ethernet", "ethernet")
   elseif p.type == "vpn" then
-    return icons.pick(custom, "vpn", "vpn")
+    icon = icons.pick(custom, "vpn", "vpn")
+  else
+    icon = icons.ethernet
+    parts[#parts + 1] = p.iface
   end
-  return icons.ethernet, p.iface
+  if w.data.showSpeed then
+    local fmt = w.shell.network.formatRate
+    parts[#parts + 1] = fmt and st.rates_available
+      and string.format("↓%s ↑%s", fmt(st.rx_rate), fmt(st.tx_rate)) or "↓… ↑…"
+  end
+  return icon, #parts > 0 and table.concat(parts, " ") or nil
 end
 
 return {
@@ -39,18 +44,29 @@ return {
       tooltip = "Network",
       show_signal = true,
       show_speed = false,
-      speed_interval = 1000,
       max_ssid = 14,
     },
     setup = function(w)
-      w.data = { showSpeed = w.opts and w.opts.show_speed == true }
-      w:bindIconLabel(w.shell.network, presentation)
+      local net = w.shell.network
+      local data = { showSpeed = w.opts and w.opts.show_speed == true }
+      w.data = data
+      w:bindIconLabel({ subscribe = function(fn)
+        local stop
+        local function resubscribe()
+          if stop then stop() end
+          local subscribe = (data.showSpeed and net.subscribeRates) or net.subscribe
+          stop = subscribe(fn)
+        end
+        data.toggleSpeed = function()
+          data.showSpeed = not data.showSpeed
+          resubscribe()
+        end
+        resubscribe()
+        return function() if stop then stop() end end
+      end }, presentation)
     end,
     on = {
-      right_click = function(w)
-        w.data.showSpeed = not w.data.showSpeed
-        if w.data.lbl then w.data.lbl:set(presentation(w, w.shell.network.get() or {})) end
-      end,
+      right_click = function(w) w.data.toggleSpeed() end,
       middle_click = function(w)
         if not w.shell.notify then return end
         local st = w.shell.network.get() or {}
