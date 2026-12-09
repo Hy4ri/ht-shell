@@ -53,10 +53,19 @@ function M.bind(shell, app)
   end
   shell.lock = function() return app:requestLock() end
   shell.editLockScreen = function(output) if app.lockScreen then app.lockScreen:toggleEdit(output) end end
+  local function screenshotOpts(opts, mode)
+    local cfg = (app.config and app.config.screenshot) or {}
+    local merged = {}
+    for k, v in pairs(opts or {}) do merged[k] = v end
+    merged.mode = merged.mode or mode
+    if merged.dir == nil then merged.dir = cfg.dir end
+    if merged.filename_format == nil then merged.filename_format = cfg.filename_format end
+    return merged
+  end
   shell.screenshot = {
     capture = function() return app.screenshot:start() end,
-    capture_focused = function(opts) return require("lib.screenshot").captureHeadless(opts or { mode = "focused" }) end,
-    capture_window = function(opts) return require("lib.screenshot").captureHeadless(opts or { mode = "window" }) end,
+    capture_focused = function(opts) return require("lib.screenshot").captureHeadless(screenshotOpts(opts, "focused")) end,
+    capture_window = function(opts) return require("lib.screenshot").captureHeadless(screenshotOpts(opts, "window")) end,
     cancel = function() return app.screenshot:cancel() end,
     active = function() return app.screenshot:isActive() end,
   }

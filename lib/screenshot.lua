@@ -1371,7 +1371,7 @@ function Screenshot:start()
 
   local cfg = self:cfg()
   self.brushSize = tonumber(cfg.brush_size) or 4
-  self.colorName = INK_MAP[cfg.color] and cfg.color or "red"
+  self.colorName = Screenshot.INKS[cfg.color] and cfg.color or "red"
   self.tool = "draw"
   self.shapes = {}
   self.activeShape = nil
@@ -1443,7 +1443,9 @@ function Screenshot.captureHeadless(opts)
   local mode = opts.mode or (opts.output and "output") or (opts.region and "region") or "focused"
   local outPath = opts.out
   if not outPath or outPath == "" then
-    outPath = string.format("/tmp/ht-screenshot-%d.png", os.time())
+    local dir = Screenshot.resolveDir(opts.dir)
+    os.execute("mkdir -p " .. util.shellQuote(dir))
+    outPath = Screenshot.buildFilename(dir, nil, opts.filename_format)
   end
   local parent = outPath:match("^(.*)/[^/]+$")
   if parent and parent ~= "" then os.execute("mkdir -p " .. util.shellQuote(parent)) end
