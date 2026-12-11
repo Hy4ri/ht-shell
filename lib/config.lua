@@ -32,7 +32,7 @@ local function defaults()
       exclusive = true,        -- reserve space so windows don't overlap
       namespace = "ht-bar",
       outputs = nil,           -- nil = all outputs, or { "eDP-1", ... }
-      native_tooltips = false, -- hyprtoolkit tooltips; crash-prone, see UPSTREAM.md #12
+      native_tooltips = false, -- hyprtoolkit tooltips, opt-in; upstream #166/#167/#171 fixed, see lib/target.lua
     },
     style = {                  -- default look of every widget/item target (color var names from colors.lua)
       fg = "fg",

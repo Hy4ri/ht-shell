@@ -258,69 +258,6 @@ function Widget:icon(icon, o)
     :commence()
 end
 
--- Horizontal icon+text measured in one pass. An AUTO RowLayout clamps Pango
--- to the previous slot and crawls +iconSpace px/frame (hyprtoolkit#182, fixed in hyprtoolkit a543b335). Media
--- with controls off is this pair, and that crawl reflows the start section, so
--- the workspace chip and window title stay stale until it finishes.
-local function stageBadge(self, glyph, value, o)
-  local ht = self.ctx.ht
-  local iconPx = o.icon_size or 16
-  local gap = 4
-  local iconSpace = iconPx + gap
-  local maxW = o.max_width and o.max_width > 0 and o.max_width or nil
-  local stageW = maxW or 1024
-  local slotW = 0
-  local slot = ht.NullBuilder.begin()
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, 0, 1))
-    :commence()
-  local stage = ht.NullBuilder.begin()
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, stageW, 1))
-    :commence()
-  if stage.set_position_mode then stage:set_position_mode(ht.HT_POSITION_ABSOLUTE) end
-  slot:add_child(stage)
-
-  local function place(el, x)
-    if not el then return end
-    if el.set_position_mode then el:set_position_mode(ht.HT_POSITION_ABSOLUTE) end
-    if el.set_position_flag and ht.HT_POSITION_FLAG_VCENTER then
-      el:set_position_flag(ht.HT_POSITION_FLAG_VCENTER, true)
-    end
-    if el.set_absolute_position then el:set_absolute_position(ht.vec2(x, 0)) end
-  end
-  place(glyph, 0)
-  stage:add_child(glyph)
-
-  local txt
-  local function applyWidth()
-    local textW = 0
-    if txt and txt.size then textW = math.ceil(txt:size().x or 0) end
-    local glyphW = iconPx
-    if glyph and glyph.size and glyph:size().x > 0 then glyphW = math.ceil(glyph:size().x) end
-    local contentW = textW > 0 and (glyphW + gap + textW) or glyphW
-    if maxW then contentW = math.min(maxW, contentW) end
-    if contentW == slotW then return end
-    slotW = contentW
-    if slot.rebuild then
-      slot:rebuild()
-        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
-        :commence()
-    end
-    if self.relayout then self:relayout() end
-  end
-
-  txt = self:text(value, {
-    color = o.text_color or o.color,
-    size = o.size,
-    async = o.async,
-    clamp_width = maxW and math.max(1, maxW - iconSpace) or nil,
-    callback = applyWidth,
-  })
-  place(txt, iconSpace)
-  stage:add_child(txt)
-  applyWidth()
-  return slot, txt
-end
-
 -- Raw w:icon() is a rendering primitive. Bar presentation helpers opt in.
 local function showIcon(self)
   return not self.opts or self.opts.show_icon ~= false
@@ -346,14 +283,14 @@ function Widget:badge(icon, value, o)
   local glyph = icon and self:icon(icon, o)
   if not value or value == "" then return glyph end
   local ht = self.ctx.ht
-  if glyph and not self.vertical and ht.NullBuilder then
-    return stageBadge(self, glyph, value, o)
-  end
+  local glyphW = glyph and (o.icon_size or 16) or 0
+  local clampW = o.max_width and o.max_width > 0
+    and math.max(1, o.max_width - (glyph and (glyphW + 4) or 0)) or nil
   local txt = self:text(value, {
     color = o.text_color or o.color,
     size = o.size,
     async = o.async,
-    clamp_width = not glyph and o.max_width and o.max_width > 0 and o.max_width or nil,
+    clamp_width = clampW,
   })
   if not glyph then return txt, txt end
   local layout = self.vertical and ht.ColumnLayoutBuilder or ht.RowLayoutBuilder
@@ -369,11 +306,13 @@ function Widget:badge(icon, value, o)
 end
 
 -- Horizontal icon+text slot backed by a Null container instead of an AUTO
--- RowLayout. Avoids the +iconSpace px/frame multi-frame crawl in pinned
--- hyprtoolkit 9b4e630 (TODO: revisit once hyprtoolkit-lua#1 unblocks newer
--- hyprtoolkit and hyprwm/hyprtoolkit#182 is fixed in hyprtoolkit a543b335) and skips SVG/Pango
--- rebuilds on empty <-> non-empty transitions. With fixed_width the slot stays
--- fixed; otherwise it shrinks to fit the measured content (capped at max_width
+-- RowLayout. Measured 2026-12-11 on hyprtoolkit 9733214 (hyprtoolkit-lua
+-- 9ecd1bc): an AUTO row reaches the full new text width in one frame after
+-- set_text (14px -> 377px, no +iconSpace px/frame crawl), so the old
+-- hyprtoolkit#182 avoidance no longer applies. This slot stays because it
+-- also owns align, shrink-to-fit/fixed-width sizing and padding swaps that
+-- a plain AUTO row does not. With fixed_width the slot stays fixed;
+-- otherwise it shrinks to fit the measured content (capped at max_width
 -- when set, 0 when empty).
 local DEFAULT_STAGE_W = 1024
 
@@ -402,9 +341,8 @@ local function fixedIconLabel(self, o)
     :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_PERCENT, slotW, 1))
     :commence()
 
-  -- In shrink-to-fit mode, keep text/icon inside a wide inner stage so
-  -- hyprtoolkit measures the full new text width in one pass instead of
-  -- clamping txt to the previous slotW and crawling +iconSpace px per frame.
+  -- In shrink-to-fit mode, keep text/icon inside a wide inner stage so the
+  -- measured text width is available in the same pass that resizes the slot.
   local host = slot
   if shrink then
     local stage = ht.NullBuilder.begin()

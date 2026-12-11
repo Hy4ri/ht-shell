@@ -351,9 +351,26 @@ local fixedHt = {
     function b:commence() return el end
     return b
   end },
+  RowLayoutBuilder = { begin = function()
+    local el = { kind = "row", children = {} }
+    function el:add_child(child) table.insert(self.children, child) end
+    local b = {}
+    for _, k in ipairs({ "size", "gap" }) do b[k] = function() return b end end
+    function b:commence() return el end
+    return b
+  end },
+  ColumnLayoutBuilder = { begin = function()
+    local el = { kind = "column", children = {} }
+    function el:add_child(child) table.insert(self.children, child) end
+    local b = {}
+    for _, k in ipairs({ "size", "gap" }) do b[k] = function() return b end end
+    function b:commence() return el end
+    return b
+  end },
   HT_SIZE_ABSOLUTE = 1, HT_SIZE_PERCENT = 2,
   HT_POSITION_ABSOLUTE = 1, HT_POSITION_FLAG_CENTER = 2,
   HT_POSITION_FLAG_LEFT = 4, HT_POSITION_FLAG_RIGHT = 8, HT_POSITION_FLAG_VCENTER = 16,
+  HT_POSITION_FLAG_HCENTER = 32,
   dynamic_size = function(...) return { ... } end,
   vec2 = function(x, y) return { x = x, y = y } end,
   color = function() end, font_size = function() end,
@@ -456,24 +473,19 @@ freeTxt.w = 198
 freeTxt.cb()
 assert(freeW.content.sizeSpec[3] == 218 and freeW.padding == 6)
 
--- Media controls-off uses badge(icon, text). That must not be an AUTO row:
--- the row crawls and the shared start section holds the chip and title stale.
-local badgeLayouts = 0
+-- Media controls-off uses badge(icon, text) as a plain AUTO row. The old
+-- +iconSpace px/frame crawl no longer reproduces on hyprtoolkit 9733214
+-- (measured 2026-12-11: full text width in one frame after set_text).
 local badgeW = setmetatable({
   ctx = { ht = fixedHt }, style = { fg = colors.fg }, padding = 6,
   setContent = function() end,
-  relayout = function() badgeLayouts = badgeLayouts + 1 end,
+  relayout = function() end,
   onContentChanged = function() end,
 }, { __index = Widget })
 local badgeEl, badgeTxt = badgeW:badge(icons.wifi, "Track")
-assert(badgeEl.kind == "null", "horizontal icon badge must not use a crawling row")
-assert(badgeEl.children[1].sizeSpec[3] == 1024)
-badgeTxt.w = 120
-badgeTxt.cb()
-assert(badgeEl.sizeSpec[3] == 140)
-local layoutsAtWidth = badgeLayouts
-badgeTxt.cb()
-assert(badgeLayouts == layoutsAtWidth, "same measured width must not crawl another frame")
+assert(badgeEl.kind == "row", "horizontal icon badge should be an AUTO row")
+assert(badgeEl.children[1].kind == "image" and badgeEl.children[2] == badgeTxt)
+assert(badgeTxt.value == "Track")
 badgeW.opts = { show_icon = false }
 local track = badgeW:badge(icons.music, "Track")
 assert(track.kind == "text" and track.value == "Track")

@@ -3,11 +3,11 @@ local colors = require("colors")
 
 return {
   api = 1,
-  -- Clamped shrink-to-fit slot avoids pinned hyprtoolkit 9b4e630's AUTO
-  -- RowLayout +18px/frame multi-frame crawl (TODO: revisit after
-  -- hyprtoolkit-lua#1 unblocks newer hyprtoolkit) while taking only the width
-  -- the title needs up to max_width/max_chars. async=false is safe since
-  -- ea94c9fd fixed synchronous text blank-frame drops.
+  -- iconLabel shrink-to-fit slot takes only the width the title needs up to
+  -- max_width/max_chars. The AUTO RowLayout crawl that originally forced the
+  -- measured slot no longer reproduces on hyprtoolkit 9733214 (measured
+  -- 2026-12-11), but the slot also owns alignment and padding. async=false
+  -- is safe since ea94c9fd fixed synchronous text blank-frame drops.
   defaults = {
     show_icon = true, show_app_icon = false, max_chars = 60, max_width = 440,
     empty = "", async = false, animate = false,
