@@ -170,6 +170,9 @@ end
 
 -- Native hyprtoolkit tooltips are opt-in via bar.native_tooltips (the old
 -- tooltip UAF in hyprtoolkit#166/#167/#171 is fixed, so opting in is safe).
+-- Measured 2026-12-11 on hyprtoolkit 9733214: repro/r12 (hover, leave
+-- tooltip) stays alive exit 0; repro/r07 parent clicks pass through a
+-- tooltip-bearing child. Default stays off pending an explicit flip.
 -- The text is always kept in self.tooltip for widgets that want to show it themselves.
 function Target:setTooltip(text)
   self.tooltip = text
