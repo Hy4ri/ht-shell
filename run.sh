@@ -9,11 +9,13 @@ HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/ht-bar"
 DOTS_LOCK="$HERE/../../../nix/flake.lock"
 
-# Pin hyprtoolkit main through PR #208 on top of hyprtoolkit-lua.
-HYPRTOOLKIT_REV="0afc048b853c6d8bb94d6e6e1210d654c7d20db2"
-# The Lua flake follows its own hyprgraphics input. Match the toolkit's lock (0.8.0).
-# TODO(hyprtoolkit-lua#11): drop this override once the Lua lock supplies 0.8.0 or newer.
-HYPRGRAPHICS_REV="6ef287d2e389a0e3ad57e90c1fcfdc7fa26007fe"
+# Pin hyprtoolkit-lua at 9ecd1bc: its lock supplies hyprgraphics 8bd938d (0.8.0+),
+# so no hyprgraphics override is needed (hyprtoolkit-lua#11, closed by that commit).
+HYPRTOOLKIT_LUA_REV="9ecd1bcca0d14b0488800a0225a119e2d5a35a8c"
+# Pin hyprtoolkit at PR #212 (9733214, fixes #210): the Lua lock at 9ecd1bc is still
+# at 954ad520 (0.8.0 bump, on top of PR #208's 0afc048b), one commit behind.
+# TODO: drop this override once the hyprtoolkit-lua lock includes 9733214 or newer.
+HYPRTOOLKIT_REV="9733214b43c147209734bcccb631a105f6310b40"
 
 # Use the system's nixpkgs to match the host Mesa in /run/opengl-driver.
 # PR #208 handles GBM startup failures without aborting, but doesn't fix driver compatibility.
@@ -32,8 +34,7 @@ if [[ "${1:-}" == "--rebuild" || ! -x "$CACHE/result/bin/hyprtoolkit-lua" ]]; th
   nix build --out-link "$CACHE/result" \
     --override-input nixpkgs "$(nixpkgs_ref)" \
     --override-input hyprtoolkit "github:hyprwm/hyprtoolkit/$HYPRTOOLKIT_REV" \
-    --override-input hyprgraphics "github:hyprwm/hyprgraphics/$HYPRGRAPHICS_REV" \
-    github:hyprwm/hyprtoolkit-lua
+    "github:hyprwm/hyprtoolkit-lua/$HYPRTOOLKIT_LUA_REV"
 fi
 
 # Build tiny native C helpers (unixsock.so for D-Bus, idle_inhibit.so for Wayland/logind idle inhibit).
