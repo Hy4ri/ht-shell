@@ -430,6 +430,11 @@ local function make(ctx, parent, root, extra)
     end
   end
 
+  -- Drag-end detection polls sliding(): the toolkit fixed drag-cancel on
+  -- mouseLeave (hyprtoolkit#181, Dec 2026), but the Lua bindings expose no
+  -- slider release callback, only on_changed + sliding(). Verified live
+  -- 2026-12-11 on hyprtoolkit 9733214: dragging past the panel edge and
+  -- releasing outside still ends the drag and flushes deferred rebuilds.
   local function watchDragEnd()
     if owner._dragTimer then return end
     local backend = ctx and ctx.backend

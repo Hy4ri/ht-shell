@@ -65,6 +65,31 @@ local function testTarget()
   eq(target:setPadding(6), false)
   eq(target.el, el)
   eq(target.content, content)
+
+  -- Side buttons emit back_click/forward_click (toolkit codes 4/5 when the
+  -- ht stub carries no MOUSE_BUTTON_* constants), and pointer events carry
+  -- the backend held-modifier mask as ev.modifiers.
+  local seen = {}
+  local side = require("lib.target").new({
+    ht = ht, backend = { current_modifiers = function() return 5 end },
+    events = { double_click_ms = 300, double_click_slop = 6 },
+  }, {
+    padding = 0,
+    handlers = { {
+      press = function(_, ev) seen.press = ev end,
+      back_click = function(_, ev) seen.back = ev end,
+      forward_click = function(_, ev) seen.forward = ev end,
+    } },
+  })
+  local sel = side.el
+  sel.set_mouse_enterFn({ x = 1, y = 1 })
+  sel.set_mouse_buttonFn(4, true)
+  eq(seen.press.button, "back"); eq(seen.press.modifiers, 5)
+  sel.set_mouse_buttonFn(4, false)
+  eq(seen.back.button, "back"); eq(seen.back.modifiers, 5)
+  sel.set_mouse_buttonFn(5, true)
+  sel.set_mouse_buttonFn(5, false)
+  eq(seen.forward.button, "forward"); eq(seen.forward.modifiers, 5)
 end
 
 local function testBarLayout()
