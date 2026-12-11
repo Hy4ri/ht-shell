@@ -7,8 +7,8 @@
 --
 -- Raw toolkit callbacks are turned into semantic events:
 --   hover_enter, hover_leave, hover (motion)
---   press, release                       (ev.button)
---   left_click, right_click, middle_click, click
+--   press, release                       (ev.button, ev.modifiers)
+--   left_click, right_click, middle_click, back_click, forward_click, click
 --   left_double_click, ..., double_click
 --   scroll (raw: ev.dx, ev.dy)
 --   scroll_up, scroll_down, scroll_left, scroll_right (ev.steps)
@@ -24,7 +24,18 @@ local theme = require("lib.theme")
 local Target = {}
 Target.__index = Target
 
-local BUTTONS = { [1] = "left", [2] = "right", [3] = "middle" }
+-- Toolkit button codes lifted from ht.MOUSE_BUTTON_* when present. The
+-- fallback numbers are the probed enum values (UNKNOWN=0, LEFT=1, RIGHT=2,
+-- MIDDLE=3, BACK=4, FORWARD=5; probed 2026-12-11 on hyprtoolkit 9733214).
+local function buttonNames(ht)
+  return {
+    [ht.MOUSE_BUTTON_LEFT or 1] = "left",
+    [ht.MOUSE_BUTTON_RIGHT or 2] = "right",
+    [ht.MOUSE_BUTTON_MIDDLE or 3] = "middle",
+    [ht.MOUSE_BUTTON_BACK or 4] = "back",
+    [ht.MOUSE_BUTTON_FORWARD or 5] = "forward",
+  }
+end
 
 -- ctx: { ht, backend, palette, style, events, trace }
 function Target.new(ctx, opts)
@@ -46,6 +57,7 @@ function Target.new(ctx, opts)
     scrollAcc = { x = 0, y = 0 },
     scrollAt = 0,
     alive = true,
+    buttons = buttonNames(ht),          -- toolkit code -> semantic button name
     data = opts.data,                   -- free slot for widget code
   }, Target)
 
@@ -291,24 +303,33 @@ function Target:wire()
 
   el:set_mouse_button(function(code, down)
     if not self.alive then return end
-    local button = BUTTONS[code] or ("button" .. tostring(code))
+    local button = self.buttons[code] or ("button" .. tostring(code))
+    -- Held-modifier mask from the backend (probed: backend:current_modifiers()
+    -- returns a number, 0 when nothing is held). Older/back-end-less contexts
+    -- simply report 0.
+    local mods = 0
+    local be = self.ctx.backend
+    if be and be.current_modifiers then
+      local ok, m = pcall(function() return be:current_modifiers() end)
+      if ok and type(m) == "number" then mods = m end
+    end
     local x, y = self.pos.x, self.pos.y
     if down then
       self.pressed[button] = { x = x, y = y }
       self:repaint()
-      self:emit("press", { button = button, x = x, y = y })
+      self:emit("press", { button = button, x = x, y = y, modifiers = mods })
       return
     end
 
     local start = self.pressed[button]
     self.pressed[button] = nil
     self:repaint()
-    self:emit("release", { button = button, x = x, y = y })
+    self:emit("release", { button = button, x = x, y = y, modifiers = mods })
     -- Pointer focus is locked while a button is held, so a release outside the
     -- box still lands here. Only count it as a click if it ended inside.
     if not start or not self:inside(x, y) then return end
 
-    local ev = { button = button, x = x, y = y }
+    local ev = { button = button, x = x, y = y, modifiers = mods }
     self:emit(button .. "_click", ev)
     self:emit("click", { button = button, x = x, y = y })
 
