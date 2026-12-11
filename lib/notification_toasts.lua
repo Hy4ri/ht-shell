@@ -194,7 +194,9 @@ function NotificationToasts:buildCard(item, layout, w, font)
       :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w - TOAST_PAD * 2, block.h))
       :commence()
     -- Keep measured rows separate: native wrapped Text can drop later paragraphs.
-    -- https://github.com/hyprwm/hyprtoolkit/issues/193
+    -- Re-tested 2026-12-11 on hyprtoolkit 9733214 (hyprgraphics 8bd938d):
+    -- repro/r193-wrapped-text.lua still drops the paragraph after the blank
+    -- line, so this workaround stays. https://github.com/hyprwm/hyprtoolkit/issues/193
     for _, row in ipairs(block.rows) do
       local text, height = row[1], row[2]
       local size = ht.dynamic_size(ht.HT_SIZE_PERCENT, ht.HT_SIZE_ABSOLUTE, 1, height)
