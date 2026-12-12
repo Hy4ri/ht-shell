@@ -188,7 +188,10 @@ return {
       local dial = view:column({ gap = 1 })
       local time = dial:text("", { font_pt = font, clamp = width, clampHeight = maxLine, color = colors.accent })
       local date = dial:text("", { role = "caption", clamp = width, color = colors.fg })
-      view:every(1000, function()
+      -- No %S in either pattern: a 60s tick always shows the right minute.
+      local hasSeconds = ((opts.format or ""):find("%%S", 1, true) ~= nil)
+        or (((opts.date_format or ""):find("%%S", 1, true) ~= nil))
+      view:every(hasSeconds and 1000 or 60000, function()
         local now = os.time()
         time:set(shell.text.clock(opts.format, opts.format_24h, false, now))
         date:set(os.date(opts.date_format or "%A, %d %B", now))
@@ -254,7 +257,11 @@ return {
     local use24h = w.ctx and w.ctx.format24h == true
     local lbl = w:iconLabel({ color = colors.fg_secondary, text_color = w.style.fg })
     local symbol = (icons.resolve and icons.resolve(w.opts.icon, icons.clock)) or (w.opts.icon or icons.clock)
-    w:every(w.opts.interval, function()
+    -- Without %S a per-second tick is pure wakeup waste: 60s ticks keep
+    -- the displayed minute correct at any phase.
+    local fmt = w.opts.format or ""
+    local interval = fmt:find("%%S", 1, true) and (w.opts.interval or 1000) or 60000
+    w:every(interval, function()
       lbl:set(symbol, w.shell.text.clock(w.opts.format, use24h, true))
       if w.tip then w:tip(os.date("%A %d %B %Y")) end
     end, true)

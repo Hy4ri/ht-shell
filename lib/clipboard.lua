@@ -7,6 +7,8 @@ local M = {}
 local here = debug.getinfo(1, "S").source:match("^@(.*/)") or "./lib/"
 local daemonLib = os.getenv("HT_CLIPBOARD_WAYLAND_LIB")
 local sockOk, socket = pcall(require, "unixsock")
+local hasFilewatch, filewatch = pcall(require, "filewatch")
+local daemonBin = os.getenv("HT_CLIPBOARDD_BIN")
 local nextLaunch = 0
 local settingsDirty = true
 
@@ -292,8 +294,14 @@ local function checkDaemon()
     nextLaunch = now + 15000
     local count, bytes = limits()
     local quote = util.shellQuote
-    local cmd = string.format("python3 %s %s %s %d %d </dev/null >/dev/null &",
-      quote(here .. "clipboardd.py"), quote(storeDir), quote(daemonLib), count, bytes)
+    local cmd
+    if daemonBin and daemonBin ~= "" then
+      cmd = string.format("%s %s %s %d %d </dev/null >/dev/null &",
+        quote(daemonBin), quote(storeDir), quote(daemonLib or ""), count, bytes)
+    else
+      cmd = string.format("python3 %s %s %s %d %d </dev/null >/dev/null &",
+        quote(here .. "clipboardd.py"), quote(storeDir), quote(daemonLib), count, bytes)
+    end
     os.execute(cmd)
   end
   return false, "Clipboard daemon is not connected"
@@ -313,6 +321,8 @@ local function checkSeq(force)
   end
 end
 
+local watchHandle, watchFd = nil, nil
+
 local function schedulePoll()
   if pollTimer then
     pcall(function() pollTimer:cancel() end)
@@ -327,12 +337,57 @@ local function schedulePoll()
   end)
 end
 
+-- Preferred wakeup: inotify on the store dir (daemon writes seq atomically).
+-- Falls back to schedulePoll() if filewatch/add_fd is unavailable or dies.
+local function startWatch()
+  local backend = backendRef
+  if not (hasFilewatch and backend and backend.add_fd and backend.remove_fd
+      and backend.add_idle and storeDir) then
+    schedulePoll()
+    return
+  end
+  os.execute("mkdir -p " .. util.shellQuote(storeDir .. "/items")
+    .. " " .. util.shellQuote(storeDir .. "/thumbs"))
+  local handle, fd = filewatch.open(storeDir, true)
+  if not handle then
+    util.log("warn", "clipboard file watch unavailable: %s; falling back to polling", tostring(fd))
+    schedulePoll()
+    return
+  end
+  watchHandle, watchFd = handle, fd
+  local ok, err = pcall(backend.add_fd, backend, fd, function()
+    if watchHandle ~= handle then return end
+    local events, overflow = filewatch.drain_events(handle)
+    if events == nil then
+      watchHandle, watchFd = nil, nil
+      backend:add_idle(function()
+        backend:remove_fd(fd)
+        filewatch.close(handle)
+      end)
+      util.log("warn", "clipboard file watch lost; falling back to polling")
+      schedulePoll()
+      return
+    end
+    local sawSeq = overflow == true
+    for _, name in ipairs(events) do
+      if name == "seq" then sawSeq = true end
+    end
+    if sawSeq then checkSeq(false) end
+  end)
+  if not ok then
+    watchHandle, watchFd = nil, nil
+    filewatch.close(handle)
+    util.log("warn", "Could not attach clipboard file watch: %s; falling back to polling", tostring(err))
+    schedulePoll()
+  end
+end
+
 function M.setPanelOpen(isOpen)
   panelOpen = isOpen == true
   if panelOpen then
     checkSeq(false)
   end
-  schedulePoll()
+  if not watchHandle then schedulePoll() end
 end
 
 function M.refresh()
@@ -417,7 +472,7 @@ function M.init(backend, cfg)
   if type(cfg) == "table" then cfgRef = util.merge(cfgRef, cfg) end
   storeDir = resolveStoreDir()
   checkSeq(true)
-  schedulePoll()
+  startWatch()
 end
 
 return M

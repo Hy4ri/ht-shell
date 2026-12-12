@@ -4,6 +4,7 @@
 -- optimistic state updates with stale-snapshot protection, and recovery on failure.
 local util = require("lib.util")
 local process = require("lib.process")
+local nativeOk, native = pcall(require, "subprocess")
 
 local M = {}
 
@@ -25,6 +26,9 @@ local cfg = {
 
 local ctx = nil
 local pollTimer = nil
+-- Event-driven watcher: long-lived pw-mon instead of forking wpctl every poll tick.
+local watcherJob, watcherFd, watcherActive = nil, nil, false
+local watcherRestartTimer, watcherDebounceTimer, watcherTail = nil, nil, ""
 local panelOpen = false
 local lastSig = nil
 local listeners = {}
@@ -255,6 +259,100 @@ local function readSnapshot(forceNotify)
   end)
 end
 
+local schedulePoll -- forward: defined below watcher
+
+local function chunkRelevant(text)
+  return text:find('media.class = "Audio/', 1, true) ~= nil
+    or text:find("PipeWire:Interface:Metadata", 1, true) ~= nil
+    or text:find("default.audio.sink", 1, true) ~= nil
+    or text:find("default.audio.source", 1, true) ~= nil
+end
+
+local function scheduleWatcherRefresh()
+  if watcherDebounceTimer then watcherDebounceTimer:cancel() end
+  if not ctx or not ctx.backend then return end
+  watcherDebounceTimer = ctx.backend:add_timer(200, function()
+    watcherDebounceTimer = nil
+    M.refresh(false)
+  end)
+end
+
+local function stopWatcher()
+  if watcherDebounceTimer then watcherDebounceTimer:cancel(); watcherDebounceTimer = nil end
+  local job, fd, backend = watcherJob, watcherFd, ctx and ctx.backend
+  watcherJob, watcherFd, watcherActive, watcherTail = nil, nil, false, ""
+  if job then
+    pcall(function() native.kill(job) end)
+    if backend and backend.add_idle and fd then
+      backend:add_idle(function()
+        pcall(function() backend:remove_fd(fd) end)
+      end)
+    end
+  end
+end
+
+local function scheduleWatcherRestart()
+  if watcherRestartTimer or not ctx or not ctx.backend then return end
+  watcherRestartTimer = ctx.backend:add_timer(5000, function()
+    watcherRestartTimer = nil
+    M._startWatcher()
+  end)
+end
+
+function M._startWatcher()
+  if watcherActive or not nativeOk or not ctx or not ctx.backend then return end
+  if cfg.event_watcher == false then return end
+  local backend = ctx.backend
+  if not (backend.add_fd and backend.remove_fd and backend.add_idle) then return end
+  local job, err = native.spawn({ "pw-mon", "-N" })
+  if not job then
+    util.log("warn", "audio watcher spawn failed: %s; using polling", tostring(err))
+    schedulePoll()
+    return
+  end
+  local fd = native.fd(job)
+  if not fd or fd < 0 then
+    pcall(function() native.kill(job) end)
+    schedulePoll()
+    return
+  end
+  watcherJob, watcherFd, watcherTail = job, fd, ""
+  local ok, attachErr = pcall(backend.add_fd, backend, fd, function()
+    if watcherJob ~= job then return end
+    local relevant = false
+    for _ = 1, 8 do
+      local chunk, readErr = native.read(job, 32768)
+      if chunk == false then break end -- EAGAIN: drained for now
+      if chunk == "" or readErr then
+        -- EOF / child died: detach after dispatch, then restart with backoff.
+        watcherJob, watcherFd, watcherActive = nil, nil, false
+        backend:add_idle(function()
+          pcall(function() backend:remove_fd(fd) end)
+          pcall(function() native.kill(job) end)
+        end)
+        schedulePoll()
+        scheduleWatcherRestart()
+        return
+      end
+      local text = watcherTail .. chunk
+      watcherTail = text:sub(-64)
+      if chunkRelevant(text) then relevant = true end
+    end
+    if relevant then scheduleWatcherRefresh() end
+  end)
+  if not ok then
+    watcherJob, watcherFd, watcherActive = nil, nil, false
+    pcall(function() native.kill(job) end)
+    util.log("warn", "Could not attach audio watcher: %s; using polling", tostring(attachErr))
+    schedulePoll()
+    return
+  end
+  watcherActive = true
+  -- Drain whatever pw-mon already emitted so its fd does not stay readable.
+  scheduleWatcherRefresh()
+end
+
+
 function M.refresh(forceNotify)
   if not (ctx and ctx.backend) then return state end
   refreshWanted = true
@@ -263,13 +361,19 @@ function M.refresh(forceNotify)
   return state
 end
 
-local function schedulePoll()
+schedulePoll = function()
   if pollTimer then
     pcall(function() pollTimer:cancel() end)
     pollTimer = nil
   end
   if not ctx or not ctx.backend then return end
-  local ms = panelOpen and (cfg.panel_poll_ms or 1000) or (cfg.poll_ms or 2000)
+  local ms
+  if watcherActive then
+    -- Safety net only; pw-mon events drive normal refreshes.
+    ms = panelOpen and 5000 or 30000
+  else
+    ms = panelOpen and (cfg.panel_poll_ms or 1000) or (cfg.poll_ms or 2000)
+  end
   pollTimer = ctx.backend:add_timer(ms, function()
     pollTimer = nil
     M.refresh(false)
@@ -278,7 +382,9 @@ local function schedulePoll()
 end
 
 function M.configure(opts)
+  local wasWatching = watcherActive
   cfg = util.merge(cfg, opts)
+  if cfg.event_watcher == false and wasWatching then stopWatcher() end
   schedulePoll()
 end
 
@@ -291,7 +397,8 @@ function M.init(appCtx, opts)
     if opts.max_volume then cfg.max_volume = opts.max_volume end
   end
   M.refresh(true)
-  schedulePoll()
+  M._startWatcher()
+  if not watcherActive then schedulePoll() else schedulePoll() end
 end
 
 function M.get()

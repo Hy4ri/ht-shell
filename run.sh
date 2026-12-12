@@ -74,16 +74,17 @@ build_c_helper text_layout "-ldl" "${1:-}"
 build_c_helper font_description "-ldl" "${1:-}"
 build_c_helper screenshot_render "-ldl -lm" "${1:-}"
 
-# Build the clipboard protocol shim once per source revision, so another
-# worktree cannot replace a module used by the current session.
+# Build the clipboard protocol shim + pure-C daemon once per source revision,
+# so another worktree cannot replace a module used by the current session.
 build_clipboard_shim() (
   set -euo pipefail
   local src="$HERE/lib/clipboard_wayland.c"
   local xml="$HERE/lib/protocols/ext-data-control-v1.xml"
-  local key out tmp
-  key="$(cat "$src" "$xml" | sha256sum | cut -c1-16)"
+  local key out tmp daemon_out
+  key="$(cat "$src" "$xml" "$HERE/lib/clipboardd.c" | sha256sum | cut -c1-16)"
   out="$CACHE/clipboard-wayland-$key.so"
-  if [[ ! -f "$out" || "${1:-}" == "--rebuild" ]]; then
+  daemon_out="$CACHE/clipboardd-$key"
+  if [[ ! -f "$out" || ! -x "$daemon_out" || "${1:-}" == "--rebuild" ]]; then
     mkdir -p "$CACHE"
     tmp="$(mktemp -d "$CACHE/.clipboard-build.XXXXXX")"
     trap 'rm -rf "$tmp"' EXIT
@@ -108,15 +109,26 @@ build_clipboard_shim() (
     "${compiler[@]}" -O2 -Wall -Wextra -Werror -shared -fPIC -I"$tmp" \
       "$src" "$tmp/ext-data-control-v1.c" -o "$tmp/shim.so" "${link[@]}" >&2 || return 1
     mv -f "$tmp/shim.so" "$out" || return 1
+    "${compiler[@]}" -O2 -Wall -I"$tmp" \
+      "$HERE/lib/clipboardd.c" "$src" "$tmp/ext-data-control-v1.c" -o "$tmp/clipboardd" "${link[@]}" >&2 || return 1
+    mv -f "$tmp/clipboardd" "$daemon_out" || return 1
   fi
   printf '%s\n' "$out"
+  printf '%s\n' "$daemon_out" >&3
 )
 
+mkdir -p "$CACHE"
+exec 3>"$CACHE/.clipboardd-bin.$$"
 if command -v python3 >/dev/null && HT_CLIPBOARD_WAYLAND_LIB="$(build_clipboard_shim "${1:-}")"; then
   export HT_CLIPBOARD_WAYLAND_LIB
+  HT_CLIPBOARDD_BIN="$(cat "$CACHE/.clipboardd-bin.$$")"
+  export HT_CLIPBOARDD_BIN
 else
   echo "ht-bar: clipboard daemon unavailable (requires Python 3.11+ and the Wayland client build tools)" >&2
 fi
+
+exec 3>&-
+rm -f "$CACHE/.clipboardd-bin.$$"
 
 export LUA_CPATH="$CACHE/?.so;${LUA_CPATH:-}"
 exec "$CACHE/result/bin/hyprtoolkit-lua" "$HERE/main.lua"

@@ -44,4 +44,16 @@ local start = native.now()
 out, err = run({"sh", "-c", "sleep 5 & exit 0"}, {timeout_ms = 30})
 assert(out == nil and err == "timed out" and native.now() - start < 1500)
 run({"sleep", "5"}, nil, true)
+local streamJob = native.spawn({ "printf", "streamed" })
+assert(streamJob, "stream spawn failed")
+local streamFd = native.fd(streamJob)
+assert(type(streamFd) == "number" and streamFd >= 3, "fd() must expose the stdout pipe")
+local streamOut = ""
+for _ = 1, 50 do
+  local chunk = native.read(streamJob, 4096)
+  if chunk == "" then break end
+  if type(chunk) == "string" then streamOut = streamOut .. chunk end
+  if chunk == false then os.execute("sleep 0.01") end
+end
+assert(streamOut == "streamed", "streamed read mismatch")
 print("native subprocess tests passed")
