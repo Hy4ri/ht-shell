@@ -157,6 +157,14 @@ static int l_gc(lua_State *L) {
     return 0;
 }
 
+/* Raw stdout fd for long-lived children attached via backend:add_fd.
+ * Ownership stays with the Process userdata; callers must not close it. */
+static int l_fd(lua_State *L) {
+    Process *p = luaL_checkudata(L, 1, HANDLE);
+    lua_pushinteger(L, p->fd);
+    return 1;
+}
+
 static int l_now(lua_State *L) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) < 0) return luaL_error(L, "monotonic clock unavailable");
@@ -170,7 +178,7 @@ int luaopen_subprocess(lua_State *L) {
     lua_setfield(L, -2, "__gc");
     lua_pop(L, 1);
     const luaL_Reg funcs[] = {
-        {"spawn", l_spawn}, {"read", l_read}, {"poll", l_poll}, {"kill", l_kill}, {"now", l_now}, {NULL, NULL},
+        {"spawn", l_spawn}, {"read", l_read}, {"poll", l_poll}, {"kill", l_kill}, {"now", l_now}, {"fd", l_fd}, {NULL, NULL},
     };
     luaL_newlib(L, funcs);
     return 1;

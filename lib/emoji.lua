@@ -2,29 +2,35 @@
 -- and Wayland copy / type actions.
 local util = require("lib.util")
 local hypr = require("lib.hypr")
-local data = require("lib.emoji_data")
 
 local M = {}
 
-local CATEGORIES = data.categories or {}
-local ALL = data.emojis or {}
-local CAT_BY_ID = {}
-local BY_CAT = {}
-local BY_GLYPH = {}
+-- The Unicode catalog (~1 MB of Lua heap) is loaded lazily on first real
+-- use (get/search/all/copy_last). Just starting the shell must not pay for it.
+local CATEGORIES, ALL = {}, {}
+local CAT_BY_ID, BY_CAT, BY_GLYPH = {}, {}, {}
+local dataLoaded = false
+local recentsLoaded = false
 
-for i, cat in ipairs(CATEGORIES) do
-  CAT_BY_ID[cat.id] = i
-  BY_CAT[i] = {}
-end
-
-for i, item in ipairs(ALL) do
-  item.idx = i
-  item.name_lower = (item.n or ""):lower()
-  item.kw_lower = (item.k or ""):lower()
-  item.search = item.kw_lower ~= "" and (item.name_lower .. " " .. item.kw_lower) or item.name_lower
-  BY_GLYPH[item.e] = item
-  local bucket = BY_CAT[item.c]
-  if bucket then bucket[#bucket + 1] = item end
+local function ensureData()
+  if dataLoaded then return end
+  dataLoaded = true
+  local data = require("lib.emoji_data")
+  CATEGORIES = data.categories or {}
+  ALL = data.emojis or {}
+  for i, cat in ipairs(CATEGORIES) do
+    CAT_BY_ID[cat.id] = i
+    BY_CAT[i] = {}
+  end
+  for i, item in ipairs(ALL) do
+    item.idx = i
+    item.name_lower = (item.n or ""):lower()
+    item.kw_lower = (item.k or ""):lower()
+    item.search = item.kw_lower ~= "" and (item.name_lower .. " " .. item.kw_lower) or item.name_lower
+    BY_GLYPH[item.e] = item
+    local bucket = BY_CAT[item.c]
+    if bucket then bucket[#bucket + 1] = item end
+  end
 end
 
 local cfg = {
@@ -57,6 +63,9 @@ local function rebuildRank()
 end
 
 local function loadRecents()
+  if recentsLoaded then return end
+  recentsLoaded = true
+  ensureData()
   recents = {}
   local f = io.open(recentsPath(), "r")
   if not f then
@@ -77,6 +86,10 @@ local function loadRecents()
   end
   f:close()
   rebuildRank()
+end
+
+local function ensureRecents()
+  if not recentsLoaded then loadRecents() end
 end
 
 local function saveRecents()
@@ -115,7 +128,7 @@ function M.init(_backend, opts)
   end
   if not initialized then
     initialized = true
-    loadRecents()
+    -- Data and recents load lazily via ensureRecents() on first use.
   end
 end
 
@@ -126,6 +139,8 @@ function M.configure(opts)
 end
 
 function M.get()
+  ensureData()
+  ensureRecents()
   return {
     total = #ALL,
     recents = recents,
@@ -148,19 +163,25 @@ function M.subscribe(fn)
 end
 
 function M.categories()
+  ensureData()
   return CATEGORIES
 end
 
 function M.all()
+  ensureData()
   return ALL
 end
 
 function M.recents()
+  ensureData()
+  ensureRecents()
   return recents
 end
 
 function M.recordRecent(entry)
   if not entry or not entry.e then return end
+  ensureData()
+  ensureRecents()
   local canonical = BY_GLYPH[entry.e] or entry
   for i = #recents, 1, -1 do
     if recents[i].e == canonical.e then
@@ -195,6 +216,8 @@ function M.typeEmoji(entry)
 end
 
 function M.search(query, tabId)
+  ensureData()
+  ensureRecents()
   local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if q == "" then
     if tabId == "recent" then return recents end
