@@ -28,9 +28,9 @@ local colors = require("colors")
 return {
   rounding = 8,
   -- Optional desktop cards from enabled plugins, independent of bar layout.
-  -- desktop = { widgets = {
-  --   "clock", "control_center", "media",
-  -- } },
+  desktop = { widgets = {
+    "timer",
+  } },
   -- font = { family = "Sans Serif", weight = 600 }, -- omit weight to keep the description's weight
   -- panels = { volume = "bar", launcher = "center" }, -- override placement per panel
   -- Opt in if no other daemon owns these actions. Seconds since last input.
@@ -89,6 +89,7 @@ return {
       "wallpaper",
       "weather",
       "prayers",
+      { "timer", hide_when_idle = false }, -- or hide_when_idle = true to only show while a timer is active
       {
         "clock",
         on = {
