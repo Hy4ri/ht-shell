@@ -5,7 +5,7 @@ local M = {}
 local SERVICES = {
   "hypr", "tray", "network", "battery", "bluetooth", "idle", "weather",
   "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications",
-  "audio", "brightness", "media", "power", "power_profiles",
+  "audio", "brightness", "media", "power", "power_profiles", "timer",
 }
 local HIDDEN = { init = true, configure = true }
 

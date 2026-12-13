@@ -18,7 +18,7 @@ local widgets = {
   {"github", "GitHub notifications"}, {"idle", "Idle"},
   {"launcher", "App launcher"}, {"lock", "Lock screen"}, {"media", "Media"},
   {"network", "Network"}, {"nightlight", "Night light"}, {"notifications", "Notifications"},
-  {"power", "Power menu"}, {"power_profiles", "Power profiles"}, {"prayers", "Prayer times"}, {"screenshot", "Screenshot"}, {"title", "Window title"}, {"tray", "System tray"},
+  {"power", "Power menu"}, {"power_profiles", "Power profiles"}, {"prayers", "Prayer times"}, {"screenshot", "Screenshot"}, {"timer", "Timer"}, {"title", "Window title"}, {"tray", "System tray"},
   {"volume", "Volume"}, {"wallpaper", "Wallpaper"}, {"weather", "Weather"},
   {"workspaces", "Workspaces"},
 }
@@ -29,7 +29,7 @@ local widgetPanels = {
   clipboard = {"toggleClipboard", "Clipboard history"}, control_center = {"toggleControlCenter", "Control center"}, emoji = {"toggleEmoji", "Emoji picker"},
   idle = {"toggleIdle", "Idle controls"}, media = {"toggleMedia", "Media controls"},
   network = {"toggleNetwork", "Network controls"}, nightlight = {"toggleNightLight", "Live night light"},
-  notifications = {"toggleNotifications", "Notification center"}, power = {"togglePower", "Power menu"}, prayers = {"togglePrayers", "Prayer schedule"},
+  notifications = {"toggleNotifications", "Notification center"}, power = {"togglePower", "Power menu"}, prayers = {"togglePrayers", "Prayer schedule"}, timer = {"toggleTimer", "Timer"},
   volume = {"toggleAudio", "Audio mixer"}, wallpaper = {"togglePicker", "Wallpaper picker"},
   weather = {"toggleWeather", "Weather forecast"},
 }

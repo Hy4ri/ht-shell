@@ -429,7 +429,7 @@ local function testApp()
   local calls = {}
   local function note(...) calls[#calls + 1] = { ... } end
   local names = { "hypr", "tray", "network", "battery", "bluetooth", "idle", "weather",
-    "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "brightness", "media", "power", "power_profiles" }
+    "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications", "audio", "brightness", "media", "power", "power_profiles", "timer" }
   for _, name in ipairs(names) do
     package.loaded["lib." .. name] = { init = function(...) note(name, ...) end,
       configure = function(...) note("configure " .. name, ...) end,
