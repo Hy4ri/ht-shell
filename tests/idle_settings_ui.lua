@@ -1,7 +1,8 @@
 -- Contract test through the Settings plugin's real controls and save callbacks.
 local Settings = require("lib.settings")
 local Schedule = require("lib.idle_schedule")
-local plugin = assert(loadfile("plugins/settings/init.lua"))()
+local Plugin = require("lib.plugin")
+local plugin = assert(Plugin.loadFile("plugins/settings/init.lua", "plugins/settings"))
 local model = Settings.model({ layout = {}, idle = {
   enabled = false, dim_percent = 20, triggers = Schedule.defaults(),
 }}, {})

@@ -1,5 +1,6 @@
 local Config = require("lib.config")
-local plugin = assert(loadfile("plugins/settings/init.lua"))()
+local Plugin = require("lib.plugin")
+local plugin = assert(Plugin.loadFile("plugins/settings/init.lua", "plugins/settings"))
 local configPath, prefsPath = os.tmpname(), os.tmpname()
 os.remove(prefsPath)
 local file = assert(io.open(configPath, "w"))

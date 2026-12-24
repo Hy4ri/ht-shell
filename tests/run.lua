@@ -916,7 +916,7 @@ Display 1
 end
 
 local function testSettingsWindow()
-  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local mod = assert(require("lib.plugin").loadFile("plugins/settings/init.lua", "plugins/settings"))
   local items = {}
   local view = {}
   function view:clear() items = {} end
@@ -970,7 +970,7 @@ end
 local function testSettingsReorderAndPersist()
   local Config = require("lib.config")
   local Settings = require("lib.settings")
-  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local mod = assert(require("lib.plugin").loadFile("plugins/settings/init.lua", "plugins/settings"))
   local prefsPath = "/tmp/ht-shell-test-reorder-" .. tostring(os.time()) .. ".tsv"
   os.remove(prefsPath)
 
@@ -1203,7 +1203,7 @@ end
 
 local function testFontPicker()
   local Config = require("lib.config")
-  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local mod = assert(require("lib.plugin").loadFile("plugins/settings/init.lua", "plugins/settings"))
   local configPath, prefsPath = os.tmpname(), os.tmpname()
   os.remove(prefsPath)
   local file = assert(io.open(configPath, "w"))
@@ -1423,7 +1423,7 @@ end
 local function testClickActionSettings()
   local Config = require("lib.config")
   local Settings = require("lib.settings")
-  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local mod = assert(require("lib.plugin").loadFile("plugins/settings/init.lua", "plugins/settings"))
   local configPath, prefsPath = os.tmpname(), os.tmpname()
   os.remove(prefsPath)
   local file = assert(io.open(configPath, "w"))
@@ -1555,7 +1555,7 @@ end
 local function testIconPicker()
   local Config = require("lib.config")
   local icons = require("lib.bar_icons")
-  local mod = assert(loadfile("plugins/settings/init.lua"))()
+  local mod = assert(require("lib.plugin").loadFile("plugins/settings/init.lua", "plugins/settings"))
   local configPath = os.tmpname() .. ".lua"
   local prefsPath = os.tmpname() .. ".tsv"
   local file = assert(io.open(configPath, "w"))

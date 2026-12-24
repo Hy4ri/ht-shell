@@ -19,226 +19,22 @@ local icons = require("lib.bar_icons")
 local okRender, render = pcall(require, "screenshot_render")
 if not okRender then render = nil end
 
+local Geom = require("lib.screenshot_geom")
+local Ui = require("lib.screenshot_ui")
+
 local Screenshot = {}
 Screenshot.__index = Screenshot
 
-local LAYER_OVERLAY = 3
-local ANCHOR_ALL = 1 | 2 | 4 | 8
-
-local KEY_ESCAPE   = 0xff1b
-local KEY_RETURN   = 0xff0d
-local KEY_KP_ENTER = 0xff8d
-local KEY_SHIFT_L  = 0xffe1
-local KEY_SHIFT_R  = 0xffe2
-local KEY_CTRL_L   = 0xffe3
-local KEY_CTRL_R   = 0xffe4
-
-local BRUSH_PRESETS = {
-  { size = 2,  dot = 5 },
-  { size = 4,  dot = 8 },
-  { size = 7,  dot = 11 },
-  { size = 12, dot = 15 },
-}
-local COLOR_ORDER = { "red", "yellow", "green", "blue", "white", "black" }
-local TOOLS = {
-  { id = "draw",   icon = "pen",    tip = "Draw (1)" },
-  { id = "line",   icon = "line",   tip = "Line (2)" },
-  { id = "box",    icon = "square", tip = "Box (3)" },
-  { id = "circle", icon = "circle", tip = "Circle (4)" },
-}
-
--- ── Pure helpers (unit-tested without a Wayland display) ────────────────────
-
-local function expandHome(p)
-  if type(p) ~= "string" or p == "" then return nil end
-  local home = os.getenv("HOME") or ""
-  if p == "~" then return home end
-  if p:sub(1, 2) == "~/" then return home .. p:sub(2) end
-  p = p:gsub("%$HOME", home)
-  return p
-end
-
--- Resolve default XDG Pictures dir from $XDG_PICTURES_DIR or ~/.config/user-dirs.dirs.
-function Screenshot.xdgPicturesDir(userDirsPath)
-  local env = os.getenv("XDG_PICTURES_DIR")
-  if env and env ~= "" then return expandHome(env) end
-
-  local path = userDirsPath or ((os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")) .. "/user-dirs.dirs")
-  local f = io.open(path, "r")
-  if f then
-    for line in f:lines() do
-      local val = line:match('^%s*XDG_PICTURES_DIR%s*=%s*"([^"]+)"')
-        or line:match("^%s*XDG_PICTURES_DIR%s*=%s*'([^']+)'")
-        or line:match("^%s*XDG_PICTURES_DIR%s*=%s*([^#%s]+)")
-      if val and val ~= "" then
-        f:close()
-        return expandHome(val)
-      end
-    end
-    f:close()
-  end
-
-  local home = os.getenv("HOME") or "/tmp"
-  return home .. "/Pictures"
-end
-
-function Screenshot.resolveDir(configuredDir, userDirsPath)
-  if type(configuredDir) == "string" then
-    local trimmed = configuredDir:match("^%s*(.-)%s*$")
-    if trimmed ~= "" then
-      return expandHome(trimmed)
-    end
-  end
-  return Screenshot.xdgPicturesDir(userDirsPath)
-end
-
-local function hintPos(surf)
-  return surf.ht.vec2(math.max(12, math.floor((surf.w - 500) * 0.5)), 16)
-end
-
-local function clamp(v, lo, hi)
-  if v < lo then return lo end
-  if v > hi then return hi end
-  return v
-end
-
-function Screenshot.normalizeRect(x1, y1, x2, y2, maxW, maxH)
-  local ax = clamp(math.min(x1, x2), 0, maxW)
-  local ay = clamp(math.min(y1, y2), 0, maxH)
-  local bx = clamp(math.max(x1, x2), 0, maxW)
-  local by = clamp(math.max(y1, y2), 0, maxH)
-  return {
-    x = math.floor(ax + 0.5),
-    y = math.floor(ay + 0.5),
-    w = math.floor((bx - ax) + 0.5),
-    h = math.floor((by - ay) + 0.5),
-  }
-end
-
-function Screenshot.moveRect(rect, dx, dy, maxW, maxH)
-  local w = clamp(rect.w, 1, maxW)
-  local h = clamp(rect.h, 1, maxH)
-  local x = clamp(math.floor((rect.x + dx) + 0.5), 0, math.max(0, maxW - w))
-  local y = clamp(math.floor((rect.y + dy) + 0.5), 0, math.max(0, maxH - h))
-  return { x = x, y = y, w = w, h = h }
-end
-
--- Decide whether a Shift+click at (x, y) resizes an edge/corner or moves the box.
-function Screenshot.hitTestSelection(sel, x, y, edgeMargin)
-  local x1, y1 = sel.x, sel.y
-  local x2, y2 = sel.x + sel.w, sel.y + sel.h
-  local margin = math.min(edgeMargin or 18, math.max(8, math.floor(math.min(sel.w, sel.h) / 3)))
-
-  local nearX = x >= x1 - margin and x <= x2 + margin
-  local nearY = y >= y1 - margin and y <= y2 + margin
-
-  if nearX and nearY then
-    local dL, dR = math.abs(x - x1), math.abs(x - x2)
-    local dT, dB = math.abs(y - y1), math.abs(y - y2)
-    local left = dL <= margin
-    local right = dR <= margin
-    local top = dT <= margin
-    local bottom = dB <= margin
-    if left and right then
-      if dL <= dR then right = false else left = false end
-    end
-    if top and bottom then
-      if dT <= dB then bottom = false else top = false end
-    end
-    if left or right or top or bottom then
-      return "resize", { left = left, right = right, top = top, bottom = bottom }
-    end
-    return "move", nil
-  end
-
-  local left = x < x1
-  local right = x > x2
-  local top = y < y1
-  local bottom = y > y2
-  if not left and not right and not top and not bottom then
-    return "move", nil
-  end
-  return "resize", { left = left, right = right, top = top, bottom = bottom }
-end
-
-function Screenshot.resizeRect(rect, edges, dx, dy, maxW, maxH, minSize)
-  local minS = minSize or 16
-  local x1, y1 = rect.x, rect.y
-  local x2, y2 = rect.x + rect.w, rect.y + rect.h
-
-  if edges.left then
-    x1 = clamp(math.floor((x1 + dx) + 0.5), 0, x2 - minS)
-  elseif edges.right then
-    x2 = clamp(math.floor((x2 + dx) + 0.5), x1 + minS, maxW)
-  end
-
-  if edges.top then
-    y1 = clamp(math.floor((y1 + dy) + 0.5), 0, y2 - minS)
-  elseif edges.bottom then
-    y2 = clamp(math.floor((y2 + dy) + 0.5), y1 + minS, maxH)
-  end
-
-  return { x = x1, y = y1, w = math.max(minS, x2 - x1), h = math.max(minS, y2 - y1) }
-end
-
-function Screenshot.circlePoints(x1, y1, x2, y2, segments)
-  local n = segments or 48
-  local cx = (x1 + x2) * 0.5
-  local cy = (y1 + y2) * 0.5
-  local rx = math.abs(x2 - x1) * 0.5
-  local ry = math.abs(y2 - y1) * 0.5
-  local pts = {}
-  for i = 0, n do
-    local a = (i / n) * math.pi * 2
-    pts[#pts + 1] = { cx + math.cos(a) * rx, cy + math.sin(a) * ry }
-  end
-  return pts
-end
-
--- Place the annotation toolbar and save/copy action menu near the selection,
--- keeping both fully inside [margin, winW - margin] x [margin, winH - margin].
-function Screenshot.placeToolbars(sel, winW, winH, annoW, annoH, actW, actH)
-  local margin = 12
-  local gap = 8
-  local cx = sel.x + sel.w * 0.5
-  local totalH = annoH + gap + actH
-
-  local annoY, actY
-  if sel.y + sel.h + gap + totalH + margin <= winH then
-    annoY = sel.y + sel.h + gap
-    actY = annoY + annoH + gap
-  elseif sel.y - gap - totalH >= margin then
-    actY = sel.y - gap - actH
-    annoY = actY - gap - annoH
-  else
-    -- Fullscreen or tall selection: dock inside the bottom of the selection.
-    actY = clamp(sel.y + sel.h - margin - actH, margin, math.max(margin, winH - margin - actH))
-    annoY = clamp(actY - gap - annoH, margin, math.max(margin, actY - gap - annoH))
-  end
-
-  local annoX = clamp(math.floor(cx - annoW * 0.5 + 0.5), margin, math.max(margin, winW - margin - annoW))
-  local actX = clamp(math.floor(cx - actW * 0.5 + 0.5), margin, math.max(margin, winW - margin - actW))
-
-  return { x = annoX, y = annoY }, { x = actX, y = actY }
-end
-
-local function fileExists(p)
-  local f = io.open(p, "r")
-  if f then f:close(); return true end
-  return false
-end
-
-function Screenshot.buildFilename(dir, now, fmt)
-  local base = os.date(fmt or "screenshot-%Y-%m-%d_%H-%M-%S", now)
-  local cleanDir = dir:gsub("/+$", "")
-  local path = cleanDir .. "/" .. base .. ".png"
-  if not fileExists(path) then return path end
-  for i = 1, 999 do
-    local cand = string.format("%s/%s-%d.png", cleanDir, base, i)
-    if not fileExists(cand) then return cand end
-  end
-  return cleanDir .. "/" .. base .. "-" .. tostring(os.time()) .. ".png"
-end
+-- Re-export pure geometry/path helpers to keep Screenshot's public API stable.
+Screenshot.xdgPicturesDir = Geom.xdgPicturesDir
+Screenshot.resolveDir = Geom.resolveDir
+Screenshot.normalizeRect = Geom.normalizeRect
+Screenshot.moveRect = Geom.moveRect
+Screenshot.hitTestSelection = Geom.hitTestSelection
+Screenshot.resizeRect = Geom.resizeRect
+Screenshot.circlePoints = Geom.circlePoints
+Screenshot.placeToolbars = Geom.placeToolbars
+Screenshot.buildFilename = Geom.buildFilename
 
 -- Fixed drawing pen inks (intentionally independent of the shell color theme).
 Screenshot.INKS = {
@@ -253,6 +49,25 @@ Screenshot.INKS = {
 function Screenshot.inkHex(name)
   return Screenshot.INKS[name] or Screenshot.INKS.red
 end
+
+local BRUSH_PRESETS = Geom.BRUSH_PRESETS
+local COLOR_ORDER = Geom.COLOR_ORDER
+local TOOLS = Geom.TOOLS
+local expandHome, hintPos, clamp, fileExists = Geom.expandHome, Geom.hintPos, Geom.clamp, Geom.fileExists
+local buildSvgImage, makeDivider = Ui.buildSvgImage, Ui.makeDivider
+local makeIconButton, makeSwatch, setRectBox = Ui.makeIconButton, Ui.makeSwatch, Ui.setRectBox
+
+local LAYER_OVERLAY = 3
+local ANCHOR_ALL = 1 | 2 | 4 | 8
+
+local KEY_ESCAPE   = 0xff1b
+local KEY_RETURN   = 0xff0d
+local KEY_KP_ENTER = 0xff8d
+local KEY_SHIFT_L  = 0xffe1
+local KEY_SHIFT_R  = 0xffe2
+local KEY_CTRL_L   = 0xffe3
+local KEY_CTRL_R   = 0xffe4
+
 
 -- ── Monitor metadata helper ─────────────────────────────────────────────────
 
@@ -320,144 +135,6 @@ function Screenshot:inkColor()
   return Screenshot.inkHex(self.colorName)
 end
 
-local function buildSvgImage(ht, iconName, colorHex, px)
-  local spec = icons[iconName]
-  if not spec or not spec.path then return nil end
-  local svg = icons.svg(spec, colorHex or colors.fg, px or 16)
-  if not svg then return nil end
-  local ok, el = pcall(function()
-    return ht.ImageBuilder.begin()
-      :data(svg)
-      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px or 16, px or 16))
-      :commence()
-  end)
-  return ok and el or nil
-end
-
-local function makeDivider(ht)
-  local wrap = ht.NullBuilder.begin()
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 5, 30))
-    :commence()
-  local bdCol = util.hex(ht, colors.border)
-  local line = ht.RectangleBuilder.begin()
-    :color(function() return bdCol end)
-    :border_thickness(0)
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 1, 18))
-    :commence()
-  line:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-  line:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
-  wrap:add_child(line)
-  return wrap
-end
-
-local function makeIconButton(ht, opts)
-  opts = opts or {}
-  local selected = opts.selected == true
-  local primary = opts.primary == true
-  local danger = opts.danger == true
-  local w = opts.width or 32
-  local h = opts.height or 30
-  local radius = opts.rounding or 6
-
-  local bgNorm = util.hex(ht, primary and colors.accent or (selected and colors.accent_bg or colors.surface))
-  local bgHov = util.hex(ht, primary and colors.danger or (danger and colors.danger or colors.hover))
-  local bgAct = util.hex(ht, colors.pressed)
-  local bdCol = util.hex(ht, (selected or primary) and colors.accent or colors.border)
-
-  local hovered, pressed = false, false
-  local box = ht.RectangleBuilder.begin()
-    :color(function()
-      if pressed then return bgAct end
-      return hovered and bgHov or bgNorm
-    end)
-    :border_color(function() return bdCol end)
-    :border_thickness(1)
-    :rounding(radius)
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h))
-    :commence()
-
-  local iconFg = primary and colors.on_accent or colors.fg
-  if opts.dot then
-    local d = opts.dot
-    local dotCol = util.hex(ht, iconFg)
-    local dot = ht.RectangleBuilder.begin()
-      :color(function() return dotCol end)
-      :border_thickness(0)
-      :rounding(math.ceil(d * 0.5))
-      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, d, d))
-      :commence()
-    dot:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-    dot:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
-    box:add_child(dot)
-  elseif opts.icons and #opts.icons == 2 then
-    local px = opts.icon_size or 15
-    local row = ht.RowLayoutBuilder.begin()
-      :gap(4)
-      :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, px * 2 + 4, px))
-      :commence()
-    row:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-    row:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
-    for _, name in ipairs(opts.icons) do
-      local el = buildSvgImage(ht, name, iconFg, px)
-      if el then row:add_child(el) end
-    end
-    box:add_child(row)
-  elseif opts.icon then
-    local el = buildSvgImage(ht, opts.icon, iconFg, opts.icon_size or 16)
-    if el then
-      el:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-      el:set_position_flag(ht.HT_POSITION_FLAG_CENTER, true)
-      box:add_child(el)
-    end
-  end
-
-  box:set_receives_mouse(true)
-  box:set_mouse_enter(function()
-    hovered = true
-    box:rebuild():commence()
-    if opts.on_hover then opts.on_hover(true, box) end
-  end)
-  box:set_mouse_leave(function()
-    hovered = false
-    pressed = false
-    box:rebuild():commence()
-    if opts.on_hover then opts.on_hover(false, box) end
-  end)
-  box:set_mouse_button(function(btn, down)
-    if btn ~= 1 then return end
-    if down then
-      pressed = true
-      box:rebuild():commence()
-    else
-      local fire = pressed and hovered
-      pressed = false
-      box:rebuild():commence()
-      if fire and opts.on_click then opts.on_click() end
-    end
-  end)
-  return box
-end
-
-local function makeSwatch(ht, hex, selected, onClick, onHover)
-  local col = util.hex(ht, hex)
-  local bd = util.hex(ht, selected and colors.fg or colors.border)
-  local box = ht.RectangleBuilder.begin()
-    :color(function() return col end)
-    :border_color(function() return bd end)
-    :border_thickness(selected and 2 or 1)
-    :rounding(10)
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 22, 22))
-    :commence()
-  box:set_receives_mouse(true)
-  if onHover then
-    box:set_mouse_enter(function() onHover(true, box) end)
-    box:set_mouse_leave(function() onHover(false, box) end)
-  end
-  box:set_mouse_button(function(btn, down)
-    if btn == 1 and not down and onClick then onClick() end
-  end)
-  return box
-end
 
 function Screenshot:toNormPoints(surf, pts)
   local ht = self.ctx.ht
@@ -559,14 +236,6 @@ function Screenshot:rebuildAnnotations(surf)
   end
 end
 
-local function setRectBox(ht, el, x, y, w, h)
-  w = math.max(0, math.floor(w + 0.5))
-  h = math.max(0, math.floor(h + 0.5))
-  el:rebuild()
-    :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, w, h))
-    :commence()
-  el:set_absolute_position(ht.vec2(math.floor(x + 0.5), math.floor(y + 0.5)))
-end
 
 function Screenshot:updateSelectionVisuals(surf)
   local ht = self.ctx.ht
