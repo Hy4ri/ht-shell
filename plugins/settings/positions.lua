@@ -8,35 +8,45 @@ function M.paintPositions(ctx, pane, prefs, contentH)
   local colNames = prefs.columns or { "start", "center", "end" }
   local colLabels = prefs.columnLabel or { start = "Start", center = "Middle", ["end"] = "End" }
   local selCol, selIdx, selEntry = ctx.findSelected(prefs, cols)
+  local compact = ctx.paneW() < 600
 
+  -- Always render a single fixed-height toolbar so selecting a widget never jumps the grid.
   local bar = pane:split(36, 8)
   if ctx.state.addingCol then
-    bar.left:text("Pick a widget to add to " .. (colLabels[ctx.state.addingCol] or ctx.state.addingCol) .. ", or click Back.", {
-      role = "caption", clamp = ctx.paneW() - 12,
+    local addLabel = colLabels[ctx.state.addingCol] or ctx.state.addingCol
+    bar.left:text("Pick a widget to add to " .. addLabel .. ".", {
+      role = "caption", clamp = math.max(120, ctx.paneW() - 100),
     })
-  elseif not selCol then
-    bar.left:text("Select a widget to edit, move, reorder, or remove it.", {
-      role = "caption", clamp = ctx.paneW() - 12,
+    bar.right:button("Back", {
+      width = 76, height = 32, variant = "secondary",
+      onClick = function()
+        ctx.state.addingCol = nil
+        ctx.paint()
+      end,
     })
   else
     local widgetGroup
-    for _, group in ipairs(prefs.groups.Widgets or {}) do
-      if groupKey(group) == selEntry.sectionId then widgetGroup = group; break end
+    if selEntry then
+      for _, group in ipairs(prefs.groups.Widgets or {}) do
+        if groupKey(group) == selEntry.sectionId then widgetGroup = group; break end
+      end
     end
-    local actionRow = pane:split(36, 8)
-    if widgetGroup then
-      actionRow.left:button("Edit widget", {
-        width = 112, height = 32, variant = "primary",
-        onClick = function() ctx.openGroup(prefs, widgetGroup); ctx.paint(1) end,
-      })
-    else
-      actionRow.left:text("Edit in config.lua", { role = "caption", clamp = 112 })
-    end
+    local canEdit = selCol ~= nil and widgetGroup ~= nil
+    bar.left:button("Edit widget", {
+      width = compact and 112 or 128, height = 32,
+      variant = canEdit and "primary" or "secondary",
+      enabled = canEdit,
+      onClick = function()
+        if widgetGroup then ctx.openGroup(prefs, widgetGroup); ctx.paint(1) end
+      end,
+    })
+    local moveW = compact and 62 or 74
     for _, name in ipairs(colNames) do
       bar.left:button(colLabels[name], {
-        width = 80, height = 32,
+        width = moveW, height = 32,
         variant = "secondary",
-        selected = name == selCol,
+        enabled = selCol ~= nil,
+        selected = selCol ~= nil and name == selCol,
         onClick = function()
           local livePrefs = ctx.shell.preferences and ctx.shell.preferences() or prefs
           local liveCols = ctx.arrangedColumns(livePrefs)
@@ -49,12 +59,13 @@ function M.paintPositions(ctx, pane, prefs, contentH)
         end,
       })
     end
-    local reorderHint = bar.right:text("", { role = "caption", clamp = 190 })
-    actionRow.right:button("", {
-      icon = "svg:arrow_up", actionLabel = "Move widget up", hint = reorderHint,
-      width = 44, height = 32,
+    local canUp = selCol ~= nil and selIdx > 1
+    local canDown = selCol ~= nil and selIdx < #(cols[selCol] or {})
+    bar.right:button("", {
+      icon = "svg:arrow_up", actionLabel = "Move widget up",
+      width = compact and 34 or 38, height = 32,
       variant = "secondary",
-      enabled = selIdx > 1,
+      enabled = canUp,
       onClick = function()
         local livePrefs = ctx.shell.preferences and ctx.shell.preferences() or prefs
         local liveCols = ctx.arrangedColumns(livePrefs)
@@ -65,11 +76,11 @@ function M.paintPositions(ctx, pane, prefs, contentH)
         ctx.paint()
       end,
     })
-    actionRow.right:button("", {
-      icon = "svg:arrow_down", actionLabel = "Move widget down", hint = reorderHint,
-      width = 44, height = 32,
+    bar.right:button("", {
+      icon = "svg:arrow_down", actionLabel = "Move widget down",
+      width = compact and 34 or 38, height = 32,
       variant = "secondary",
-      enabled = selIdx < #cols[selCol],
+      enabled = canDown,
       onClick = function()
         local livePrefs = ctx.shell.preferences and ctx.shell.preferences() or prefs
         local liveCols = ctx.arrangedColumns(livePrefs)
@@ -80,9 +91,10 @@ function M.paintPositions(ctx, pane, prefs, contentH)
         ctx.paint()
       end,
     })
-    actionRow.right:button("Remove", {
-      width = 96, height = 32,
-      variant = "danger",
+    bar.right:button("Remove", {
+      width = compact and 74 or 86, height = 32,
+      variant = selCol ~= nil and "danger" or "secondary",
+      enabled = selCol ~= nil,
       onClick = function()
         local livePrefs = ctx.shell.preferences and ctx.shell.preferences() or prefs
         local liveCols = ctx.arrangedColumns(livePrefs)
@@ -96,10 +108,13 @@ function M.paintPositions(ctx, pane, prefs, contentH)
     })
   end
 
-  local gridH = math.max(94, contentH - (selCol and not ctx.state.addingCol and 82 or 40))
+  local gridH = math.max(94, contentH - 44)
   local function addButton(row, name, picking)
-    row.right:button(picking and "Back" or "+ Add", {
-      width = 78, height = 28, variant = "secondary",
+    row.right:button(picking and "Back" or "Add", {
+      icon = not picking and "svg:plus" or nil,
+      icon_size = 13,
+      width = picking and 68 or 86, height = 28,
+      variant = "ghost",
       onClick = function()
         ctx.state.addingCol = not picking and name or nil
         ctx.paint()
@@ -168,7 +183,8 @@ function M.paintPositions(ctx, pane, prefs, contentH)
       local row = list:row()
       visible = visible + 1
       local picking = ctx.state.addingCol == name
-      row.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], { role = "heading" })
+      local count = #(cols[name] or {})
+      row.left:text(picking and ("Add to " .. colLabels[name]) or ("%s (%d)"):format(colLabels[name], count), { role = "heading" })
       addButton(row, name, picking)
       if not picking then
         for i, entry in ipairs(cols[name]) do
@@ -187,9 +203,10 @@ function M.paintPositions(ctx, pane, prefs, contentH)
       if ci > 1 then grid:separator({ vertical = true, height = gridH }) end
       local col = grid:column({ gap = 8, width = colW, height = gridH })
       local picking = ctx.state.addingCol == name
+      local count = #(cols[name] or {})
       local head = col:split(30, 6)
-      head.left:text(picking and ("Add to " .. colLabels[name]) or colLabels[name], {
-        role = "body", clamp = colW - 88,
+      head.left:text(picking and ("Add to " .. colLabels[name]) or ("%s (%d)"):format(colLabels[name], count), {
+        role = "body", clamp = colW - 96,
       })
       addButton(head, name, picking)
       local list = col:form({ width = colW, height = gridH - 40, rowHeight = 36, scrollGap = 8 })

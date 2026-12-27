@@ -5,11 +5,13 @@ local Pickers = require("./pickers")
 local Positions = require("./positions")
 
 local SECTIONS, BAR_SECTION, ADVANCED = Helpers.SECTIONS, Helpers.BAR_SECTION, Helpers.ADVANCED
+local SECTION_ICONS = Helpers.SECTION_ICONS
 local WIDGET_LIST, PLUGINS, SEARCH = Helpers.WIDGET_LIST, Helpers.PLUGINS, Helpers.SEARCH
 local ACTION_PANEL = Helpers.ACTION_PANEL
 local groupKey, navigation = Helpers.groupKey, Helpers.navigation
 local placement, shown = Helpers.placement, Helpers.shown
 local copyMap, hasChanges = Helpers.copyMap, Helpers.hasChanges
+local sectionHasOverrides = Helpers.sectionHasOverrides
 local fieldOptions, shortSegmented = Helpers.fieldOptions, Helpers.shortSegmented
 local pluginSummary, sortedKeys = Helpers.pluginSummary, Helpers.sortedKeys
 local paintMinimal = Minimal.paintMinimal
@@ -26,7 +28,7 @@ local function syncLayout(w, h)
   local winW = (type(w) == "number" and w >= 320) and math.floor(w) or WIDTH
   local winH = (type(h) == "number" and h >= 240) and math.floor(h) or HEIGHT
   INNER_W = winW - PAD * 2
-  RAIL_W = math.max(208, math.min(224, math.floor(INNER_W * 0.23)))
+  RAIL_W = math.max(216, math.min(268, math.floor(INNER_W * 0.26)))
   PANE_W = math.max(240, INNER_W - RAIL_W - 1 - 28)
   BODY_H = math.max(100, winH - 150)
   CTRL_W = math.max(180, math.min(300, math.floor(PANE_W * 0.43)))
@@ -440,7 +442,8 @@ local function openWindow(view, shell)
 
     if field.rule == "boolean" then
       local isOn = tostring(raw) == "true"
-      local half = math.floor((CTRL_W - 6) / 2)
+      local totalW = math.min(CTRL_W, 136)
+      local half = math.floor((totalW - 6) / 2)
       row.right:button("Off", {
         width = half, height = 34,
         variant = "secondary",
@@ -489,7 +492,8 @@ local function openWindow(view, shell)
     if items then
       local allowCustom = type(field.rule) == "table" and field.rule.allowCustom == true
       if not allowCustom and shortSegmented(items) then
-        local segW = math.floor((CTRL_W - (#items - 1) * 6) / #items)
+        local totalW = math.min(CTRL_W, #items * 96)
+        local segW = math.floor((totalW - (#items - 1) * 6) / #items)
         for _, item in ipairs(items) do
           local active = item[1] == tostring(raw)
           row.right:button(item[2], {
@@ -916,8 +920,10 @@ local function openWindow(view, shell)
 
     -- 1. Header
     local header = view:split(38, 10)
+    if header.left.icon then
+      header.left:icon("svg:settings", { size = 16, color = colors.fg_secondary })
+    end
     header.left:text("Settings", { role = "title" })
-    if dirty then header.right:text("Unsaved changes", { role = "caption", color = colors.warning }) end
     header.right:button("", {
       icon = "svg:close",
       width = 32, height = 32,
@@ -981,18 +987,21 @@ local function openWindow(view, shell)
     mainRow:separator({ vertical = true, height = BODY_H })
     local pane = mainRow:column({ gap = 6, width = PANE_W, height = BODY_H })
     local navCount, currentNav = 0, nil
-    local function navButton(label, role, selected, onClick)
+    local function navButton(label, role, selected, onClick, icon)
       navCount = navCount + 1
       if selected then currentNav = navCount end
       local child = role == "page"
-      local indent = child and 20 or 0
+      local indent = child and 22 or 0
       local expanded = role == "section" and selected
       local row = rail:row({ inset = indent })
       row.left:button(label, {
         width = rail.width - indent, height = 32, font_pt = child and 10.5 or 11,
-        variant = expanded and "secondary" or "ghost",
+        icon = icon,
+        icon_size = 14,
+        variant = "ghost",
         selected = selected and not expanded,
-        alignLeft = true, color = child and colors.fg_secondary or colors.fg,
+        alignLeft = true,
+        color = child and (selected and colors.fg or colors.fg_secondary) or colors.fg,
         onClick = onClick,
       })
     end
@@ -1000,7 +1009,7 @@ local function openWindow(view, shell)
       if state.section == SEARCH then return end
       setRoute(SEARCH)
       paint(1)
-    end)
+    end, "svg:search")
     for _, def in ipairs(SECTIONS) do
       local section = def[1]
       local current = section == state.section
@@ -1008,7 +1017,7 @@ local function openWindow(view, shell)
         if current then return end
         setRoute(section)
         paint(1)
-      end)
+      end, SECTION_ICONS and SECTION_ICONS[section] or nil)
       if current then
         for _, page in ipairs(sectionPages) do
           local selected = activePage == page
@@ -1221,14 +1230,30 @@ local function openWindow(view, shell)
     local statusText = state.note or defaultStatus()
     footerStatus = footer.left:text(statusText, {
       role = "caption",
-      color = state.noteWarn and colors.warning or colors.fg_muted,
-      clamp = INNER_W - 280,
+      color = (state.noteWarn or (not state.note and dirty)) and colors.warning or colors.fg_muted,
+      clamp = math.max(120, INNER_W - 380),
     })
 
+    if dirty then
+      footer.right:button("Discard", {
+        width = 88, height = 34,
+        variant = "ghost",
+        onClick = function()
+          state.draft = copyMap(state.saved)
+          state.problems = nil
+          state.customField = nil
+          state.note = nil
+          state.noteWarn = false
+          paint(activeForm and activeForm:getOffset() or 1)
+        end,
+      })
+    end
+
     if activeGroupObj and not activeGroupObj.paletteEditor then
+      local canReset = sectionHasOverrides(activeGroupObj, state.draft, prefs)
       footer.right:button(activeGroupObj.layoutEditor and "Reset order" or "Reset section", {
-        width = 144, height = 34,
-        variant = "secondary",
+        width = 136, height = 34,
+        variant = canReset and "secondary" or "ghost",
         onClick = function()
           if activeGroupObj.layoutEditor and prefs and prefs.entries then
             for _, e in ipairs(prefs.entries) do
@@ -1251,7 +1276,7 @@ local function openWindow(view, shell)
     end
 
     footer.right:button("Save", {
-      width = 104, height = 34,
+      width = 96, height = 34,
       variant = dirty and "primary" or "secondary",
       onClick = function() saveChanges(false) end,
     })

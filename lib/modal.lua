@@ -309,6 +309,7 @@ end
 -- Vertically centered text helper for modal rows.
 local TEXT_ROLES = {
   title = { font = "HT_FONT_H3", color = colors.fg },
+  heading = { font = "HT_FONT_H3", color = colors.fg },
   body = { font = "HT_FONT_TEXT", color = colors.fg },
   caption = { font = "HT_FONT_SMALL", color = colors.fg_muted },
 }

@@ -10,6 +10,15 @@ M.SECTIONS = {
   { "Tools & Regional", "Shell", "Weather", "Prayer times", "App launcher", "Clipboard", "Emoji", "Screenshot" },
   { "Advanced", "Shell", "Input & timing" },
 }
+M.SECTION_ICONS = {
+  ["Bar & Widgets"] = "svg:layers",
+  ["Appearance"] = "svg:palette",
+  ["Display & Audio"] = "svg:sun",
+  ["Notifications & Panels"] = "svg:bell",
+  ["Power & Lock"] = "svg:lock",
+  ["Tools & Regional"] = "svg:compass",
+  ["Advanced"] = "svg:sliders",
+}
 M.BAR_SECTION = M.SECTIONS[1][1]
 M.ADVANCED = M.SECTIONS[#M.SECTIONS][1]
 M.WIDGET_LIST = "@widgets"
@@ -97,6 +106,23 @@ local function hasChanges(draft, saved)
   return false
 end
 
+local function sectionHasOverrides(group, draft, prefs)
+  draft = draft or {}
+  if not group then return false end
+  if group.layoutEditor and prefs and prefs.entries then
+    for _, e in ipairs(prefs.entries) do
+      if e.placeable and (draft[e.sectionId] ~= nil or draft[e.orderId] ~= nil) then
+        return true
+      end
+    end
+    return false
+  end
+  for _, f in ipairs(group.fields or {}) do
+    if draft[f.id] ~= nil then return true end
+  end
+  return false
+end
+
 local function fieldOptions(f)
   if type(f.rule) ~= "table" or not f.rule.choices then return nil end
   local items = {}
@@ -147,6 +173,7 @@ M.placement = placement
 M.shown = shown
 M.copyMap = copyMap
 M.hasChanges = hasChanges
+M.sectionHasOverrides = sectionHasOverrides
 M.fieldOptions = fieldOptions
 M.shortSegmented = shortSegmented
 M.pluginSummary = pluginSummary
