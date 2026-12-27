@@ -66,7 +66,7 @@ return {
     start = {
       "launcher",
       "workspaces", -- or { "workspaces", active_extra_padding = 6 }
-      "media",
+      { "media", style = { fg = "accent" } },
     },
     center = {
       "title", -- or { "title", show_app_icon = true }

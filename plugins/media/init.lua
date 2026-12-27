@@ -92,7 +92,7 @@ local function render(w, st)
       padding = w.opts.control_padding,
       content = w:iconOrText(playGlyph, playing and "Pause" or "Play", {
         icon_size = 14,
-        color = playing and colors.fg or colors.fg_secondary,
+        color = not playing and colors.fg_secondary or nil,
       }),
     }).el)
     box:add_child(w:item({
@@ -111,7 +111,7 @@ local function render(w, st)
     data = { action = "panel" },
     padding = w.opts.item_padding,
     content = w:badge(not showControls and icons.pick(custom, "music", "music") or nil, trackText, {
-      color = playing and colors.fg or colors.fg_muted,
+      color = not playing and colors.fg_muted or nil,
     }),
   }).el)
 
