@@ -7,7 +7,7 @@ local SERVICES = {
   "nightlight", "prayers", "clipboard", "emoji", "launcher", "notifications",
   "audio", "brightness", "media", "power", "power_profiles", "timer",
 }
-local HIDDEN = { init = true, configure = true }
+local HIDDEN = { init = true, configure = true, onFeedback = true }
 
 local function facade(mod)
   local out = {}

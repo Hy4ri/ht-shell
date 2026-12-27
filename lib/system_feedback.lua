@@ -50,6 +50,14 @@ function M.start(app, services, focusedPort)
     end
   end)
 
+  if services.audio.onFeedback then
+    services.audio.onFeedback(function(sink)
+      if sink and type(sink.percent) == "number" and not app.isLocked() then
+        app.levelOsd:show("Volume", sink.percent, sink.muted == true)
+      end
+    end)
+  end
+
   local levels = {}
   services.brightness.subscribe(function(st)
     local previous, changed = levels, nil
@@ -67,6 +75,14 @@ function M.start(app, services, focusedPort)
       app.levelOsd:show("Brightness", changed.percent, false)
     end
   end)
+
+  if services.brightness.onFeedback then
+    services.brightness.onFeedback(function(display)
+      if display and type(display.percent) == "number" and not app.isLocked() then
+        app.levelOsd:show("Brightness", display.percent, false)
+      end
+    end)
+  end
 end
 
 return M

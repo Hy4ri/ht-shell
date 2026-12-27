@@ -357,4 +357,237 @@ assert(notifications.get().active_toasts[1].id == id, "local alerts use regular 
 notifications.clearAll()
 
 package.loaded["lib.notifications"], package.loaded["lib.dbus"], package.loaded["lib.notification_toasts"] = previousNotifications, previousDbus, previousToasts
+
+-- Boundary feedback: show Level OSD when volume or brightness is already at min or max.
+do
+  local function loadService(module, extraEnv)
+    local timers, jobs = {}, {}
+    local backend = {}
+    function backend:add_timer(ms, fn)
+      local t = { ms = ms, fn = fn, cancel = function(self) self.cancelled = true end }
+      timers[#timers + 1] = t
+      return t
+    end
+    local env = setmetatable({
+      require = function(name)
+        if name == "lib.process" then
+          return {
+            run = function(_, argv, _, fn)
+              local job = { argv = argv, fn = fn }
+              jobs[#jobs + 1] = job
+              return function() job.cancelled = true end
+            end,
+          }
+        end
+        if name == "filewatch" then
+          return {
+            list_dir = extraEnv and extraEnv.list_dir or function() return {} end,
+            read_link = extraEnv and extraEnv.read_link or function() return nil end,
+          }
+        end
+        if name == "subprocess" then
+          error("disable native watcher in unit test")
+        end
+        if name == "lib.util" then
+          local u = require(name)
+          return setmetatable({ log = function() end }, { __index = u })
+        end
+        return require(name)
+      end,
+    }, { __index = _G })
+    if extraEnv and extraEnv.io then env.io = extraEnv.io end
+    if extraEnv and extraEnv.os then env.os = extraEnv.os end
+    local function tick(ms)
+      for _, t in ipairs(timers) do
+        if t.ms == ms and not t.cancelled and not t.fired then
+          t.fired = true
+          t.fn()
+          return
+        end
+      end
+      error("no timer at " .. ms)
+    end
+    local function done(pattern, out, err)
+      local job = assert(table.remove(jobs, 1), "no pending command")
+      assert(table.concat(job.argv, " "):find(pattern, 1, true), table.concat(job.argv, " "))
+      if not job.cancelled then job.fn(out, err) end
+    end
+    return assert(loadfile("lib/" .. module .. ".lua", "t", env))(), backend, tick, done, jobs
+  end
+
+  local function wpctlStatus(vol, muted)
+    return ([=[
+Audio
+ ├─ Sinks:
+ │  *   51. Headphones [vol: %s%s]
+ │      52. Speakers [vol: 0.00]
+ ├─ Sources:
+ │  *   53. Mic [vol: 0.00]
+ └─ Streams:
+Video
+]=]):format(vol, muted and " MUTED" or "")
+  end
+
+  -- Real lib/audio.lua + SystemFeedback
+  local audioSvc, audioBackend, _, audioDone = loadService("audio")
+  local audioLevels = {}
+  local audioLocked = false
+  local emptyFeed = { subscribe = function() end }
+  Feedback.start({
+    config = { notifications = {} },
+    isLocked = function() return audioLocked end,
+    notify = function() end,
+    levelOsd = { show = function(_, ...) audioLevels[#audioLevels + 1] = { ... } end },
+  }, {
+    network = emptyFeed, bluetooth = emptyFeed, audio = audioSvc, brightness = emptyFeed,
+  }, function() return "eDP-1" end)
+
+  audioSvc.init({ backend = audioBackend }, { max_volume = 1.5 })
+  audioDone("wpctl status", wpctlStatus("1.50"))
+  assert(#audioLevels == 0, "initial audio discovery stays silent at max")
+
+  assert(audioSvc.adjustVolume("@DEFAULT_AUDIO_SINK@", 5))
+  assert(#audioLevels == 1 and audioLevels[1][1] == "Volume" and audioLevels[1][2] == 150 and audioLevels[1][3] == false,
+    "volume up at max shows OSD")
+  assert(audioSvc.setVolume("@DEFAULT_AUDIO_SINK@", 150))
+  assert(#audioLevels == 2 and audioLevels[2][2] == 150, "setVolume at max shows OSD")
+
+  assert(audioSvc.adjustVolume("@DEFAULT_AUDIO_SINK@", -5))
+  assert(#audioLevels == 3 and audioLevels[3][2] == 145, "normal step away from max shows OSD once")
+  assert(audioSvc.setVolume("@DEFAULT_AUDIO_SINK@", 0))
+  assert(#audioLevels == 4 and audioLevels[4][2] == 0, "stepping to min shows OSD once")
+  assert(audioSvc.adjustVolume("@DEFAULT_AUDIO_SINK@", -5))
+  assert(#audioLevels == 5 and audioLevels[5][2] == 0 and audioLevels[5][3] == false,
+    "volume down at min shows OSD")
+  assert(audioSvc.setVolume("@DEFAULT_AUDIO_SINK@", 0))
+  assert(#audioLevels == 6 and audioLevels[6][2] == 0, "setVolume at min shows OSD")
+
+  assert(audioSvc.adjustVolume("@DEFAULT_AUDIO_SOURCE@", -5))
+  assert(audioSvc.adjustVolume(52, -5))
+  assert(#audioLevels == 6, "mic and non-default sinks at min do not trigger default Volume OSD")
+
+  assert(audioSvc.toggleMute("@DEFAULT_AUDIO_SINK@"))
+  assert(#audioLevels == 7 and audioLevels[7][2] == 0 and audioLevels[7][3] == true)
+  assert(audioSvc.adjustVolume("@DEFAULT_AUDIO_SINK@", -5))
+  assert(#audioLevels == 8 and audioLevels[8][2] == 0 and audioLevels[8][3] == true,
+    "muted volume down at min still shows Muted OSD")
+
+  audioLocked = true
+  assert(audioSvc.adjustVolume("@DEFAULT_AUDIO_SINK@", -5))
+  audioLocked = false
+  assert(#audioLevels == 8, "boundary audio OSD stays suppressed while locked")
+
+  assert(audioSvc.setVolume("@DEFAULT_AUDIO_SINK@", 50))
+  assert(#audioLevels == 9 and audioLevels[9][2] == 50)
+  assert(audioSvc.setVolume("@DEFAULT_AUDIO_SINK@", 50))
+  assert(#audioLevels == 9, "unchanged mid-range setVolume does not trigger boundary OSD")
+
+  -- Real lib/brightness.lua (sysfs backlight + DDC + synced mode) + SystemFeedback
+  local sysfs = {
+    ["/sys/class/backlight/intel/max_brightness"] = "1000",
+    ["/sys/class/backlight/intel/brightness"] = "1000",
+    ["/sys/class/backlight/intel/type"] = "raw",
+  }
+  local fakeIo = setmetatable({
+    open = function(path, mode)
+      if sysfs[path] ~= nil then
+        if mode == "w" then
+          return {
+            write = function(_, v) sysfs[path] = tostring(v); return true end,
+            close = function() end,
+          }
+        end
+        return {
+          read = function() return sysfs[path] end,
+          close = function() end,
+        }
+      end
+      return io.open(path, mode)
+    end,
+  }, { __index = io })
+  local focused = "eDP-1"
+  local briSvc, briBackend, briTick, briDone = loadService("brightness", {
+    io = fakeIo,
+    list_dir = function(path) return path == "/sys/class/backlight" and { "intel" } or {} end,
+    read_link = function(path)
+      return path == "/sys/class/backlight/intel/device" and "../../card0-eDP-1" or nil
+    end,
+  })
+  local briLevels = {}
+  local briLocked = false
+  Feedback.start({
+    config = { notifications = {} },
+    isLocked = function() return briLocked end,
+    notify = function() end,
+    levelOsd = { show = function(_, ...) briLevels[#briLevels + 1] = { ... } end },
+  }, {
+    network = emptyFeed, bluetooth = emptyFeed, audio = emptyFeed, brightness = briSvc,
+  }, function() return focused end)
+
+  briSvc.init(briBackend, { min_percent = 30, allow_zero = false, ddc = true, keyboard = false }, function() return focused end)
+  assert(#briLevels == 0, "initial brightness discovery stays silent at max")
+
+  assert(briSvc.applyAdjust(5))
+  assert(#briLevels == 1 and briLevels[1][1] == "Brightness" and briLevels[1][2] == 100,
+    "brightness up at max shows OSD")
+  assert(briSvc.applyPercent(100))
+  assert(#briLevels == 2 and briLevels[2][2] == 100, "applyPercent at max shows OSD")
+
+  -- Raw value slightly below max that rounds to 100%: current changes, percent stays 100%.
+  local bl = briSvc.find("backlight:intel")
+  bl.current = 999
+  assert(briSvc.applyAdjust(5))
+  assert(#briLevels == 3 and briLevels[3][2] == 100, "raw rounding at max still shows OSD once")
+
+  assert(briSvc.applyAdjust(-5))
+  assert(#briLevels == 4 and briLevels[4][2] == 95, "normal step away from max shows OSD once")
+  assert(briSvc.applyPercent(30))
+  assert(#briLevels == 5 and briLevels[5][2] == 30)
+  assert(briSvc.applyAdjust(-5))
+  assert(#briLevels == 6 and briLevels[6][2] == 30, "brightness down at configured min_percent shows OSD")
+
+  -- With allow_zero = true, 0% becomes the min boundary.
+  briSvc.configure({ allow_zero = true })
+  assert(briSvc.applyPercent(0))
+  assert(#briLevels == 7 and briLevels[7][2] == 0)
+  assert(briSvc.applyAdjust(-5))
+  assert(#briLevels == 8 and briLevels[8][2] == 0, "brightness down at 0% with allow_zero shows OSD")
+
+  -- Mid-range no-op and periodic sysfs refresh do not trigger OSD.
+  assert(briSvc.applyPercent(50))
+  assert(#briLevels == 9 and briLevels[9][2] == 50)
+  assert(briSvc.applyPercent(50))
+  briSvc.refreshSysfs()
+  assert(#briLevels == 9, "mid-range no-op and refresh stay silent")
+
+  -- Add a DDC display and test DDC + synced min/max boundaries.
+  briTick(300)
+  briDone("ddcutil detect --brief", [[
+Display 1
+   I2C bus:          /dev/i2c-12
+   DRM connector:    card0-HDMI-A-1
+   Monitor:          RTK:ANMITE:
+]])
+  briDone("getvcp 10 --brief", "VCP 10 C 0 100")
+  assert(#briLevels == 9, "DDC discovery stays silent")
+  focused = "HDMI-A-1"
+  assert(briSvc.applyAdjust(-5))
+  assert(#briLevels == 10 and briLevels[10][2] == 0, "DDC brightness down at 0% shows OSD")
+
+  briSvc.configure({ allow_zero = false, min_percent = 30, target = "synced" })
+  assert(briSvc.applyPercent(30))
+  assert(#briLevels == 11 and briLevels[11][2] == 30)
+  assert(briSvc.applyAdjust(-5))
+  assert(#briLevels == 12 and briLevels[12][2] == 30, "synced brightness down at min shows OSD")
+  assert(briSvc.applyPercent(100))
+  assert(#briLevels == 13 and briLevels[13][2] == 100)
+  assert(briSvc.applyAdjust(5))
+  assert(#briLevels == 14 and briLevels[14][2] == 100, "synced brightness up at max shows OSD")
+
+  briLocked = true
+  assert(briSvc.applyAdjust(5))
+  briLocked = false
+  assert(#briLevels == 14, "boundary brightness OSD stays suppressed while locked")
+end
+
 print("system feedback tests passed")

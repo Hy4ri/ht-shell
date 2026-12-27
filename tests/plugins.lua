@@ -124,7 +124,9 @@ package.loaded["lib.hypr"] = {
 
 local shell = Shell.open()
 assert(shell.audio.init == nil, "shell.audio must not expose init")
+assert(shell.audio.onFeedback == nil, "shell.audio must not expose onFeedback")
 assert(shell.brightness.init == nil, "shell.brightness must not expose init")
+assert(shell.brightness.onFeedback == nil, "shell.brightness must not expose onFeedback")
 assertEq(shell.audio.get().marker, "audio", "shell.audio.get")
 assert(audioCalls.get, "shell.audio.get did not call the stub")
 local unsub = shell.audio.subscribe(function() end)

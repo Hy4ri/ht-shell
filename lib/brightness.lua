@@ -40,6 +40,7 @@ local pendingBacklightRaw = {}
 local panelOpen = false
 local lastSig = nil
 local listeners = {}
+local feedbackListeners = {}
 local savedBeforeDim = {}
 local savedBeforeSyncedDim
 local idleDim = nil
@@ -572,18 +573,37 @@ local function setRaw(d, raw, pct, silent)
   return true
 end
 
+local function notifyFeedback(display)
+  if not display then return end
+  for i = #feedbackListeners, 1, -1 do
+    local ok, err = xpcall(feedbackListeners[i], debug.traceback, display)
+    if not ok then util.log("error", "brightness feedback listener: %s", tostring(err)) end
+  end
+end
+
+local function displayMinPercent(d)
+  return d.kind == "backlight" and M.minPercent() or 0
+end
+
 local function asRaw(d, pct)
-  local minPct = d.kind == "backlight" and M.minPercent() or 0
+  local minPct = displayMinPercent(d)
   local clamped = clamp(math.floor((tonumber(pct) or 0) + 0.5), minPct, 100)
-  return clamp(math.floor(d.max * clamped / 100 + 0.5), minPct > 0 and 1 or 0, d.max), clamped
+  return clamp(math.floor(d.max * clamped / 100 + 0.5), minPct > 0 and 1 or 0, d.max), clamped, minPct
 end
 
 local function setPercent(target, pct, silent)
   local d = type(target) == "table" and target or M.find(target)
   if not d or not d.max or d.max <= 0 then return false end
   if idleDim and d.id then idleDim[d.id] = nil end
-  local raw, clamped = asRaw(d, pct)
-  return setRaw(d, raw, clamped, silent)
+  local prevPercent = d.percent
+  local raw, clamped, minPct = asRaw(d, pct)
+  local ok = setRaw(d, raw, clamped, silent)
+  if not ok then return false end
+  local changed = d.percent ~= prevPercent
+  if not silent and not changed and (d.percent == minPct or d.percent == 100) then
+    notifyFeedback(d)
+  end
+  return true, changed
 end
 
 function M.setPercent(target, pct)
@@ -633,21 +653,32 @@ function M.adjust(target, delta)
   return M.setPercent(d, (d.percent or 0) + step)
 end
 
-function M.setAllPercent(pct)
-  local ok = false
+function M.setAllPercent(pct, port)
+  local ok, anyChanged = false, false
   for _, d in ipairs(state.displays) do
-    if setPercent(d, pct, true) then ok = true end
+    local wrote, changed = setPercent(d, pct, true)
+    if wrote then ok = true end
+    if changed then anyChanged = true end
   end
   if ok then
     savedBeforeSyncedDim = nil
     emit(false)
+    if not anyChanged then
+      local d = M.controlDisplay(port)
+      local minPct = d and M.controlMinPercent(d) or M.controlMinPercent()
+      local target = clamp(math.floor((tonumber(pct) or 0) + 0.5), minPct, 100)
+      if d and (target == minPct or target == 100)
+          and (d.percent == minPct or d.percent == 100 or d.percent == displayMinPercent(d)) then
+        notifyFeedback(d)
+      end
+    end
   end
   return ok
 end
 
 function M.applyPercent(pct, port)
   if state.target == "synced" then
-    return M.setAllPercent(clamp(pct, M.controlMinPercent(), 100))
+    return M.setAllPercent(clamp(pct, M.controlMinPercent(), 100), port)
   end
   local d = M.controlDisplay(port)
   return d ~= nil and M.setPercent(d, pct)
@@ -658,7 +689,7 @@ function M.applyAdjust(delta, port)
   if not d then return false end
   local pct = d.percent + delta
   if state.target == "synced" then
-    return M.setAllPercent(clamp(pct, M.controlMinPercent(), 100))
+    return M.setAllPercent(clamp(pct, M.controlMinPercent(), 100), port)
   end
   return M.setPercent(d, pct)
 end
@@ -735,6 +766,18 @@ function M.subscribe(fn)
     for i = #listeners, 1, -1 do
       if listeners[i] == fn then
         table.remove(listeners, i)
+        break
+      end
+    end
+  end
+end
+
+function M.onFeedback(fn)
+  feedbackListeners[#feedbackListeners + 1] = fn
+  return function()
+    for i = #feedbackListeners, 1, -1 do
+      if feedbackListeners[i] == fn then
+        table.remove(feedbackListeners, i)
         break
       end
     end

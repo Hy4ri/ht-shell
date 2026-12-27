@@ -32,6 +32,7 @@ local watcherRestartTimer, watcherDebounceTimer, watcherTail = nil, nil, ""
 local panelOpen = false
 local lastSig = nil
 local listeners = {}
+local feedbackListeners = {}
 
 local queue, batchTimer = {}, nil
 local busy, refreshWanted, forceWanted = false, false, false
@@ -405,10 +406,25 @@ function M.get()
   return state
 end
 
+local function notifyFeedback(sink)
+  if not sink then return end
+  for fn in pairs(feedbackListeners) do
+    local ok, err = pcall(fn, sink)
+    if not ok then
+      util.log("error", "audio feedback listener: %s", tostring(err))
+    end
+  end
+end
+
 function M.subscribe(fn)
   listeners[fn] = true
   pcall(fn, state)
   return function() listeners[fn] = nil end
+end
+
+function M.onFeedback(fn)
+  feedbackListeners[fn] = true
+  return function() feedbackListeners[fn] = nil end
 end
 
 function M.setPanelOpen(open)
@@ -443,9 +459,14 @@ local function findTargetItems(t)
 end
 
 local function applyOptimisticVolume(t, clamped)
+  local maxPct = math.floor((cfg.max_volume or 1.5) * 100 + 0.5)
   local vol = clamped / 100
   local updated = false
+  local sinkAtBound = false
   for _, item in ipairs(findTargetItems(t)) do
+    if item == state.sink and item.percent == clamped and (clamped == 0 or clamped == maxPct) then
+      sinkAtBound = true
+    end
     item.percent = clamped
     item.volume = vol
     updated = true
@@ -455,6 +476,8 @@ local function applyOptimisticVolume(t, clamped)
     if sig ~= lastSig then
       lastSig = sig
       notify()
+    elseif sinkAtBound and state.sink then
+      notifyFeedback(state.sink)
     end
   end
 end
@@ -462,9 +485,15 @@ end
 local function applyOptimisticAdjust(t, deltaPct)
   local maxPct = math.floor((cfg.max_volume or 1.5) * 100 + 0.5)
   local updated = false
+  local sinkAtBound = false
   for _, item in ipairs(findTargetItems(t)) do
     if type(item.percent) == "number" then
-      local clamped = math.max(0, math.min(maxPct, math.floor(item.percent + deltaPct + 0.5)))
+      local prev = item.percent
+      local clamped = math.max(0, math.min(maxPct, math.floor(prev + deltaPct + 0.5)))
+      if item == state.sink and clamped == prev
+          and ((clamped == 0 and deltaPct < 0) or (clamped == maxPct and deltaPct > 0)) then
+        sinkAtBound = true
+      end
       item.percent = clamped
       item.volume = clamped / 100
       updated = true
@@ -475,6 +504,8 @@ local function applyOptimisticAdjust(t, deltaPct)
     if sig ~= lastSig then
       lastSig = sig
       notify()
+    elseif sinkAtBound and state.sink then
+      notifyFeedback(state.sink)
     end
   end
 end
