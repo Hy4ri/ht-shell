@@ -1194,9 +1194,10 @@ do
     country = "Jordan",
     units = "metric",
     current = { key = "clear_day", temp_c = 19, feels_c = 18, humidity = 52,
-      wind_kmh = 12, wind_dir = 270, label = "Clear sky" },
-    hourly = { { time = "15:00", temp_c = 20, label = "Partly cloudy", precip_prob = 20 } },
-    daily = { { day = "Today", key = "clear_day", temp_max_c = 21, temp_min_c = 11, label = "Clear sky", precip_prob = 10 } },
+      wind_kmh = 12, wind_dir = 270, pressure_hpa = 1016, label = "Clear sky" },
+    hourly = { { time = "15:00", key = "partly_cloudy", temp_c = 20, label = "Partly cloudy", precip_prob = 20 } },
+    daily = { { day = "Today", key = "clear_day", temp_max_c = 21, temp_min_c = 11,
+      label = "Clear sky", precip_prob = 10, sunrise = "06:34", sunset = "16:48", uv_max = 4 } },
   }
   local weatherService = stubSvc(weatherState, {
     formatTemp = function(c) return tostring(c) .. "°C" end,
@@ -1218,10 +1219,23 @@ do
   local refresh = assert(findIcon(header.right, "refresh"), "weather refresh is an icon in the header")
   refresh.props.onClick()
   assertEq(forceRefresh, true, "weather header requests a forced refresh")
-  assert(hasText(wView, "19°C  ·  Clear sky"), "weather panel current")
-  assert(hasText(wView, "Feels 18°C") and hasText(wView, "Humidity 52%") and hasText(wView, "Wind 12 km/h W"), "weather panel metrics")
-  assert(hasText(wView, "15:00") and hasText(wView, "Partly cloudy"), "weather panel hourly")
-  assert(hasText(wView, "Today") and hasText(wView, "21° / 11°"), "weather panel daily")
+  assert(hasText(wView, "19°C") and hasText(wView, "Clear sky"), "weather panel hero current")
+  assert(hasText(wView, "Feels 18°C"), "weather panel feels like")
+  assert(hasText(wView, "Humidity") and hasText(wView, "52%"), "weather panel humidity tile")
+  assert(hasText(wView, "Wind") and hasText(wView, "12 km/h W"), "weather panel wind tile")
+  assert(hasText(wView, "Pressure") and hasText(wView, "1016 hPa"), "weather panel pressure tile")
+  assert(hasText(wView, "06:34") and hasText(wView, "16:48") and hasText(wView, "UV 4"), "weather panel daylight strip")
+  assert(hasText(wView, "Now") and hasText(wView, "20°") and hasText(wView, "20%"), "weather panel hourly strip")
+  assert(hasText(wView, "Today") and hasText(wView, "21°") and hasText(wView, "11°"), "weather panel daily row")
+  local function hasKind(node, target)
+    if node.kind == target then return true end
+    for _, item in ipairs(node._items or {}) do
+      if hasKind(item, target) then return true end
+    end
+    return false
+  end
+  assert(hasKind(wView, "card"), "weather panel uses card containers")
+  assert(hasKind(wView, "rangeBar"), "weather panel daily forecast uses range bars")
   assert(not findBtn(wView, "Use °F") and not findBtn(wView, "Use °C"), "weather units are managed in Settings")
 
   local weatherDesktop = Controls.view({}, nil, nil, 216)
