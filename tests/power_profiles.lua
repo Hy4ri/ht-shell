@@ -45,6 +45,9 @@ local rows, messages = {}, {}
 local view = {
   heading = function() end,
   column = function(v) return v end,
+  row = function(v) return v end,
+  card = function(v) return v end,
+  icon = function() end,
   button = function(_, label, opts) rows[#rows + 1] = { label = label, opts = opts } end,
   text = function(_, label) messages[#messages + 1] = label end,
 }
@@ -52,7 +55,7 @@ function view:bind(svc, render)
   svc.subscribe(function(st) rows, messages = {}, {}; render(self, st) end)
 end
 plugin.panel.open(view, { power_profiles = service })
-assert(messages[1] == "Reading power profiles…")
+assert(messages[2] == "Reading power profiles…")
 service.init(backend)
 assert(calls[1].dest == modern and calls[1].method == "GetAll")
 profiles("balanced", "power-saver", "balanced")
@@ -81,7 +84,7 @@ assert(rows[2].label == "Balanced (active)" and rows[3].opts.enabled)
 assert(service.setProfile("performance"))
 reply(dbus.MSG_ERROR)
 profiles("balanced", "power-saver", "balanced", "performance")
-assert(service.get().active == "balanced" and messages[1]:match("Could not change"))
+assert(service.get().active == "balanced" and messages[2]:match("Could not change"))
 
 assert(service.setProfile("performance"))
 local timedOut = #calls
@@ -101,11 +104,11 @@ assert(service.setProfile("performance") and calls[#calls].dest == legacy)
 reply(dbus.MSG_METHOD_RETURN)
 reply(dbus.MSG_ERROR)
 profiles("balanced", "balanced", "performance")
-assert(messages[1]:match("did not become active"))
+assert(messages[2]:match("did not become active"))
 ownerChanged()
 reply(dbus.MSG_ERROR)
 reply(dbus.MSG_ERROR)
-assert(#rows == 0 and messages[1]:match("unavailable") and not service.setProfile("balanced"))
+assert(#rows == 0 and messages[2]:match("unavailable") and not service.setProfile("balanced"))
 ownerChanged()
 profiles("performance", "balanced", "performance")
 assert(rows[2].label == "Performance (active)")

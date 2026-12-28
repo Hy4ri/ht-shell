@@ -88,9 +88,11 @@ return {
   },
   panel = {
     title = "Volume",
-    width = 360,
-    height = 460,
+    width = 380,
+    max_height = 560,
     open = function(view, shell)
+      local PANEL_WIDTH = 380
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
       local audio = shell.audio or {}
       local MAX_LABEL = 40
       local function trim(s)
@@ -99,38 +101,94 @@ return {
         return s
       end
       view:bind(audio, function(v, st)
-        local sink = st.sink or {}
-        local sinkHead = v:split(36, 8)
-        local sinkTitle = sinkHead.left:text(sink.name and trim(sink.name) or "Output", { clamp = 272 })
+        local available = st.available ~= false
+        local header = v:row({ gap = 8, height = 28 })
+        local sink = st.sink
+        header:icon(sink and sink.muted and "volume_off" or "volume_high", {
+          size = 18,
+          color = available and colors.fg_secondary or colors.fg_muted,
+          box_w = 20, box_h = 28,
+        })
+        header:text("Volume", {
+          role = "title",
+          height = 28,
+          clamp = CONTENT_WIDTH - 28,
+          clampHeight = 28,
+        })
+
+        if not available or (not st.sink and not st.source and #(st.sinks or {}) == 0) then
+          local box = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("volume_off", { size = 18, color = colors.fg_muted, box_w = 20, box_h = 22 })
+          box:text("Audio unavailable", { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH - 58 })
+          return
+        end
+
+        local outCard = v:card({ width = CONTENT_WIDTH, padding = 12, gap = 8, bg = colors.bg_deep, border = colors.border })
+        local sinkHead = outCard:split(36, 8)
+        local sinkTitle = sinkHead.left:text(sink and sink.name and trim(sink.name) or "Output", {
+          height = 36,
+          clamp = CONTENT_WIDTH - 24 - 36 - 8,
+          clampHeight = 36,
+        })
         sinkHead.right:button("", {
-          icon = sink.muted and "svg:volume_off" or "svg:volume_high", actionId = "output_mute",
-          actionLabel = sink.muted and "Unmute output" or "Mute output", hint = sinkTitle,
-          width = 44, height = 36, variant = sink.muted and "danger" or "secondary",
-          enabled = audio.toggleMute ~= nil and st.sink ~= nil,
+          icon = (sink and sink.muted) and "svg:volume_off" or "svg:volume_high",
+          actionId = "output_mute",
+          actionLabel = (sink and sink.muted) and "Unmute output" or "Mute output",
+          hint = sinkTitle,
+          width = 36,
+          height = 36,
+          variant = (sink and sink.muted) and "danger" or "secondary",
+          enabled = audio.toggleMute ~= nil and sink ~= nil,
           onClick = function() audio.toggleMute("@DEFAULT_AUDIO_SINK@") end,
         })
-        v:slider({
+        outCard:slider({
           label = "Output",
-          value = sink.percent or 0, min = 0,
+          value = sink and sink.percent or 0,
+          min = 0,
           max = audio.maxVolume and audio.maxVolume() or 150,
           step = shell.config and shell.config("volume", "step") or 5,
+          enabled = sink ~= nil and audio.setVolume ~= nil,
           onChange = function(n)
             if audio.setVolume then audio.setVolume("@DEFAULT_AUDIO_SINK@", n) end
           end,
         })
-        for _, item in ipairs(st.sinks or {}) do
-          v:button(trim(item.name or item.description or tostring(item.id or "Sink")), { onClick = function()
-            if audio.setDefault and item.id then audio.setDefault(item.id) end
-          end })
+
+        local sinks = st.sinks or {}
+        if #sinks > 0 then
+          v:text("OUTPUT DEVICES", { role = "caption", color = colors.fg_muted })
+          local list = #sinks > 6
+            and v:scroll({ width = CONTENT_WIDTH, height = 220, gap = 4, nav = true })
+            or v:column({ gap = 4 })
+          for _, item in ipairs(sinks) do
+            local active = item.is_default == true or (sink and item.id ~= nil and item.id == sink.id)
+            list:button(trim(item.name or item.description or tostring(item.id or "Sink")), {
+              alignLeft = true,
+              height = 36,
+              selected = active,
+              onClick = function()
+                if audio.setDefault and item.id then audio.setDefault(item.id) end
+              end,
+            })
+          end
         end
-        local src = st.source or {}
-        local srcHead = v:split(36, 8)
-        local srcTitle = srcHead.left:text(src.name and trim("Mic: " .. src.name) or "Microphone", { clamp = 272 })
+
+        local src = st.source
+        local micCard = v:card({ width = CONTENT_WIDTH, padding = 12, gap = 8, bg = colors.bg_deep, border = colors.border })
+        local srcHead = micCard:split(36, 8)
+        local srcTitle = srcHead.left:text(src and src.name and trim("Mic: " .. src.name) or "Microphone", {
+          height = 36,
+          clamp = CONTENT_WIDTH - 24 - 36 - 8,
+          clampHeight = 36,
+        })
         srcHead.right:button("", {
-          icon = src.muted and "svg:mic_off" or "svg:mic", actionId = "microphone_mute",
-          actionLabel = src.muted and "Unmute microphone" or "Mute microphone", hint = srcTitle,
-          width = 44, height = 36, variant = src.muted and "danger" or "secondary",
-          enabled = audio.toggleMute ~= nil and st.source ~= nil,
+          icon = (src and src.muted) and "svg:mic_off" or "svg:mic",
+          actionId = "microphone_mute",
+          actionLabel = (src and src.muted) and "Unmute microphone" or "Mute microphone",
+          hint = srcTitle,
+          width = 36,
+          height = 36,
+          variant = (src and src.muted) and "danger" or "secondary",
+          enabled = audio.toggleMute ~= nil and src ~= nil,
           onClick = function() audio.toggleMute("@DEFAULT_AUDIO_SOURCE@") end,
         })
       end)
