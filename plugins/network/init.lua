@@ -132,44 +132,113 @@ return {
   },
   panel = {
     title = "Network",
-    width = 360,
-    height = 460,
+    width = 380,
+    max_height = 560,
     open = function(view, shell)
+      local PANEL_WIDTH = 380
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
       local net = shell.network or {}
       if net.refresh then net.refresh(true) end
       view:bind(net, function(v, st)
+        local available = st.available ~= false
         local p = st.primary
-        v:text(p and (p.ssid or p.name or p.iface) or "Disconnected")
-        if p and p.ip4 then v:text(p.ip4, { role = "caption" }) end
-        v:toggle("Wi-Fi", {
+        local header = v:split(36, 8)
+        local hIcon = (not available or not st.connected or not p) and "wifi_off"
+          or (p.type == "ethernet" and "ethernet" or (p.type == "vpn" and "vpn" or "wifi"))
+        header.left:icon(hIcon, {
+          size = 18,
+          color = (available and st.connected) and colors.fg_secondary or colors.fg_muted,
+          box_w = 20, box_h = 36,
+        })
+        header.left:text("Network", {
+          role = "title",
+          height = 36,
+          clamp = CONTENT_WIDTH - 20 - 36 - 16,
+          clampHeight = 36,
+        })
+        header.right:button("", {
+          icon = "svg:refresh",
+          actionLabel = "Scan Wi-Fi networks",
+          width = 36,
+          height = 36,
+          enabled = available and st.wifi_enabled ~= false and net.requestScan ~= nil,
+          onClick = function()
+            if net.requestScan then net.requestScan() end
+          end,
+        })
+
+        if not available then
+          local box = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("wifi_off", { size = 18, color = colors.fg_muted, box_w = 20, box_h = 22 })
+          box:text("Network unavailable", { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH - 58 })
+          return
+        end
+
+        local hero = v:card({ width = CONTENT_WIDTH, padding = 12, gap = 8, bg = colors.bg_deep, border = colors.border })
+        local connLabel = st.connecting and "Connecting..."
+          or (p and (p.ssid or p.name or p.iface) or "Disconnected")
+        hero:text(connLabel, {
+          color = (st.connected or st.connecting) and colors.fg or colors.fg_secondary,
+          clamp = CONTENT_WIDTH - 24,
+        })
+        if p and p.ip4 then
+          hero:text(p.ip4, { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH - 24 })
+        end
+        hero:toggle("Wi-Fi", {
           value = st.wifi_enabled ~= false,
+          enabled = available and net.setWifiEnabled ~= nil,
           onChange = function(on)
             if net.setWifiEnabled then net.setWifiEnabled(on) end
           end,
         })
-        v:button("Scan", { onClick = function() if net.requestScan then net.requestScan() end end })
         if p and p.iface and net.disconnectDevice then
-          v:button("Disconnect", { onClick = function() net.disconnectDevice(p.path, p.iface) end })
+          hero:button("Disconnect", {
+            height = 36,
+            onClick = function() net.disconnectDevice(p.path, p.iface) end,
+          })
         end
+
+        if st.last_error and st.last_error ~= "" then
+          local errCard = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 10, gap = 8, bg = colors.bg_deep, border = colors.border })
+          errCard:icon("warning", { size = 16, color = colors.error, box_w = 18, box_h = 20 })
+          errCard:text(tostring(st.last_error), {
+            role = "caption",
+            color = colors.error,
+            clamp = CONTENT_WIDTH - 46,
+          })
+        end
+
         local aps = st.wifi_aps or st.access_points or st.aps or {}
-        if #aps > 0 then
-          local list = v:scroll({ width = 336, height = 220, gap = 4, nav = true })
-          for _, ap in ipairs(aps) do
-            local name = ap.ssid or ap.name or "Network"
-            local label = name
-            if type(ap.strength) == "number" then
-              label = string.format("%s  (%d%%)", label, ap.strength)
-            end
-            if ap.active then label = label .. "  ·  Connected" end
-            list:button(label, {
-              alignLeft = true,
-              selected = ap.active == true,
-              onClick = function()
-                if net.connectWifi then net.connectWifi(ap.ssid or name) end
-                if shell.panel and shell.panel.close then shell.panel.close() end
-              end,
-            })
+        if #aps == 0 then
+          local empty = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 12, gap = 8, bg = colors.surface })
+          empty:text(st.wifi_enabled == false and "Wi-Fi is turned off" or (st.scanning and "Scanning for networks..." or "No networks found"), {
+            role = "caption",
+            color = colors.fg_muted,
+            clamp = CONTENT_WIDTH - 24,
+          })
+          return
+        end
+
+        v:text("WI-FI NETWORKS", { role = "caption", color = colors.fg_muted })
+        local list = #aps > 6
+          and v:scroll({ width = CONTENT_WIDTH, height = 240, gap = 4, nav = true })
+          or v:column({ gap = 4, nav = true })
+        for _, ap in ipairs(aps) do
+          local name = ap.ssid or ap.name or "Network"
+          local label = name
+          if type(ap.strength) == "number" then
+            label = string.format("%s  (%d%%)", label, ap.strength)
           end
+          if ap.active then label = label .. "  ·  Connected" end
+          list:button(label, {
+            alignLeft = true,
+            height = 36,
+            selected = ap.active == true,
+            onClick = function()
+              if net.connectWifi then net.connectWifi(ap.ssid or name) end
+              if shell.panel and shell.panel.close then shell.panel.close() end
+            end,
+          })
         end
       end)
     end,

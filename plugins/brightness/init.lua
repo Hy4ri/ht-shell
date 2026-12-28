@@ -65,32 +65,62 @@ return {
   },
   panel = {
     title = "Brightness",
-    width = 340,
-    height = 380,
+    width = 360,
+    max_height = 420,
     open = function(view, shell, port)
-      local bri = shell.brightness
+      local PANEL_WIDTH = 360
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
+      local bri = shell.brightness or {}
       view:bind(bri, function(v, st)
-        local target = bri.controlDisplay(port)
+        local target = bri.controlDisplay and bri.controlDisplay(port) or nil
+        local header = v:row({ gap = 8, height = 28 })
+        header:icon(target and "brightness_high" or "brightness_low", {
+          size = 18,
+          color = target and colors.fg_secondary or colors.fg_muted,
+          box_w = 20, box_h = 28,
+        })
+        header:text("Brightness", {
+          role = "title",
+          height = 28,
+          clamp = CONTENT_WIDTH - 28,
+          clampHeight = 28,
+        })
+
         if not target then
-          v:text(st.available and "Brightness unavailable on this monitor." or "No controllable displays.",
-            { role = "caption" })
+          local box = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("brightness_low", { size = 18, color = colors.fg_muted, box_w = 20, box_h = 22 })
+          box:text(st.available and "Brightness unavailable on this monitor." or "No controllable displays.", {
+            role = "caption",
+            color = colors.fg_muted,
+            clamp = CONTENT_WIDTH - 58,
+          })
         else
-          v:slider({
+          local card = v:card({ width = CONTENT_WIDTH, padding = 12, gap = 10, bg = colors.bg_deep, border = colors.border })
+          card:slider({
             label = st.target == "synced" and "All displays" or target.name or target.id or "Display",
             value = target.percent or 0,
-            min = bri.controlMinPercent(target),
+            min = bri.controlMinPercent and bri.controlMinPercent(target) or 0,
             max = 100,
             step = (bri.step and bri.step()) or 5,
             onChange = function(n)
-              bri.applyPercent(n, port)
+              if bri.applyPercent then bri.applyPercent(n, port) end
             end,
           })
-          v:button("Dim", { onClick = function()
-            bri.applyToggleDim(20, port)
-          end })
+          local actions = card:row({ gap = 8 })
+          actions:button("Dim", {
+            height = 36,
+            onClick = function()
+              if bri.applyToggleDim then bri.applyToggleDim(20, port) end
+            end,
+          })
         end
+
         if st.keyboard and bri.cycleKeyboard then
-          v:button("Keyboard backlight", { onClick = function() bri.cycleKeyboard() end })
+          v:button("Keyboard backlight", {
+            height = 36,
+            alignLeft = true,
+            onClick = function() bri.cycleKeyboard() end,
+          })
         end
       end)
     end,

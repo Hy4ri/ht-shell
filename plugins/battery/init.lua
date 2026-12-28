@@ -119,26 +119,61 @@ return {
   },
   panel = {
     title = "Battery",
-    width = 340,
-    height = 380,
+    width = 360,
+    max_height = 560,
     open = function(view, shell)
+      local PANEL_WIDTH = 360
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
+      local CARD_PAD = 14
       local bat = shell.battery or {}
       view:bind(bat, function(v, st)
         local dev = st.primary or (st.devices and st.devices[1]) or (st.all and st.all[1])
+        local header = v:row({ gap = 8, height = 28 })
+        local headerIcon = dev and (dev.state == "charging" and "battery_charging" or "battery") or "battery"
+        local headerLow = dev and dev.state ~= "charging" and type(dev.percent or dev.percentage or st.percent) == "number"
+          and (dev.percent or dev.percentage or st.percent) <= 20
+        header:icon(headerIcon, { size = 18, color = headerLow and colors.warning or colors.fg_secondary, box_w = 20, box_h = 28 })
+        header:text(dev and (dev.name or "Battery") or "Battery", {
+          role = "title",
+          height = 28,
+          clamp = CONTENT_WIDTH - 28,
+          clampHeight = 28,
+        })
+
         if not dev then
-          v:heading("Battery")
-          v:text("No battery detected", { role = "caption", color = colors.fg_muted })
+          local box = v:card({ dir = "row", width = CONTENT_WIDTH, padding = CARD_PAD, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("battery", { size = 18, color = colors.fg_muted, box_w = 20, box_h = 22 })
+          box:text("No battery detected", { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH - 2 * CARD_PAD - 30 })
           return
         end
+
         local pct = dev.percent or dev.percentage or st.percent
-        v:heading(dev.name or "Battery")
         local stateStr = (bat.formatState and dev.state) and bat.formatState(dev.state) or nil
-        local summary = string.format("%s%%", tostring(pct or "--"))
-        if stateStr and stateStr ~= "" and stateStr ~= "Unknown" then
-          summary = summary .. "  ·  " .. stateStr
+        if stateStr == "" or stateStr == "Unknown" then stateStr = nil end
+        local low = dev.state ~= "charging" and type(pct) == "number" and pct <= 20
+
+        local hero = v:card({ width = CONTENT_WIDTH, padding = CARD_PAD, gap = 8, bg = colors.bg_deep, border = colors.border })
+        local top = hero:row({ gap = 10, height = 40 })
+        local heroText = type(pct) == "number" and string.format("%d%%", math.floor(pct + 0.5)) or "N/A"
+        top:text(heroText, {
+          font_pt = 34,
+          color = low and colors.warning or colors.fg,
+          height = 40,
+          clampHeight = 40,
+        })
+        if stateStr then
+          top:text(stateStr, {
+            role = "caption",
+            color = low and colors.warning or colors.fg_secondary,
+            height = 40,
+            clampHeight = 40,
+          })
         end
-        v:text(summary)
-        if pct then v:progress({ value = pct }) end
+
+        if type(pct) == "number" then
+          hero:progress({ value = pct })
+        end
+
         local eta = nil
         if bat.formatDuration then
           if dev.state == "charging" and type(dev.time_to_full) == "number" and dev.time_to_full > 0 then
@@ -149,17 +184,22 @@ return {
             if dur then eta = dur .. " remaining" end
           end
         end
-        if eta then v:text(eta, { role = "caption", color = colors.fg_muted }) end
-        local details = {}
+        local meta = {}
+        if eta then meta[#meta + 1] = eta end
         if type(dev.energy_rate) == "number" and dev.energy_rate > 0.1 then
-          details[#details + 1] = string.format("%.1f W", dev.energy_rate)
+          meta[#meta + 1] = string.format("%.1f W", dev.energy_rate)
         end
         if type(dev.health) == "number" and dev.health > 0 then
-          details[#details + 1] = string.format("Health %d%%", math.floor(dev.health + 0.5))
+          meta[#meta + 1] = string.format("Health %d%%", math.floor(dev.health + 0.5))
         end
-        if #details > 0 then
-          v:text(table.concat(details, "  ·  "), { role = "caption", color = colors.fg_muted })
+        if #meta > 0 then
+          hero:text(table.concat(meta, "  ·  "), {
+            role = "caption",
+            color = colors.fg_muted,
+            clamp = CONTENT_WIDTH - 2 * CARD_PAD,
+          })
         end
+
         local others = {}
         local pool = (st.all and #st.all > 0) and st.all or (st.devices or {})
         for _, item in ipairs(pool) do
@@ -168,17 +208,30 @@ return {
           end
         end
         if #others > 0 then
-          v:separator()
-          v:text("Devices", { role = "caption", color = colors.fg_muted })
+          v:text("DEVICES", { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH })
+          local list = #others > 6
+            and v:scroll({ width = CONTENT_WIDTH, height = 220, gap = 4, nav = true })
+            or v:column({ gap = 4 })
+          local pctW = 46
+          local nameW = CONTENT_WIDTH - 20 - 8 - pctW - 8
           for _, item in ipairs(others) do
             local label = item.name or (bat.formatKind and bat.formatKind(item.kind)) or "Device"
             local ipct = item.percentage
-            local line = string.format("%s  ·  %s%%", label, tostring(ipct or "--"))
             local istate = (bat.formatState and item.state) and bat.formatState(item.state) or nil
             if istate and istate ~= "" and istate ~= "Unknown" then
-              line = line .. "  (" .. istate .. ")"
+              label = label .. " (" .. istate .. ")"
             end
-            v:text(line)
+            local ilow = item.state ~= "charging" and type(ipct) == "number" and ipct <= 20
+            local row = list:row({ gap = 8, height = 24 })
+            row:icon(DEVICES[item.kind] or "battery", { size = 16, color = ilow and colors.warning or colors.fg_secondary, box_w = 20, box_h = 24 })
+            row:text(label, {
+              width = nameW, height = 24, clamp = nameW, clampHeight = 24,
+              color = colors.fg,
+            })
+            row:text(type(ipct) == "number" and string.format("%d%%", math.floor(ipct + 0.5)) or "N/A", {
+              width = pctW, height = 24, clamp = pctW, clampHeight = 24, align = "right",
+              color = ilow and colors.warning or colors.fg_secondary,
+            })
           end
         end
       end)
