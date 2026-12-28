@@ -352,6 +352,7 @@ function Modal.text(ht, str, opts)
       cell:add_child(mark)
     end
     local flags = opts.center and ht.HT_POSITION_FLAG_CENTER
+      or opts.right and (ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER)
       or (ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER)
     local shadows
     if opts.shadow then

@@ -343,7 +343,7 @@ local function make(ctx, parent, root, extra)
       return math.max(view._scrollMinH or 0, math.min(view._scrollMaxH or 220, inner))
     end
     if view._fixedH then return view._fixedH end
-    return view:measureContentHeight()
+    return view:measureContentHeight() + (view._padY or 0) * 2
   end
 
   function view:fit(width)
@@ -469,9 +469,16 @@ local function make(ctx, parent, root, extra)
     end
     if toolkit then
       local renderOpts = opts
-      if textW or opts.width or type(opts.clamp) == "number" or (inSplit and opts.fill == nil) then
+      if textW or opts.width or type(opts.clamp) == "number" or opts.align or (inSplit and opts.fill == nil) then
         renderOpts = {}
         for k, v in pairs(opts) do renderOpts[k] = v end
+        if opts.align == "center" then
+          renderOpts.align = toolkit.HT_FONT_ALIGN_CENTER
+          renderOpts.center = true
+        elseif opts.align == "right" then
+          renderOpts.align = toolkit.HT_FONT_ALIGN_RIGHT
+          renderOpts.right = true
+        end
         if type(opts.clamp) == "number" then
           renderOpts.clamp = toolkit.vec2(math.max(24, opts.clamp), opts.clampHeight or 28)
         end
@@ -682,6 +689,73 @@ local function make(ctx, parent, root, extra)
 
   function view:column(opts)
     return layout("column", opts)
+  end
+
+  function view:card(opts)
+    opts = opts or {}
+    local which = opts.dir == "row" and "row" or "column"
+    local gap = opts.gap or 8
+    local pad = opts.padding ~= nil and opts.padding or 10
+    local w = opts.width
+    local h = opts.height
+    local bg = opts.bg or colors.bg_deep
+    local borderCol = opts.border
+    local borderW = opts.border_width ~= nil and opts.border_width or (borderCol and 1 or 0)
+    local cardRadius = opts.rounding ~= nil and opts.rounding or radius
+    local toolkit = ht()
+    local childExtra = {
+      scope = scope,
+      modal = modal,
+      onWheel = onWheel,
+      rowInputs = rowInputs,
+      gap = gap,
+      kind = which,
+      fixedHeight = h,
+    }
+    local child
+    if toolkit and toolkit.RectangleBuilder then
+      local Builder = which == "row" and toolkit.RowLayoutBuilder or toolkit.ColumnLayoutBuilder
+      local size
+      if w and h then
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_ABSOLUTE, w, h)
+      elseif w then
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_AUTO, w, 0)
+      elseif h then
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_ABSOLUTE, 1, h)
+      else
+        size = toolkit.dynamic_size(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)
+      end
+      local bgHex = util.hex(toolkit, bg)
+      local rectBuilder = toolkit.RectangleBuilder.begin()
+        :color(function() return bgHex end)
+        :border_thickness(borderW)
+        :rounding(cardRadius)
+        :size(size)
+      if borderCol and borderW > 0 then
+        local edgeHex = util.hex(toolkit, borderCol)
+        rectBuilder:border_color(function() return edgeHex end)
+      end
+      local rect = rectBuilder:commence()
+      -- The inner column carries a margin of `pad` on each side, so it must be as wide as the card itself.
+      local innerSize = w and toolkit.dynamic_size(toolkit.HT_SIZE_ABSOLUTE, toolkit.HT_SIZE_AUTO, w, 0)
+        or toolkit.dynamic_size(toolkit.HT_SIZE_PERCENT, toolkit.HT_SIZE_AUTO, 1, 0)
+      local inner = Builder.begin()
+        :gap(gap)
+        :size(innerSize)
+        :commence()
+      if inner.set_margin then pcall(function() inner:set_margin(pad) end) end
+      rect:add_child(inner)
+      add(rect)
+      child = make(ctx, inner, owner, childExtra)
+      child._cardEl = rect
+    else
+      child = make(ctx, nil, owner, childExtra)
+    end
+    child.kind = "card"
+    child._padY = pad
+    child.props = { dir = which, gap = gap, padding = pad, bg = bg, border = borderCol, width = w, height = h }
+    addNode(child)
+    return remember(child)
   end
 
   function view:split(height, gap)
@@ -1134,6 +1208,25 @@ local function make(ctx, parent, root, extra)
     local px = opts.size or 16
     local icon = (type(name) == "string" and icons[name]) or icons.resolve(name)
     local painted = false
+    local function addIconEl(el)
+      if opts.box_w or opts.box_h then
+        local cell = toolkit.NullBuilder.begin()
+          :size(absSize(opts.box_w or px, opts.box_h or px))
+          :commence()
+        el:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+        el:set_position_flag(toolkit.HT_POSITION_FLAG_CENTER, true)
+        cell:add_child(el)
+        add(cell)
+      else
+        if opts.center then
+          el:set_position_flag(toolkit.HT_POSITION_FLAG_CENTER, true)
+        elseif opts.vcenter then
+          el:set_position_flag(toolkit.HT_POSITION_FLAG_VCENTER, true)
+        end
+        add(el)
+      end
+      painted = true
+    end
     if toolkit and toolkit.ImageBuilder and type(icon) == "table" then
       local svg = icon.path and icons.svg(icon, opts.color or colors.fg, px)
         or (icon.is_svg and icons.svgFile(icon.file, opts.color or colors.fg))
@@ -1141,7 +1234,7 @@ local function make(ctx, parent, root, extra)
         local ok, el = pcall(function()
           return toolkit.ImageBuilder.begin():data(svg):size(absSize(px, px)):commence()
         end)
-        if ok and el then add(el); painted = true end
+        if ok and el then addIconEl(el) end
       elseif icon.file and not icon.is_svg then
         local f = io.open(icon.file, "rb")
         if f then
@@ -1149,12 +1242,12 @@ local function make(ctx, parent, root, extra)
           local ok, el = pcall(function()
             return toolkit.ImageBuilder.begin():path(icon.file):size(absSize(px, px)):commence()
           end)
-          if ok and el then add(el); painted = true end
+          if ok and el then addIconEl(el) end
         end
       end
     end
     if painted then
-      addNode(px)
+      addNode(opts.box_h or px)
     elseif type(icon) == "string" and icon ~= "" then
       self:text(icon, { color = opts.color })
     elseif type(name) == "string" and name ~= "" then
@@ -1389,6 +1482,59 @@ local function make(ctx, parent, root, extra)
     end
     addNode(opts.height or 8)
     return remember(item)
+  end
+
+  -- Horizontal range bar showing [low, high] inside [min, max].
+  function view:rangeBar(opts)
+    opts = opts or {}
+    local width = math.max(16, math.floor(opts.width or 100))
+    local height = math.max(4, math.floor(opts.height or 6))
+    local minV = tonumber(opts.min) or 0
+    local maxV = tonumber(opts.max) or 100
+    if maxV <= minV then maxV = minV + 1 end
+    local lowV = math.max(minV, math.min(maxV, tonumber(opts.low) or minV))
+    local highV = math.max(lowV, math.min(maxV, tonumber(opts.high) or maxV))
+    local span = maxV - minV
+    local startX = math.floor(((lowV - minV) / span) * width + 0.5)
+    local endX = math.floor(((highV - minV) / span) * width + 0.5)
+    local fillW = math.max(height, endX - startX)
+    if startX + fillW > width then startX = math.max(0, width - fillW) end
+    local r = opts.rounding ~= nil and opts.rounding or math.floor(height / 2)
+    local toolkit = ht()
+    if toolkit and toolkit.RectangleBuilder then
+      local trackHex = util.hex(toolkit, opts.track or colors.surface)
+      local fillHex = util.hex(toolkit, opts.color or colors.accent)
+      local track = toolkit.RectangleBuilder.begin()
+        :size(absSize(width, height))
+        :color(function() return trackHex end)
+        :border_thickness(0)
+        :rounding(r)
+        :commence()
+      local bar = toolkit.RectangleBuilder.begin()
+        :size(absSize(fillW, height))
+        :color(function() return fillHex end)
+        :border_thickness(0)
+        :rounding(r)
+        :commence()
+      bar:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+      bar:set_absolute_position(toolkit.vec2(startX, 0))
+      track:add_child(bar)
+      if opts.row_height and opts.row_height > height then
+        local cell = toolkit.NullBuilder.begin()
+          :size(absSize(width, opts.row_height))
+          :commence()
+        track:set_position_mode(toolkit.HT_POSITION_ABSOLUTE)
+        track:set_position_flag(toolkit.HT_POSITION_FLAG_CENTER, true)
+        cell:add_child(track)
+        add(cell)
+      else
+        add(track)
+      end
+    end
+    addNode(opts.row_height or height)
+    return remember(plain("rangeBar", {
+      width = width, height = height, min = minV, max = maxV, low = lowV, high = highV,
+    }))
   end
 
   -- Right-aligned history bars. Pass false at missing sample positions.
