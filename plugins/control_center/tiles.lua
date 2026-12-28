@@ -110,7 +110,7 @@ local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel,
   local width = math.floor((PANE_W - 10) / 2)
   local row
   for i, id in ipairs(ids) do
-    if i % 2 == 1 then row = pane:row({ gap = 10, width = PANE_W, height = 40 }) end
+    if i % 2 == 1 then row = pane:row({ gap = 10, width = PANE_W, height = 36 }) end
     local label = Shortcuts.labels[id]
     local subtitle, variant, invoke
     local icon = TILE_ICONS[id]
@@ -132,7 +132,7 @@ local function paintTiles(pane, shell, port, ids, audioState, openShortcutPanel,
     elseif id == "sound" and subtitle == "Muted" then icon = "volume_off"
     elseif id == "microphone" and subtitle == "Muted" then icon = "mic_off" end
     row:button(invoke and (subtitle or label) or actionLabel, {
-      width = width, height = 38, variant = invoke and variant or "secondary",
+      width = width, height = 36, variant = invoke and variant or "secondary",
       icon = "svg:" .. icon, actionLabel = actionLabel, actionId = id, hint = hint,
       alignLeft = true, enabled = invoke ~= nil, onClick = invoke,
     })
@@ -161,27 +161,27 @@ local function paintShortcutEditor(pane, draft, base, saveError, update, cancel,
   for i, id in ipairs(draft) do
     local row = pane:split(36, 8)
     row.left:select(optionsFor(id), {
-      value = id, width = PANE_W - 110, height = 34,
+      value = id, width = PANE_W - 110, height = 36,
       onChange = function(value) update(i, value) end,
     })
     row.right:button("Remove", {
-      width = 94, height = 34, variant = "secondary",
+      width = 94, height = 36, variant = "secondary",
       onClick = function() update(i) end,
     })
   end
   if #draft < Shortcuts.limit then
     local row = pane:row({ width = PANE_W, height = 36 })
     row:select(optionsFor(), {
-      value = "", width = PANE_W - 110, height = 34,
+      value = "", width = PANE_W - 110, height = 36,
       onChange = function(value) if value ~= "" then update(#draft + 1, value) end end,
     })
   end
 
   pane:separator()
-  local actions = pane:split(38, 8)
-  actions.right:button("Cancel", { width = 110, height = 34, onClick = cancel })
+  local actions = pane:split(36, 8)
+  actions.right:button("Cancel", { width = 110, height = 36, onClick = cancel })
   actions.right:button("Save", {
-    width = 88, height = 34, variant = "primary",
+    width = 88, height = 36, variant = "primary",
     enabled = Shortcuts.encode(draft) ~= base, onClick = save,
   })
   if saveError then pane:text(saveError, { role = "caption", color = colors.error, clamp = PANE_W }) end

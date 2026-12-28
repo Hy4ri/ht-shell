@@ -926,7 +926,8 @@ local function openWindow(view, shell)
     header.left:text("Settings", { role = "title" })
     header.right:button("", {
       icon = "svg:close",
-      width = 32, height = 32,
+      actionLabel = "Close settings",
+      width = 36, height = 36,
       variant = "ghost",
       onClick = function()
         if hasChanges(state.draft, state.saved) and not state.confirmClose then
@@ -1013,7 +1014,7 @@ local function openWindow(view, shell)
     for _, def in ipairs(SECTIONS) do
       local section = def[1]
       local current = section == state.section
-      navButton((badSection[section] and "● " or "") .. section, "section", current, function()
+      navButton(section .. (badSection[section] and " (!)" or ""), "section", current, function()
         if current then return end
         setRoute(section)
         paint(1)
@@ -1022,7 +1023,7 @@ local function openWindow(view, shell)
         for _, page in ipairs(sectionPages) do
           local selected = activePage == page
           local widgetOpen = page.key == WIDGET_LIST and activeGroupObj and activeGroupObj.entry
-          navButton((page.group and badGroup[page.group] and "● " or "") .. page.title,
+          navButton(page.title .. ((page.group and badGroup[page.group]) and " (!)" or ""),
             "page", selected or widgetOpen, function()
               if selected and (page.key ~= PLUGINS or not state.pluginId) then return end
               state.pluginId = nil
@@ -1051,12 +1052,12 @@ local function openWindow(view, shell)
         local mod = plugins.byId[pid]
         paneHead.left:text(pid, { role = "heading", clamp = PANE_W - 256 })
         paneHead.right:button("All plugins", {
-          width = 112, height = 32, variant = "secondary",
+          width = 112, height = 36, variant = "secondary",
           onClick = function() state.pluginId = nil; paint(1) end,
         })
         if mod and mod.panel and pid ~= "settings" then
           paneHead.right:button("Open panel", {
-            width = 116, height = 32, variant = "secondary",
+            width = 116, height = 36, variant = "secondary",
             onClick = function()
               if shell.panel and shell.panel.toggle then shell.panel.toggle(pid) end
             end,
@@ -1076,8 +1077,8 @@ local function openWindow(view, shell)
         local section = entry and fieldValue(prefs, entry.sectionId, entry.section)
         local location = section and prefs.columnLabel[section] or "Not on bar"
         local row = list:row()
-        row.left:button((badGroup[group] and "● " or "") .. group.title, {
-          width = list.width - 110, height = 34, alignLeft = true, variant = "secondary",
+        row.left:button(group.title .. (badGroup[group] and " (!)" or ""), {
+          width = list.width - 110, height = 36, alignLeft = true, variant = "secondary",
           onClick = function() openGroup(prefs, group); paint(1) end,
         })
         row.right:text(location, { role = "caption", clamp = 100 })
@@ -1096,7 +1097,7 @@ local function openWindow(view, shell)
         local targetPanel = activeGroupObj.action and ACTION_PANEL[activeGroupObj.action]
         if activeGroupObj.action == "editLockScreen" and shell.editLockScreen then
           paneHead.right:button(actionLabel, {
-            width = actionW, height = 32, variant = "secondary",
+            width = actionW, height = 36, variant = "secondary",
             onClick = function()
               if hasChanges(state.draft, state.saved) then
                 state.note, state.noteWarn = "Save your Settings changes before opening the editor.", true

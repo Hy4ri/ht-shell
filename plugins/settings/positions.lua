@@ -18,7 +18,7 @@ function M.paintPositions(ctx, pane, prefs, contentH)
       role = "caption", clamp = math.max(120, ctx.paneW() - 100),
     })
     bar.right:button("Back", {
-      width = 76, height = 32, variant = "secondary",
+      width = 76, height = 36, variant = "secondary",
       onClick = function()
         ctx.state.addingCol = nil
         ctx.paint()
@@ -33,7 +33,7 @@ function M.paintPositions(ctx, pane, prefs, contentH)
     end
     local canEdit = selCol ~= nil and widgetGroup ~= nil
     bar.left:button("Edit widget", {
-      width = compact and 112 or 128, height = 32,
+      width = compact and 112 or 128, height = 36,
       variant = canEdit and "primary" or "secondary",
       enabled = canEdit,
       onClick = function()
@@ -43,7 +43,7 @@ function M.paintPositions(ctx, pane, prefs, contentH)
     local moveW = compact and 62 or 74
     for _, name in ipairs(colNames) do
       bar.left:button(colLabels[name], {
-        width = moveW, height = 32,
+        width = moveW, height = 36,
         variant = "secondary",
         enabled = selCol ~= nil,
         selected = selCol ~= nil and name == selCol,
@@ -63,7 +63,7 @@ function M.paintPositions(ctx, pane, prefs, contentH)
     local canDown = selCol ~= nil and selIdx < #(cols[selCol] or {})
     bar.right:button("", {
       icon = "svg:arrow_up", actionLabel = "Move widget up",
-      width = compact and 34 or 38, height = 32,
+      width = 36, height = 36,
       variant = "secondary",
       enabled = canUp,
       onClick = function()
@@ -78,7 +78,7 @@ function M.paintPositions(ctx, pane, prefs, contentH)
     })
     bar.right:button("", {
       icon = "svg:arrow_down", actionLabel = "Move widget down",
-      width = compact and 34 or 38, height = 32,
+      width = 36, height = 36,
       variant = "secondary",
       enabled = canDown,
       onClick = function()
@@ -92,7 +92,7 @@ function M.paintPositions(ctx, pane, prefs, contentH)
       end,
     })
     bar.right:button("Remove", {
-      width = compact and 74 or 86, height = 32,
+      width = compact and 74 or 86, height = 36,
       variant = selCol ~= nil and "danger" or "secondary",
       enabled = selCol ~= nil,
       onClick = function()

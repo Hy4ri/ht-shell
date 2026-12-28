@@ -15,7 +15,7 @@ local function paintBluetooth(pane, shell, hint)
 
   local topRow = pane:split(36, 8)
   topRow.left:button(st.powered and "Bluetooth · On" or "Bluetooth · Off", {
-    width = 148, height = 34,
+    width = 148, height = 36,
     variant = st.powered and "primary" or "secondary",
     alignLeft = false,
     onClick = function()
@@ -23,7 +23,7 @@ local function paintBluetooth(pane, shell, hint)
     end,
   })
   topRow.right:button(st.discovering and "Stop scan" or "Scan", {
-    width = 104, height = 34,
+    width = 104, height = 36,
     variant = st.discovering and "primary" or "secondary",
     enabled = st.powered == true,
     onClick = function()
@@ -32,7 +32,7 @@ local function paintBluetooth(pane, shell, hint)
   })
   topRow.right:button("", {
     icon = "svg:refresh", actionLabel = "Refresh Bluetooth devices", hint = hint,
-    width = 44, height = 34, enabled = bt.refresh ~= nil,
+    width = 36, height = 36, enabled = bt.refresh ~= nil,
     variant = "secondary",
     onClick = function()
       if bt.refresh then bt.refresh() end
@@ -98,7 +98,7 @@ local function paintWifi(pane, shell)
 
   local topRow = pane:split(36, 8)
   topRow.left:button(wifiOn and "Wi-Fi · On" or "Wi-Fi · Off", {
-    width = 132, height = 34,
+    width = 132, height = 36,
     variant = wifiOn and "primary" or "secondary",
     alignLeft = false,
     onClick = function()
@@ -106,7 +106,7 @@ local function paintWifi(pane, shell)
     end,
   })
   topRow.right:button("Scan", {
-    width = 96, height = 34,
+    width = 96, height = 36,
     variant = "secondary",
     enabled = wifiOn,
     onClick = function()
@@ -253,13 +253,15 @@ local function paintBrightness(pane, shell, hint)
       if i > 1 then pane:spacer(4) end
       local title = d.label or d.name or d.port or "Display"
       local pct = math.floor((d.percent or 0) + 0.5)
-      local dHead = pane:split(32, 8)
+      local dHead = pane:split(36, 8)
       local dHeadText = dHead.left:text(string.format("%s (%d%%)", title, pct), {
         role = "body",
+        height = 36,
         clamp = PANE_W - 120,
+        clampHeight = 36,
       })
       dHead.right:button("Dim 20%", {
-        width = 102, height = 30,
+        width = 102, height = 36,
         variant = "secondary",
         onClick = function()
           if bri.toggleDim then bri.toggleDim(d, 20) end
@@ -289,7 +291,7 @@ local function paintBrightness(pane, shell, hint)
     })
     if bri.cycleKeyboard then
       kRow.right:button("Cycle", {
-        width = 102, height = 32,
+        width = 102, height = 36,
         variant = "secondary",
         onClick = function() bri.cycleKeyboard() end,
       })
@@ -298,11 +300,11 @@ local function paintBrightness(pane, shell, hint)
 
   if bri.rescan then
     pane:spacer(4)
-    local rRow = pane:split(34, 8)
+    local rRow = pane:split(36, 8)
     rRow.left:text("Display list", { role = "caption", color = colors.fg_muted })
     rRow.right:button("", {
       icon = "svg:refresh", actionLabel = "Rescan displays", hint = hint,
-      width = 44, height = 34,
+      width = 36, height = 36,
       variant = "secondary",
       onClick = function() bri.rescan(true) end,
     })
@@ -317,14 +319,14 @@ local function paintVolume(pane, shell, hint)
 
   -- Output section
   local sink = st.sink or {}
-  local outHead = pane:split(34, 8)
+  local outHead = pane:split(36, 8)
   local outHeadText = outHead.left:text(string.format("Output (%d%%)", math.floor((sink.percent or 0) + 0.5)), {
     role = "body",
   })
   outHead.right:button("", {
     icon = sink.muted and "svg:volume_off" or "svg:volume_high", actionId = "output_mute",
     actionLabel = sink.muted and "Unmute output" or "Mute output", hint = hint,
-    width = 44, height = 34, enabled = audio.toggleMute ~= nil and (st.sink ~= nil),
+    width = 36, height = 36, enabled = audio.toggleMute ~= nil and (st.sink ~= nil),
     variant = sink.muted and "danger" or "secondary",
     alignLeft = false,
     onClick = function()
@@ -368,14 +370,14 @@ local function paintVolume(pane, shell, hint)
 
   -- Input / Microphone section
   local src = st.source or {}
-  local inHead = pane:split(34, 8)
+  local inHead = pane:split(36, 8)
   local inHeadText = inHead.left:text(string.format("Microphone (%d%%)", math.floor((src.percent or 0) + 0.5)), {
     role = "body",
   })
   inHead.right:button("", {
     icon = src.muted and "svg:mic_off" or "svg:mic", actionId = "microphone_mute",
     actionLabel = src.muted and "Unmute microphone" or "Mute microphone", hint = hint,
-    width = 44, height = 34, enabled = audio.toggleMute ~= nil and (st.source ~= nil),
+    width = 36, height = 36, enabled = audio.toggleMute ~= nil and (st.source ~= nil),
     variant = src.muted and "danger" or "secondary",
     alignLeft = false,
     onClick = function()
