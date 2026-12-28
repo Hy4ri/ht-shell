@@ -188,6 +188,13 @@ function view:scrollRows(n, opts, draw)
   nav = opts.nav
   draw(row, 1)
 end
+local emptyText
+function view:card()
+  return {
+    icon = function() end,
+    text = function(_, s) emptyText = s end,
+  }
+end
 function view:split()
   return {
     left = { text = function(_, text) status = text; return { set = function(_, s) status = s end } end },
@@ -220,7 +227,7 @@ marked = nil
 nav.onActivate(2)
 assert(marked == "all")
 view.render(view, { items = {} })
-assert(closed == "github")
+assert(emptyText == "No unread notifications")
 
 local Controls, Modal = require("lib.controls"), require("lib.modal")
 local pane, activated = Controls.view({}, nil), nil

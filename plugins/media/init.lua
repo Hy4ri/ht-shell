@@ -261,17 +261,23 @@ return {
   panel = {
     title = "Media",
     width = 360,
-    height = 360,
+    max_height = 420,
     open = function(view, shell)
       local media = shell.media or {}
       view:bind(media, function(v, st)
         st = st or {}
+        local contentW = 360 - 24
         local player = st.active or st.player or st.current
         if type(player) ~= "table" or next(player) == nil then
-          v:text("Nothing playing", { role = "caption", color = colors.fg_muted })
+          local box = v:card({ dir = "row", padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("music", { size = 18, color = colors.fg_muted })
+          box:text(st.available == false and "Media unavailable" or "Nothing playing", {
+            role = "caption", color = colors.fg_muted, clamp = contentW - 56,
+          })
           for _, p in ipairs(st.players or {}) do
             local pbus = p.bus or p.name
             v:button(p.identity or p.short_name or p.name or "Player", {
+              height = 36,
               onClick = function()
                 if media.selectPlayer and pbus then media.selectPlayer(pbus) end
               end,
@@ -281,14 +287,15 @@ return {
         end
         local title = (type(player.title) == "string" and player.title ~= "") and player.title
           or (player.identity or player.short_name or player.name or "Media")
-        v:text(title)
+        local hero = v:card({ padding = 14, gap = 6, bg = colors.bg_deep, border = colors.border })
+        hero:text(title, { clamp = contentW - 28, clampHeight = 22 })
         if type(player.artist) == "string" and player.artist ~= "" then
-          v:text(player.artist, { role = "caption" })
+          hero:text(player.artist, { role = "caption", color = colors.fg_secondary, clamp = contentW - 28 })
         end
         local bus = player.bus or player.name
         local playing = player.status == "Playing"
-        local hint = v:text("Playback controls", { role = "caption", clamp = 300 })
-        local transport = v:row(8)
+        local hint = hero:text("Playback controls", { role = "caption", color = colors.fg_muted, clamp = contentW - 28 })
+        local transport = hero:row(8)
         local function button(icon, name, id, allowed, run)
           transport:button("", {
             icon = "svg:" .. icon, actionLabel = name, actionId = id, hint = hint,
@@ -305,6 +312,7 @@ return {
         for _, p in ipairs(st.players or {}) do
           local pbus = p.bus or p.name
           v:button(p.identity or p.short_name or p.name or "Player", {
+            height = 36,
             selected = bus ~= nil and pbus == bus,
             onClick = function()
               if media.selectPlayer and pbus then media.selectPlayer(pbus) end

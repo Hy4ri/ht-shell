@@ -8,7 +8,7 @@ local PRESETS = {
   { "1m", 60 }, { "5m", 300 }, { "10m", 600 }, { "15m", 900 },
   { "25m", 1500 }, { "45m", 2700 }, { "1h", 3600 },
 }
-local PANEL_W = 440
+local PANEL_W = 396
 local PANEL_PAD = 14
 local CONTENT_W = PANEL_W - PANEL_PAD * 2
 
@@ -93,7 +93,7 @@ local function paintTimerList(v, shell, st, width, nameW, handles)
   head.left:text(label, { role = "caption", color = colors.fg_secondary, clamp = width - 140 })
   if st.done > 0 then
     head.right:button("Clear finished", {
-      width = 128, height = 28, variant = "ghost", font_pt = 11,
+      width = 128, height = 36, variant = "ghost", font_pt = 11,
       onClick = function() timer.clearFinished() end,
     })
   end
@@ -102,13 +102,13 @@ local function paintTimerList(v, shell, st, width, nameW, handles)
     if i > 1 then v:spacer(4) end
     local ctl = timerControls(timer, t, false)
     local block = v:column({ gap = 4, width = width })
-    local title = block:row(8)
+    local title = block:row({ gap = 8, height = 28 })
     title:text(t.name, {
-      width = nameW, clamp = nameW, font_pt = 13,
+      width = nameW, height = 28, clamp = nameW, clampHeight = 28, font_pt = 13,
       color = t.status == "done" and colors.warning or colors.fg,
     })
     local remaining = title:text(t.status == "done" and "Done" or t.remaining_label, {
-      width = width - nameW - 8, center = true, font_pt = 20,
+      width = width - nameW - 8, height = 28, center = true, font_pt = 20,
       color = statusColor(t),
     })
     local bar = block:progress({ value = t.progress, fraction = true, height = 6 })
@@ -118,31 +118,31 @@ local function paintTimerList(v, shell, st, width, nameW, handles)
     local row = block:row(6)
     if t.status == "done" then
       row:button("Restart", {
-        width = 92, height = 32, variant = "primary", onClick = ctl.restart,
+        width = 92, height = 36, variant = "primary", onClick = ctl.restart,
       })
       row:button("+1m", {
-        width = 60, height = 32, variant = "secondary", font_pt = 12, onClick = ctl.plus1,
+        width = 60, height = 36, variant = "secondary", font_pt = 12, onClick = ctl.plus1,
       })
       row:button("Dismiss", {
-        width = 92, height = 32, variant = "secondary", onClick = ctl.dismiss,
+        width = 92, height = 36, variant = "secondary", onClick = ctl.dismiss,
       })
     else
       row:button(ctl.toggleLabel, {
-        width = 88, height = 32,
+        width = 80, height = 36,
         variant = t.status == "paused" and "primary" or "secondary",
         onClick = ctl.toggle,
       })
       row:button("+1m", {
-        width = 60, height = 32, variant = "secondary", font_pt = 12, onClick = ctl.plus1,
+        width = 56, height = 36, variant = "secondary", font_pt = 12, onClick = ctl.plus1,
       })
       row:button("+5m", {
-        width = 60, height = 32, variant = "secondary", font_pt = 12, onClick = ctl.plus5,
+        width = 56, height = 36, variant = "secondary", font_pt = 12, onClick = ctl.plus5,
       })
       row:button("Restart", {
-        width = 84, height = 32, variant = "ghost", onClick = ctl.restart,
+        width = 76, height = 36, variant = "ghost", onClick = ctl.restart,
       })
       row:button("Cancel", {
-        width = 80, height = 32, variant = "danger", onClick = ctl.cancel,
+        width = 76, height = 36, variant = "danger", onClick = ctl.cancel,
       })
     end
   end
@@ -182,7 +182,7 @@ local function openPanel(view, shell)
 
   view:text("NEW TIMER", { role = "caption", color = colors.fg_secondary, clamp = CONTENT_W })
   view:input({
-    width = CONTENT_W, height = 34,
+    width = CONTENT_W, height = 36,
     value = "",
     placeholder = "Timer name (optional)",
     onChange = function(txt) draftName = txt or "" end,
@@ -194,7 +194,7 @@ local function openPanel(view, shell)
   for _, preset in ipairs(PRESETS) do
     local secs = preset[2]
     presets:button(preset[1], {
-      width = presetW, height = 32, variant = "secondary", font_pt = 11,
+      width = presetW, height = 36, variant = "secondary", font_pt = 11,
       onClick = function()
         formError = nil
         local snap, err = timer.start(draftName, secs)
@@ -209,7 +209,7 @@ local function openPanel(view, shell)
   local custom = view:row(8)
   local function partInput(key, placeholder)
     custom:input({
-      width = 72, height = 34, value = draft[key], placeholder = placeholder,
+      width = 64, height = 36, value = draft[key], placeholder = placeholder,
       onChange = function(txt) draft[key] = txt or "" end,
       onSubmit = function(txt) draft[key] = txt or ""; startCustom() end,
     })
@@ -218,7 +218,7 @@ local function openPanel(view, shell)
   partInput("m", "25m")
   partInput("s", "0s")
   custom:button("Start custom", {
-    width = 150, height = 34, variant = "primary", font_pt = 12, onClick = startCustom,
+    width = 152, height = 36, variant = "primary", font_pt = 12, onClick = startCustom,
   })
 
   view:separator()
@@ -563,7 +563,6 @@ return {
   panel = {
     title = "Timers",
     width = PANEL_W,
-    height = 520,
     max_height = 600,
     padding = PANEL_PAD,
     gap = 10,

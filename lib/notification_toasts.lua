@@ -16,7 +16,7 @@ local LAYER_OVERLAY = 3
 local TOAST_GAP = 8
 local TOAST_PAD = 12
 local ROW_GAP = 4
-local HEADER_H, ACTIONS_H = 24, 32
+local HEADER_H, ACTIONS_H = 24, 36
 local FONT_PT = 12
 local SUMMARY_LINES, BODY_LINES = 2, 8
 local MAX_PREVIEW_BYTES = 8192
@@ -106,7 +106,7 @@ function NotificationToasts:buildCard(item, layout, w, font)
 
   local colBg = util.hex(ht, colors.bg)
   local colBgHov = util.hex(ht, colors.hover)
-  local colBorder = util.hex(ht, isCrit and colors.accent or colors.border)
+  local colBorder = util.hex(ht, isCrit and colors.error or colors.border)
   local colStrong = util.hex(ht, colors.fg)
   local colSoft = util.hex(ht, colors.fg_secondary)
   local colMuted = util.hex(ht, colors.fg_muted)
@@ -231,17 +231,17 @@ function NotificationToasts:buildCard(item, layout, w, font)
       local act = item.named_actions[j]
       local ahov = false
       local lbl = act.label
-      local bw = math.min(maxBtnW, math.max(54, math.min(104, #lbl * 7 + 16)))
+      local bw = math.min(maxBtnW, math.max(64, math.min(120, #lbl * 8 + 20)))
       local abox = ht.RectangleBuilder.begin()
         :color(function() return ahov and colSurfHov or colSurf end)
         :border_color(function() return colBtnBorder end)
         :border_thickness(1)
         :rounding(theme.from(self.ctx))
-        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, bw, 28))
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, bw, 36))
         :commence()
       local atxt = ht.TextBuilder.begin()
         :text(escapeText(lbl))
-        :clamp_size(ht.vec2(bw - 8, 24))
+        :clamp_size(ht.vec2(bw - 12, 28))
         :color(function() return colBtnFg end)
         :font_size(ht.font_size(ht.HT_FONT_SMALL))
         :commence()

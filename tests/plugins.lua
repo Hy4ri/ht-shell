@@ -1363,7 +1363,7 @@ do
     { id = 1, summary = "One" }, { id = 2, summary = "Two" }, { id = 3, summary = "Three" },
   } })
   assert(noteModal.cardH > emptyH, "populated notifications panel should grow to fit items")
-  assert(noteModal.cardH <= notePlugin.panel.height + 45, "notifications panel must not exceed max height")
+  assert(noteModal.cardH <= (notePlugin.panel.max_height or notePlugin.panel.height) + 45, "notifications panel must not exceed max height")
 
   -- Bluetooth scroll area shrinks when empty and caps at maxHeight when full
   local btModal = mockModal({ width = btPlugin.panel.width, height = btPlugin.panel.height })

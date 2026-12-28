@@ -83,7 +83,7 @@ return {
       view:bind(weather, function(v, st)
         local stack = v:column({ gap = 3 })
         local loc = (st.location and st.location ~= "") and st.location or "WEATHER"
-        stack:text(loc, { role = "caption", color = colors.accent, clamp = width })
+        stack:text(loc, { role = "caption", color = colors.fg_secondary, clamp = width })
         local cur = st.current
         if cur then
           local compact = bounds.height < 202
@@ -145,7 +145,6 @@ return {
   panel = {
     title = "Weather",
     width = PANEL_WIDTH,
-    height = 720,
     max_height = 760,
     open = function(view, shell)
       local weather = shell.weather or {}
@@ -407,7 +406,7 @@ return {
           msg:text(tostring(st.error), { role = "caption", color = colors.warning, clamp = CONTENT_WIDTH - 56 })
           if weather.refresh then
             box:button("Retry", {
-              height = 32,
+              height = 36,
               onClick = function() weather.refresh(true) end,
             })
           end
