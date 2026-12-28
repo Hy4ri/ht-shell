@@ -100,16 +100,16 @@ local function open(view)
     local width = WIDTH[mode]
     local header = view:row(3)
     local title, subtitle = periodTitle(year, month, mode)
-    local titleWidth = width - PADDING * 2 - 131
+    local titleWidth = width - PADDING * 2 - 151
     local titles = header:column({ width = titleWidth, gap = 0 })
-    titles:text(title, { width = titleWidth, height = 33, font_pt = 18 })
+    titles:text(title, { width = titleWidth, height = 33, font_pt = 18, clamp = titleWidth, clampHeight = 33 })
     if subtitle then
-      titles:text(subtitle, { width = titleWidth, height = 17, role = "caption", font_pt = 10 })
+      titles:text(subtitle, { width = titleWidth, height = 17, role = "caption", font_pt = 10, clamp = titleWidth, clampHeight = 17 })
     end
-    header:button("‹", { width = 28, height = 28, variant = "ghost", onClick = function() move(-1) end })
-    header:button("›", { width = 28, height = 28, variant = "ghost", onClick = function() move(1) end })
+    header:button("", { icon = "svg:chevron_left", actionLabel = "Previous period", width = 36, height = 36, variant = "ghost", onClick = function() move(-1) end })
+    header:button("", { icon = "svg:chevron_right", actionLabel = "Next period", width = 36, height = 36, variant = "ghost", onClick = function() move(1) end })
     header:button("Today", {
-      width = 65, height = 28, font_pt = 11, variant = "ghost",
+      width = 65, height = 36, font_pt = 11, variant = "ghost",
       onClick = function()
         local date = os.date("*t")
         year, month = date.year, date.month
@@ -140,7 +140,7 @@ local function open(view)
     for _, tab in ipairs(VIEWS) do
       local label, value, tabWidth = table.unpack(tab)
       tabs:button(label, {
-        width = tabWidth, height = 28, font_pt = 11, variant = "ghost", selected = mode == value,
+        width = tabWidth, height = 36, font_pt = 11, variant = "ghost", selected = mode == value,
         onClick = function()
           if mode == value then return end
           mode = value
@@ -149,16 +149,16 @@ local function open(view)
       })
     end
     footer:button("Week", {
-      width = 64, height = 28, font_pt = 11, variant = "ghost", selected = weekOptions,
+      width = 64, height = 36, font_pt = 11, variant = "ghost", selected = weekOptions,
       onClick = function() weekOptions = not weekOptions; paint() end,
     })
     if weekOptions then
       local options = view:row(5)
-      options:text("Week starts", { width = 86, height = 28, role = "caption", font_pt = 10 })
+      options:text("Week starts", { width = 86, height = 36, role = "caption", font_pt = 10 })
       for _, choice in ipairs(WEEK_STARTS) do
         local label, value = table.unpack(choice)
         options:button(label, {
-          width = 54, height = 28, font_pt = 11, variant = "ghost", selected = weekStart == value,
+          width = 54, height = 36, font_pt = 11, variant = "ghost", selected = weekStart == value,
           onClick = function()
             weekStart, weekOptions = value, false
             paint()
@@ -186,7 +186,7 @@ return {
       local maxLine = math.min(57, bounds.height - 47)
       local font = math.max(18, math.min(42, maxLine - 10, width // 6))
       local dial = view:column({ gap = 1 })
-      local time = dial:text("", { font_pt = font, clamp = width, clampHeight = maxLine, color = colors.accent })
+      local time = dial:text("", { font_pt = font, clamp = width, clampHeight = maxLine, color = colors.fg })
       local date = dial:text("", { role = "caption", clamp = width, color = colors.fg })
       -- No %S in either pattern: a 60s tick always shows the right minute.
       local hasSeconds = ((opts.format or ""):find("%%S", 1, true) ~= nil)
@@ -237,7 +237,7 @@ return {
             width = contentWidth,
             height = 24,
             font_pt = 17,
-            color = colors.accent,
+            color = colors.fg,
             clamp = contentWidth,
           })
           monthGrid(view, now.year, now.month, now, ws, false, nil, true)
@@ -268,6 +268,6 @@ return {
   end,
   panel = {
     title = "Calendar", header = false, backdrop = false,
-    padding = PADDING, gap = 8, width = WIDTH[1], height = 680, open = open,
+    padding = PADDING, gap = 8, width = WIDTH[1], max_height = 680, open = open,
   },
 }

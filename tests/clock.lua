@@ -57,7 +57,10 @@ local function fakeView()
   function ui:relayout(width) self.width = width end
   function ui:redraw() self.labels, self.buttons = {}, {} end
   function ui:text(s, opts) self.labels[#self.labels + 1] = { s = s, opts = opts } end
-  function ui:button(s, opts) self.buttons[s] = opts end
+  function ui:button(s, opts)
+    self.buttons[s] = opts
+    if opts and opts.actionLabel then self.buttons[opts.actionLabel] = opts end
+  end
   function ui:has(s, color)
     for _, label in ipairs(self.labels) do
       if label.s == s and (not color or label.opts.color == color) then return label.opts or true end
@@ -74,13 +77,13 @@ assert(ui:has("December") and ui:has("2024"))
 local monthWidth = ui.width
 assert(ui:has("31", colors.fg).badge.border == colors.accent)
 assert(ui:has("Mo") and ui:has("Su"))
-ui:click("›")
+ui:click("Next period")
 assert(ui:has("January") and ui:has("2025"))
-ui:click("‹")
+ui:click("Previous period")
 assert(ui:has("December") and ui:has("2024"))
 ui:click("3 Months")
 assert((ui:has("Dec to Feb") and ui:has("2024 / 2025")) and ui.buttons.December and ui.buttons.January and ui.buttons.February)
-ui:click("›")
+ui:click("Next period")
 assert((ui:has("Mar to May") and ui:has("2025")) and ui.buttons.March and ui.buttons.May)
 ui:click("Today")
 assert((ui:has("Dec to Feb") and ui:has("2024 / 2025")) and ui.buttons.December)
@@ -91,7 +94,7 @@ assert(ui:has("2024") and ui.buttons.January and ui.buttons.December)
 ui:click("February")
 assert(ui:has("February") and ui:has("2024") and ui:has("29", colors.fg) and not ui:has("30", colors.fg))
 ui:click("Year")
-ui:click("›")
+ui:click("Next period")
 ui:click("February")
 assert(ui:has("February") and ui:has("2025") and ui:has("28", colors.fg) and not ui:has("29", colors.fg))
 

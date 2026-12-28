@@ -4,6 +4,7 @@ local colors = require("colors")
 local util = require("lib.util")
 local theme = require("lib.theme")
 local tray = require("lib.tray")
+local Icons = require("lib.bar_icons")
 
 local TrayMenu = {}
 TrayMenu.__index = TrayMenu
@@ -15,7 +16,7 @@ local KEY_BACKSPACE = 0xff08
 
 local PAD = 8
 local GAP = 4
-local ROW_H = 32
+local ROW_H = 36
 local SEP_H = 9
 local MIN_W = 190
 local MAX_W = 300
@@ -73,13 +74,7 @@ local function queryAnchor()
 end
 
 local function formatLabel(entry)
-  local prefix = ""
-  if entry.toggle_type == "checkmark" then
-    prefix = (entry.toggle_state == 1) and "[x] " or "[ ] "
-  elseif entry.toggle_type == "radio" then
-    prefix = (entry.toggle_state == 1) and "(*) " or "( ) "
-  end
-  return prefix .. (entry.label ~= "" and entry.label or "(item)")
+  return (entry.label ~= "" and entry.label or "(item)")
 end
 
 local function measureMenu(entries, hasBack, maxH)
@@ -242,26 +237,51 @@ function TrayMenu:render()
     inner:set_margin(8)
     row:add_child(inner)
 
+    local leftOffset = 0
+    if opts.icon and Icons[opts.icon] and ht.ImageBuilder then
+      local img = ht.ImageBuilder.begin()
+        :data(Icons.svg(Icons[opts.icon], opts.muted and colors.fg_muted or colors.fg, 14))
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 14, 14))
+        :commence()
+      img:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+      img:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+      inner:add_child(img)
+      leftOffset = 20
+    elseif opts.toggle_type then
+      local box = ht.RectangleBuilder.begin()
+        :color(function() return (opts.toggle_state == 1) and util.hex(ht, colors.accent) or rowBg end)
+        :border_color(function() return fgMuted end)
+        :border_thickness(1)
+        :rounding(opts.toggle_type == "radio" and 6 or 3)
+        :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 12, 12))
+        :commence()
+      box:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+      box:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+      inner:add_child(box)
+      leftOffset = 20
+    end
+
     local lblCol = opts.muted and fgMuted or (enabled and fgNorm or fgMuted)
     local lbl = ht.TextBuilder.begin()
       :text(labelText)
       :color(function() return lblCol end)
       :font_size(ht.font_size(ht.HT_FONT_SMALL))
-      :clamp_size(ht.vec2(rowW - (opts.arrow and 28 or 16), 18))
+      :clamp_size(ht.vec2(math.max(24, rowW - leftOffset - (opts.arrow and 32 or 16)), 20))
       :commence()
     lbl:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-    lbl:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
+    lbl:set_absolute_position(ht.vec2(leftOffset, (ROW_H - 16 - 18) // 2))
     inner:add_child(lbl)
 
     if opts.arrow then
-      local arr = ht.TextBuilder.begin()
-        :text(">")
-        :color(function() return fgMuted end)
-        :font_size(ht.font_size(ht.HT_FONT_SMALL))
-        :commence()
-      arr:set_position_mode(ht.HT_POSITION_ABSOLUTE)
-      arr:set_position_flag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
-      inner:add_child(arr)
+      if Icons.chevron_right and ht.ImageBuilder then
+        local arr = ht.ImageBuilder.begin()
+          :data(Icons.svg(Icons.chevron_right, colors.fg_muted, 14))
+          :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 14, 14))
+          :commence()
+        arr:set_position_mode(ht.HT_POSITION_ABSOLUTE)
+        arr:set_position_flag(ht.HT_POSITION_FLAG_RIGHT | ht.HT_POSITION_FLAG_VCENTER, true)
+        inner:add_child(arr)
+      end
     end
 
     if enabled and opts.onClick then
@@ -287,7 +307,8 @@ function TrayMenu:render()
   end
 
   if hasBack then
-    addOption("< Back", {
+    addOption("Back", {
+      icon = "chevron_left",
       muted = true,
       onClick = function() self:popMenu() end,
     })
@@ -314,6 +335,8 @@ function TrayMenu:render()
         addOption(formatLabel(entry), {
           enabled = entry.enabled ~= false,
           arrow = entry.has_submenu,
+          toggle_type = entry.toggle_type,
+          toggle_state = entry.toggle_state,
           onClick = function()
             if entry.has_submenu then
               self:pushSubmenu(frame.item, entry)

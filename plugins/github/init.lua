@@ -1,6 +1,6 @@
 local colors = require("colors")
 
-local WIDTH, PAD = 440, 14
+local WIDTH, PAD = 396, 14
 local LIST_WIDTH = WIDTH - 2 * PAD - 2
 local ICON_SIZE, BUTTON_WIDTH, GAP, INSET = 16, 36, 10, 10
 local TEXT_WIDTH = LIST_WIDTH - 12 - ICON_SIZE - BUTTON_WIDTH - 2 * (GAP + INSET)
@@ -55,13 +55,21 @@ return {
     backdrop = false,
     width = WIDTH,
     padding = PAD,
-    height = 406,
+    max_height = 480,
     can_open = canOpen,
     open = function(view, shell)
       local svc = shell.github
       view:bind(svc, function(v, st)
         local items = st.items or {}
-        if #items == 0 then shell.panel.close("github"); return end
+        if #items == 0 then
+          local box = v:card({ dir = "row", padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("github", { size = 18, color = colors.fg_muted })
+          box:text(st.error and tostring(st.error) or "No unread notifications", {
+            role = "caption", color = st.error and colors.warning or colors.fg_muted,
+            clamp = LIST_WIDTH - 56,
+          })
+          return
+        end
         if st.error then v:text("Could not refresh. Showing last synced notifications.", { role = "caption", color = colors.warning }) end
         if st.markError then
           local message = st.markError == "all" and "Could not mark all as read. Try again." or "Could not mark as read. Try again."
@@ -95,6 +103,7 @@ return {
           local marking = st.marking == item.id
           row:button("", {
             variant = "ghost", fg = colors.fg, icon = marking and "svg:clock" or "svg:check",
+            actionLabel = marking and "Marking notification as read" or "Mark as read",
             width = BUTTON_WIDTH, height = 36, icon_size = ICON_SIZE, navIndex = i,
             enabled = not busy, onClick = function() mark(i) end,
             onHover = function(hovered)
@@ -102,10 +111,10 @@ return {
             end,
           })
         end)
-        local footer = v:split(34, 10)
+        local footer = v:split(36, 10)
         hint = footer.left:text(status, { role = "caption", font_pt = 10, width = 212, clamp = 212 })
         footer.right:button(st.markingAll and "Marking…" or "Mark all read", {
-          variant = "secondary", width = 120, height = 32, font_pt = 10,
+          variant = "secondary", width = 120, height = 36, font_pt = 10,
           navIndex = bulkIndex, enabled = not busy, onClick = function() mark(bulkIndex) end,
         })
       end)

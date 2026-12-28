@@ -81,20 +81,21 @@ return {
   },
   panel = {
     title = "Prayers",
-    width = 340,
-    height = 420,
+    width = 360,
+    max_height = 460,
     open = function(view, shell)
       local prayers = shell.prayers or {}
       view:bind(prayers, function(v, st)
+        local contentW = 360 - 24
         local loc = st.city or "Prayers"
         if st.city and st.country and st.country ~= "" then
           loc = st.city .. ", " .. st.country
         end
         local header = v:split(36, 8)
-        local hint = header.left:text(loc, { role = "title", clamp = 260 })
+        local hint = header.left:text(loc, { role = "title", clamp = contentW - 44 })
         header.right:button("", {
           icon = "svg:refresh", actionLabel = "Refresh prayer times", hint = hint,
-          width = 44, height = 36, enabled = prayers.refresh ~= nil and not st.loading,
+          width = 36, height = 36, enabled = prayers.refresh ~= nil and not st.loading,
           onClick = function() prayers.refresh(true) end,
         })
         local dateLine = st.date_readable
@@ -102,26 +103,36 @@ return {
           dateLine = dateLine and (dateLine .. "  ·  " .. st.hijri) or st.hijri
         end
         if dateLine and dateLine ~= "" then
-          v:text(dateLine, { role = "caption", color = colors.fg_muted })
+          v:text(dateLine, { role = "caption", color = colors.fg_muted, clamp = contentW })
         end
         if st.next_prayer then
           local left = prayers.formatRemaining and prayers.formatRemaining(st.next_prayer.remaining_sec) or ""
           local summary = "Next: " .. tostring(st.next_prayer.name or "")
           if left ~= "" then summary = summary .. " in " .. left end
-          v:text(summary, { color = colors.info })
+          v:text(summary, { color = colors.accent, clamp = contentW })
         end
         local list = st.prayers or {}
         if #list > 0 then
-          v:separator()
+          local schedule = v:card({ padding = 10, gap = 4, bg = colors.bg_deep, border = colors.border })
+          local innerW = contentW - 20
+          local nameW, badgeW = 110, 56
+          local timeW = innerW - nameW - badgeW - 16
           for _, entry in ipairs(list) do
             local formatted = (prayers.formatClock and entry.time)
               and prayers.formatClock(entry.time, st.format_24h)
               or tostring(entry.time or "--:--")
-            local suffix = entry.is_next and "  ·  Next" or ""
-            local color = entry.is_next and colors.info
+            local color = entry.is_next and colors.accent
               or (entry.passed and colors.fg_muted or colors.fg)
-            v:text(string.format("%-10s %s%s", tostring(entry.name or entry.key or ""), formatted, suffix), {
-              color = color,
+            local row = schedule:row({ gap = 8, height = 24 })
+            row:text(tostring(entry.name or entry.key or ""), {
+              width = nameW, height = 24, clamp = nameW, clampHeight = 24, color = color,
+            })
+            row:text(formatted, {
+              width = timeW, height = 24, clamp = timeW, clampHeight = 24, align = "right", color = color,
+            })
+            row:text(entry.is_next and "Next" or "", {
+              role = "caption", width = badgeW, height = 24, clamp = badgeW, clampHeight = 24,
+              align = "right", color = colors.accent,
             })
           end
         elseif st.loading then
