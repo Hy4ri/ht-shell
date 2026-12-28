@@ -66,7 +66,7 @@ end
 function Editor:icon(parent, name, x, y, px, color)
   local icon = Icons[name]
   if not icon or not self.ht.ImageBuilder then return false end
-  local el = self.ht.ImageBuilder.begin():data(Icons.svg(icon, color or colors.accent, px)):size(self:size(px, px)):commence()
+  local el = self.ht.ImageBuilder.begin():data(Icons.svg(icon, color or colors.fg_secondary, px)):size(self:size(px, px)):commence()
   self:put(parent, el, x, y)
   return true
 end
@@ -88,10 +88,10 @@ function Editor:pageAction(r, delta, enabled)
   local icon = delta < 0 and "chevron_left" or "chevron_right"
   if not self:icon(self.graphics, icon, r.x + (r.w - 16) // 2, r.y + (r.h - 16) // 2, 16,
       enabled and colors.fg or colors.fg_muted) then
-    self:label(self.graphics, delta < 0 and "‹" or "›", r.x + 12, r.y + 7, r.w - 12)
+    self:label(self.graphics, delta < 0 and "Prev" or "Next", r.x + 6, r.y + 7, r.w - 12, "caption")
   end
   if enabled then
-    local entry = {bounds = r, hint = hint, delta = delta, click = function()
+    local entry = {bounds = r, hint = hint, actionLabel = hint, delta = delta, click = function()
       self.page = self.page + delta
       self.pageFocus = delta
       self:paint()

@@ -40,8 +40,10 @@ return {
     title = "Wallpaper",
     width = GRID_W + 28,
     height = 550,
+    max_height = 600,
     placement = "center",
     open = function(view, shell)
+      local colors = require("colors")
       local files = shell.wallpaper and shell.wallpaper.list and shell.wallpaper.list() or {}
       local function apply(path)
         if not (shell.wallpaper and shell.wallpaper.set and shell.wallpaper.set(path)) then return false end
@@ -66,11 +68,15 @@ return {
         end
         if #matches == 0 then
           local message = results:text(#files == 0 and #terms == 0
-            and "No images in the wallpaper folder" or "No matching wallpapers", { role = "caption" })
+            and "No images in the wallpaper folder" or "No matching wallpapers",
+            { role = "caption", color = colors.fg_muted })
           if path:find("/", 1, true) or path:match("%.%w+$") then
             results:button("Apply image path", {
+              height = 36,
               onClick = function()
-                if not apply(path) then message:set("Couldn't apply that image path") end
+                if not apply(path) then
+                  if message.set then message:set("Couldn't apply that image path") end
+                end
               end,
             })
           end

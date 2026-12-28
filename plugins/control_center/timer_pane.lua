@@ -130,13 +130,13 @@ local function paintTimer(pane, shell, hint, form)
     for i, t in ipairs(st.timers) do
       if i > 1 then v:spacer(4) end
       local block = v:column({ gap = 4, width = PANE_W })
-      local title = block:row(8)
+      local title = block:row({ gap = 8, height = 28 })
       title:text(t.name, {
-        width = nameW, clamp = nameW, font_pt = 13,
+        width = nameW, height = 28, clamp = nameW, clampHeight = 28, font_pt = 13,
         color = t.status == "done" and colors.warning or colors.fg,
       })
       local remaining = title:text(t.status == "done" and "Done" or t.remaining_label, {
-        width = PANE_W - nameW - 8, center = true, font_pt = 20,
+        width = PANE_W - nameW - 8, height = 28, clampHeight = 28, center = true, font_pt = 20,
         color = t.status == "done" and colors.warning
           or (t.status == "paused" and colors.fg_secondary or colors.fg),
       })

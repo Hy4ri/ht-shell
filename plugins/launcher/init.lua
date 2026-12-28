@@ -4,7 +4,7 @@
 --   middle_click  notify top most-used apps
 local colors = require("colors")
 
-local WIDTH, PADDING, GAP = 680, 16, 8
+local WIDTH, PADDING, GAP = 680, 14, 8
 local SEARCH_HEIGHT, LIST_HEIGHT = 36, 480
 local ROW_HEIGHT, ROW_GAP = 44, 6
 local LIST_WIDTH = WIDTH - 2 * PADDING
@@ -53,9 +53,9 @@ return {
     title = "Launcher",
     width = WIDTH,
     height = PADDING * 2 + SEARCH_HEIGHT + GAP + LIST_HEIGHT,
+    max_height = PADDING * 2 + SEARCH_HEIGHT + GAP + LIST_HEIGHT,
     padding = PADDING,
     gap = GAP,
-    fixed_height = true,
     placement = "center",
     open = function(view, shell)
       local launcher = shell.launcher

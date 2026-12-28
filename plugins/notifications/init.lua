@@ -40,11 +40,17 @@ return {
   panel = {
     title = "Notifications",
     width = 360,
-    height = 480,
+    max_height = 480,
     open = function(view, shell)
       local notes = shell.notifications or {}
       view:bind(notes, function(v, st)
         st = st or {}
+        if st.available == false then
+          local box = v:card({ dir = "row", padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("bell_off", { size = 18, color = colors.fg_muted })
+          box:text("Notifications unavailable", { role = "caption", color = colors.fg_muted, clamp = 280 })
+          return
+        end
         local items = st.items or {}
         local activeToasts = st.active_toasts or {}
         local hasItems = #items > 0 or #activeToasts > 0 or (st.count or 0) > 0
@@ -63,17 +69,17 @@ return {
         local actions = v:row({ gap = 8 })
         actions:button("", {
           icon = st.dnd and "svg:bell_off" or "svg:bell",
-          width = 44, selected = st.dnd,
+          width = 36, height = 36, selected = st.dnd,
           actionLabel = st.dnd and "Turn off Do Not Disturb" or "Turn on Do Not Disturb", actionId = "dnd", hint = caption,
           onClick = function() if notes.toggleDnd then notes.toggleDnd() end end,
         })
         actions:button("", {
-          icon = "svg:mark_read", width = 44, enabled = hasUnread,
+          icon = "svg:mark_read", width = 36, height = 36, enabled = hasUnread,
           actionLabel = "Mark all as read", hint = caption,
           onClick = function() if notes.markAllRead then notes.markAllRead() end end,
         })
         actions:button("Clear", {
-          width = 76,
+          width = 76, height = 36,
           variant = hasItems and "danger" or nil,
           enabled = hasItems,
           onClick = function() if notes.clearAll then notes.clearAll() end end,
@@ -82,12 +88,20 @@ return {
           local list = v:scroll({ width = 336, height = 280, gap = 6, nav = true })
           for _, item in ipairs(items) do
             local label = item.summary or item.title or "Note"
-            list:button(label, { alignLeft = true, onClick = function()
-              if notes.dismiss and item.id then notes.dismiss(item.id) end
-            end })
+            local row = list:card({ dir = "row", padding = 8, gap = 8, bg = colors.surface })
+            row:text(label, { width = 236, height = 22, clamp = 236, clampHeight = 22 })
+            row:button("", {
+              icon = "svg:close", actionLabel = "Dismiss notification",
+              width = 36, height = 36, variant = "ghost",
+              onClick = function()
+                if notes.dismiss and item.id then notes.dismiss(item.id) end
+              end,
+            })
           end
         else
-          v:text("No notifications", { role = "caption", color = colors.fg_muted })
+          local box = v:card({ dir = "row", padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("bell", { size = 18, color = colors.fg_muted })
+          box:text("No notifications", { role = "caption", color = colors.fg_muted })
         end
       end)
     end,

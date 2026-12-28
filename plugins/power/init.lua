@@ -29,7 +29,7 @@ return {
     header = false,
     padding = PAD,
     width = panelWidth(#ACTIONS),
-    height = 124,
+    max_height = 220,
     placement = "center",
     open = function(view, shell)
       local power = shell.power
@@ -41,6 +41,7 @@ return {
           count = count + 1
           row:button("", {
             icon = "svg:" .. act.icon,
+            actionLabel = act.label,
             icon_size = ICON,
             width = BUTTON_W,
             height = BUTTON_H,

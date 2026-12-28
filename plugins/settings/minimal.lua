@@ -17,7 +17,7 @@ local function paintMinimal(view, shell, draft, problems, note)
       local raw = draft[field.id]
       if raw == nil then raw = field.base or "" end
       local problem = bad[field.id]
-      view:text((problem and "● " or "") .. (field.title or field.id or "Field"),
+      view:text((field.title or field.id or "Field") .. (problem and " (invalid)" or ""),
         problem and { color = colors.warning } or nil)
       if field.rule == "boolean" then
         view:button(tostring(raw) == "true" and "On" or "Off", { onClick = function()

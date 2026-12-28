@@ -78,25 +78,44 @@ return {
   },
   panel = {
     title = "Tray",
-    width = 280,
-    height = 340,
+    width = 360,
+    max_height = 480,
     open = function(view, shell)
+      local PANEL_WIDTH = 360
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
       local tray = shell.tray or {}
       view:bind(tray, function(v, st)
+        local header = v:row({ gap = 8, height = 28 })
+        header:text("System tray", {
+          role = "title",
+          height = 28,
+          clamp = CONTENT_WIDTH,
+          clampHeight = 28,
+        })
+
         local items = st.items or st or {}
         if type(items) ~= "table" or items.items then items = st.items or {} end
         if #items == 0 then
-          v:text("No tray items", { role = "caption", color = colors.fg_muted })
+          local box = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:text("No tray items", { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH - 28 })
           return
         end
-        local list = v:column({ nav = true })
+
+        local list = #items > 6
+          and v:scroll({ width = CONTENT_WIDTH, height = 260, gap = 4, nav = true })
+          or v:column({ gap = 4, nav = true })
         for _, it in ipairs(items) do
           if type(it) == "table" then
-            list:button(it.title or it.id or "Item", { onClick = function()
-              if shell.panel and shell.panel.close then shell.panel.close() end
-              if it.menu and shell.openTrayMenu then shell.openTrayMenu(nil, it)
-              elseif tray.activate then tray.activate(it) end
-            end })
+            list:button(it.title or it.id or "Item", {
+              alignLeft = true,
+              height = 36,
+              selected = it.status == "NeedsAttention",
+              onClick = function()
+                if shell.panel and shell.panel.close then shell.panel.close() end
+                if it.menu and shell.openTrayMenu then shell.openTrayMenu(nil, it)
+                elseif tray.activate then tray.activate(it) end
+              end,
+            })
           end
         end
       end)

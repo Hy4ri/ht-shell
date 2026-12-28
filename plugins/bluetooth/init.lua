@@ -57,32 +57,87 @@ return {
   },
   panel = {
     title = "Bluetooth",
-    width = 360,
-    height = 460,
+    width = 380,
+    max_height = 560,
     open = function(view, shell)
+      local PANEL_WIDTH = 380
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
       local bt = shell.bluetooth or {}
       view:bind(bt, function(v, st)
-        v:toggle(st.powered and "Bluetooth on" or "Bluetooth off", {
-          value = st.powered and true or false,
-          onChange = function(on)
-            if bt.setPowered then bt.setPowered(on) end
-          end,
+        local available = st.available ~= false
+        local header = v:split(36, 8)
+        header.left:icon(st.powered and "bluetooth" or "bluetooth_off", {
+          size = 18,
+          color = (available and st.powered) and colors.fg_secondary or colors.fg_muted,
+          box_w = 20, box_h = 36,
         })
-        v:button(st.discovering and "Stop scan" or "Scan", {
-          enabled = st.powered == true,
+        header.left:text("Bluetooth", {
+          role = "title",
+          height = 36,
+          clamp = CONTENT_WIDTH - 20 - 36 - 16,
+          clampHeight = 36,
+        })
+        header.right:button("", {
+          icon = "svg:refresh",
+          actionLabel = st.discovering and "Stop Bluetooth scan" or "Scan for Bluetooth devices",
+          width = 36,
+          height = 36,
+          enabled = available and st.powered == true and bt.setDiscovering ~= nil,
           onClick = function()
             if bt.setDiscovering then bt.setDiscovering(not st.discovering) end
           end,
         })
-        if st.last_error and st.last_error ~= "" then
-          v:text(tostring(st.last_error), { role = "caption", color = colors.warning })
+
+        if not available then
+          local box = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("bluetooth_off", { size = 18, color = colors.fg_muted, box_w = 20, box_h = 22 })
+          box:text("Bluetooth unavailable", { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH - 58 })
+          return
         end
+
+        local ctrl = v:card({ width = CONTENT_WIDTH, padding = 10, gap = 8, bg = colors.bg_deep, border = colors.border })
+        ctrl:toggle(st.powered and "Bluetooth on" or "Bluetooth off", {
+          value = st.powered and true or false,
+          enabled = available and bt.setPowered ~= nil,
+          onChange = function(on)
+            if bt.setPowered then bt.setPowered(on) end
+          end,
+        })
+        if st.discovering then
+          ctrl:text("Scanning for nearby devices...", { role = "caption", color = colors.fg_muted })
+        end
+
+        if st.last_error and st.last_error ~= "" then
+          local errCard = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 10, gap = 8, bg = colors.bg_deep, border = colors.border })
+          errCard:icon("warning", { size = 16, color = colors.error, box_w = 18, box_h = 20 })
+          errCard:text(tostring(st.last_error), {
+            role = "caption",
+            color = colors.error,
+            clamp = CONTENT_WIDTH - 46,
+          })
+        end
+
         local paired = st.paired or st.devices or {}
         local discovered = st.discovered or {}
         local busy = st.busy or {}
-        local list = v:scroll({ width = 336, height = 280, gap = 4, nav = true })
+        local totalRows = #paired + #discovered
+
+        if totalRows == 0 then
+          local empty = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 12, gap = 8, bg = colors.surface })
+          empty:text(st.discovering and "Scanning for devices..." or (st.powered and "No devices" or "Turn on Bluetooth to see devices"), {
+            role = "caption",
+            color = colors.fg_muted,
+            clamp = CONTENT_WIDTH - 24,
+          })
+          return
+        end
+
+        local list = totalRows > 6
+          and v:scroll({ width = CONTENT_WIDTH, height = 280, gap = 4, nav = true })
+          or v:column({ gap = 4, nav = true })
+
         if #paired > 0 then
-          list:text("Paired", { role = "caption", color = colors.fg_muted })
+          list:text("PAIRED", { role = "caption", color = colors.fg_muted })
           for _, dev in ipairs(paired) do
             local label = dev.name or dev.address or "Device"
             if busy[dev.path] then
@@ -95,6 +150,7 @@ return {
             end
             list:button(label, {
               alignLeft = true,
+              height = 36,
               selected = dev.connected == true,
               onClick = function()
                 if dev.connected and bt.disconnect then bt.disconnect(dev.path)
@@ -106,12 +162,13 @@ return {
         end
         if #discovered > 0 then
           if #paired > 0 then list:spacer(6) end
-          list:text("Nearby", { role = "caption", color = colors.fg_muted })
+          list:text("NEARBY", { role = "caption", color = colors.fg_muted })
           for _, dev in ipairs(discovered) do
             local label = dev.name or dev.address or "Device"
             label = label .. (busy[dev.path] and "  ·  Pairing..." or "  ·  Pair")
             list:button(label, {
               alignLeft = true,
+              height = 36,
               onClick = function()
                 if bt.pair then bt.pair(dev.path)
                 elseif bt.connect then bt.connect(dev.path) end
@@ -119,12 +176,6 @@ return {
               end,
             })
           end
-        end
-        if #paired == 0 and #discovered == 0 then
-          list:text(st.discovering and "Scanning for devices..." or "No devices", {
-            role = "caption",
-            color = colors.fg_muted,
-          })
         end
       end)
     end,

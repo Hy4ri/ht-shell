@@ -12,21 +12,21 @@ M.FONT_PICKER_H = FONT_PICKER_H
 M.ICON_PICKER_H = ICON_PICKER_H
 
 function M.paintFontPicker(ctx, pane, field, offsetFn)
-  local listH = FONT_PICKER_H - 32 - 34 - 10
-  local head = pane:split(32, 8)
+  local listH = FONT_PICKER_H - 36 - 36 - 10
+  local head = pane:split(36, 8)
   head.left:text("System fonts", { role = "heading" })
   head.right:button("Done", {
-    width = 76, height = 28,
+    width = 76, height = 36,
     variant = "ghost",
     onClick = function()
       ctx.state.fontPicker = false
       ctx.paint(offsetFn())
     end,
   })
-  local search = pane:split(34, 0)
+  local search = pane:split(36, 0)
   search.left:input({
     width = ctx.paneW() - 8,
-    height = 32,
+    height = 36,
     value = ctx.fontSvc.get().term,
     placeholder = "Search fonts",
     onChange = function(txt) ctx.fontSvc.setTerm(txt) end,
@@ -89,11 +89,11 @@ function M.paintIconPicker(ctx, pane, field, offsetFn)
     ctx.paint(offsetFn())
   end
 
-  local head = pane:split(32, 6)
+  local head = pane:split(36, 6)
   head.left:text("Icon · " .. (field.title or "Widget"), { role = "heading", clamp = ctx.paneW() - 340 })
   for _, tab in ipairs({ { "svg", "SVG", 56 }, { "nerd", "Nerd", 60 }, { "file", "File", 52 } }) do
     head.right:button(tab[2], {
-      width = tab[3], height = 28,
+      width = tab[3], height = 36,
       variant = "secondary",
       selected = ctx.state.iconTab == tab[1],
       onClick = function()

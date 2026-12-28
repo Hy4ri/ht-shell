@@ -130,6 +130,7 @@ return {
     title = "Clipboard",
     width = PANEL_W,
     height = PANEL_H,
+    max_height = PANEL_H + 80,
     placement = "center",
     open = function(view, shell)
       local clip = shell.clipboard or {}
@@ -146,9 +147,16 @@ return {
           local label = #items == 1 and "1 item" or string.format("%d items", #items)
           topBar.right:text(label, { role = "caption", color = colors.fg_muted })
         end
-        if st.last_error then v:text(st.last_error, { role = "caption" }) end
+        if st.last_error then
+          local errCard = v:card({ width = INNER_W, padding = 10, gap = 4, bg = colors.bg_deep, border = colors.border })
+          errCard:text(tostring(st.last_error), { role = "caption", color = colors.error, clamp = INNER_W - 20 })
+        end
+        if st.loading then
+          v:text("Loading clipboard history...", { role = "caption", color = colors.fg_muted })
+          return
+        end
         if #items == 0 then
-          v:text(st.available and "No clips yet" or "Clipboard history unavailable", { role = "caption" })
+          v:text(st.available and "No clips yet" or "Clipboard history unavailable", { role = "caption", color = colors.fg_muted })
           return
         end
         local mainRow = v:row({ gap = PANE_GAP, width = INNER_W, height = PANE_H })
@@ -183,7 +191,7 @@ return {
           })
         end)
         mainRow:separator({ vertical = true, height = PANE_H })
-        previewPane = mainRow:column({ gap = 8, width = PREVIEW_W, height = PANE_H })
+        previewPane = mainRow:card({ width = PREVIEW_W, height = PANE_H, padding = 10, gap = 8, bg = colors.bg_deep, border = colors.border })
         renderPreview(previewPane, clip, shown, false)
       end)
     end,

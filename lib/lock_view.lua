@@ -76,11 +76,11 @@ function M.previewInput(ht, parent, def, logical, rect, placeholder, scale, roun
   local font = ht.font_size(ht.HT_FONT_ABSOLUTE, math.max(1, math.floor(14 * scale + 0.5)))
   local pad = math.floor(8 * scale + 0.5)
   local innerW, innerH = math.max(1, rect.w - 2 * pad), math.max(1, h - math.floor(10 * scale + 0.5))
-  local inner = M.center(ht, input, M.inputBox(ht, innerW, innerH, rounding))
   local label = M.label(ht, placeholder, colors.fg_muted, font, math.max(1, innerW - 2), innerH, ht.HT_FONT_ALIGN_LEFT)
-  label:set_margin(2)
+  label:set_position_mode(ht.HT_POSITION_ABSOLUTE)
   label:set_position_flag(ht.HT_POSITION_FLAG_LEFT | ht.HT_POSITION_FLAG_VCENTER, true)
-  inner:add_child(label)
+  label:set_margin(pad)
+  input:add_child(label)
 end
 
 return M

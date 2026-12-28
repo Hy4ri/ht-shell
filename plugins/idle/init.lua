@@ -39,18 +39,43 @@ return {
   },
   panel = {
     title = "Idle",
-    width = 300,
-    height = 260,
+    width = 360,
+    max_height = 320,
     open = function(view, shell)
+      local PANEL_WIDTH = 360
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
       local idle = shell.idle or {}
       view:bind(idle, function(v, st)
         local active = st.inhibited == true or st.enabled == true
-        v:text(st.reason or (active and "Inhibitor on" or "Idle allowed"))
+        local header = v:row({ gap = 8, height = 28 })
+        header:icon("coffee", {
+          size = 18,
+          color = active and colors.info or colors.fg_secondary,
+          box_w = 20, box_h = 28,
+        })
+        header:text("Keep awake", {
+          role = "title",
+          height = 28,
+          clamp = CONTENT_WIDTH - 28,
+          clampHeight = 28,
+        })
+
+        local card = v:card({ width = CONTENT_WIDTH, padding = 14, gap = 8, bg = colors.bg_deep, border = colors.border })
+        card:text(st.reason or (active and "Idle inhibitor active" or "Idle allowed"), {
+          color = active and colors.fg or colors.fg_secondary,
+          clamp = CONTENT_WIDTH - 28,
+        })
         local rem = st.remaining_sec or st.remaining
-        if idle.formatRemaining and rem then v:text(idle.formatRemaining(rem), { role = "caption" }) end
-        v:button(active and "Allow idle" or "Inhibit", { onClick = function()
-          if idle.toggle then idle.toggle() end
-        end })
+        if idle.formatRemaining and rem then
+          card:text(idle.formatRemaining(rem), { role = "caption", color = colors.fg_muted })
+        end
+        card:button(active and "Allow idle" or "Keep awake", {
+          height = 36,
+          enabled = idle.toggle ~= nil,
+          onClick = function()
+            if idle.toggle then idle.toggle() end
+          end,
+        })
       end)
     end,
   },

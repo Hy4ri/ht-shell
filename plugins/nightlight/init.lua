@@ -58,26 +58,64 @@ return {
   },
   panel = {
     title = "Night light",
-    width = 340,
-    height = 380,
+    width = 360,
+    max_height = 420,
     open = function(view, shell)
+      local PANEL_WIDTH = 360
+      local CONTENT_WIDTH = PANEL_WIDTH - 24
       local nl = shell.nightlight or {}
       view:bind(nl, function(v, st)
-        v:toggle(st.enabled and "Night light on" or "Night light off", {
+        local available = st.available ~= false
+        local header = v:row({ gap = 8, height = 28 })
+        local hIcon = st.blocked and "warning" or (st.enabled and "moon" or "moon_off")
+        local hColor = st.blocked and colors.warning or ((available and st.enabled) and colors.fg_secondary or colors.fg_muted)
+        header:icon(hIcon, { size = 18, color = hColor, box_w = 20, box_h = 28 })
+        header:text("Night light", {
+          role = "title",
+          height = 28,
+          clamp = CONTENT_WIDTH - 28,
+          clampHeight = 28,
+        })
+
+        if not available then
+          local box = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 14, gap = 10, bg = colors.bg_deep, border = colors.border })
+          box:icon("moon_off", { size = 18, color = colors.fg_muted, box_w = 20, box_h = 22 })
+          box:text("Night light unavailable", { role = "caption", color = colors.fg_muted, clamp = CONTENT_WIDTH - 58 })
+          return
+        end
+
+        if st.blocked then
+          local warn = v:card({ dir = "row", width = CONTENT_WIDTH, padding = 10, gap = 8, bg = colors.bg_deep, border = colors.border })
+          warn:icon("warning", { size = 16, color = colors.warning, box_w = 18, box_h = 20 })
+          warn:text("Night light is blocked by another color filter", {
+            role = "caption",
+            color = colors.warning,
+            clamp = CONTENT_WIDTH - 46,
+          })
+        end
+
+        local card = v:card({ width = CONTENT_WIDTH, padding = 12, gap = 10, bg = colors.bg_deep, border = colors.border })
+        card:toggle(st.enabled and "Night light on" or "Night light off", {
           value = st.enabled and true or false,
+          enabled = available and not st.blocked and nl.toggle ~= nil,
           onChange = function()
             if nl.toggle then nl.toggle() end
           end,
         })
-        v:slider({
+        card:slider({
           label = (nl.tempLabel and st.temp and nl.tempLabel(st.temp)) or "Temperature",
-          value = st.temp or 3500, min = 1000, max = 6500, step = 250,
+          value = st.temp or 3500,
+          min = 1000,
+          max = 6500,
+          step = 250,
+          enabled = available and not st.blocked and nl.setTemp ~= nil,
           onChange = function(n)
             if nl.setTemp then nl.setTemp(n, true) end
           end,
         })
-        v:toggle(st.auto and "Auto on" or "Auto off", {
+        card:toggle(st.auto and "Auto schedule on" or "Auto schedule off", {
           value = st.auto and true or false,
+          enabled = available and not st.blocked and nl.toggleAuto ~= nil,
           onChange = function()
             if nl.toggleAuto then nl.toggleAuto() end
           end,

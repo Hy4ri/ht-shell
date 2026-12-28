@@ -1,6 +1,7 @@
 -- Stateless hyprtoolkit UI builders for the screenshot overlay.
 local colors = require("colors")
 local util = require("lib.util")
+local theme = require("lib.theme")
 local icons = require("lib.bar_icons")
 
 local M = {}
@@ -40,12 +41,13 @@ local function makeIconButton(ht, opts)
   local selected = opts.selected == true
   local primary = opts.primary == true
   local danger = opts.danger == true
-  local w = opts.width or 32
-  local h = opts.height or 30
-  local radius = opts.rounding or 6
+  local w = opts.width or 36
+  local h = opts.height or 36
+  local radius = opts.rounding or (opts.ctx and theme.from(opts.ctx)) or 8
+  local actionLabel = opts.actionLabel or opts.label
 
   local bgNorm = util.hex(ht, primary and colors.accent or (selected and colors.accent_bg or colors.surface))
-  local bgHov = util.hex(ht, primary and colors.danger or (danger and colors.danger or colors.hover))
+  local bgHov = util.hex(ht, primary and colors.accent_bg or (danger and colors.danger or colors.hover))
   local bgAct = util.hex(ht, colors.pressed)
   local bdCol = util.hex(ht, (selected or primary) and colors.accent or colors.border)
 
@@ -123,14 +125,15 @@ local function makeIconButton(ht, opts)
   return box
 end
 
-local function makeSwatch(ht, hex, selected, onClick, onHover)
+local function makeSwatch(ht, hex, selected, onClick, onHover, ctx)
   local col = util.hex(ht, hex)
   local bd = util.hex(ht, selected and colors.fg or colors.border)
+  local radius = ctx and theme.from(ctx) or 8
   local box = ht.RectangleBuilder.begin()
     :color(function() return col end)
     :border_color(function() return bd end)
     :border_thickness(selected and 2 or 1)
-    :rounding(10)
+    :rounding(radius)
     :size(ht.dynamic_size(ht.HT_SIZE_ABSOLUTE, ht.HT_SIZE_ABSOLUTE, 22, 22))
     :commence()
   box:set_receives_mouse(true)

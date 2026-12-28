@@ -1277,10 +1277,12 @@ do
       formatDuration = function() return "45m" end,
     }),
   })
-  assert(hasText(bView, "74%  ·  Charging"), "battery panel renders dev.state")
+  assert(hasText(bView, "74%"), "battery panel renders dev.percentage")
+  assert(hasText(bView, "Charging"), "battery panel renders dev.state")
   assert(hasText(bView, "45m until full"), "battery panel renders time_to_full")
   assert(hasText(bView, "18.5 W  ·  Health 91%"), "battery panel renders power/health")
-  assert(hasText(bView, "MX Master  ·  60%"), "battery panel lists peripheral devices")
+  assert(hasText(bView, "MX Master (Discharging)"), "battery panel lists peripheral devices")
+  assert(hasText(bView, "60%"), "battery panel renders peripheral percentage")
 
   -- Bluetooth panel renders paired and discovered devices and pairs discovered ones
   local btPlugin = Plugin.load({}, { roots = { "plugins" }, ids = { "bluetooth" } }).byId.bluetooth
@@ -1363,7 +1365,7 @@ do
     { id = 1, summary = "One" }, { id = 2, summary = "Two" }, { id = 3, summary = "Three" },
   } })
   assert(noteModal.cardH > emptyH, "populated notifications panel should grow to fit items")
-  assert(noteModal.cardH <= notePlugin.panel.height + 45, "notifications panel must not exceed max height")
+  assert(noteModal.cardH <= (notePlugin.panel.max_height or notePlugin.panel.height) + 45, "notifications panel must not exceed max height")
 
   -- Bluetooth scroll area shrinks when empty and caps at maxHeight when full
   local btModal = mockModal({ width = btPlugin.panel.width, height = btPlugin.panel.height })
@@ -1375,7 +1377,7 @@ do
   local idleModal = mockModal({ width = idlePlugin.panel.width, height = idlePlugin.panel.height })
   local idleFitView = Controls.view({}, nil, idleModal)
   idlePlugin.panel.open(idleFitView, { idle = stubSvc({ inhibited = false }) })
-  assert(idleModal.cardH < 170, "idle panel should shrink below 170px, got " .. tostring(idleModal.cardH))
+  assert(idleModal.cardH < 220, "idle panel should shrink below 220px, got " .. tostring(idleModal.cardH))
 
   -- Fixed-height panels (settings, control_center) opt out of auto-shrinking
   local fixedPlugins = Plugin.load({}, { roots = { "plugins" }, ids = { "settings", "control_center" } }).byId

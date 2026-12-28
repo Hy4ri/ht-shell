@@ -59,11 +59,11 @@ local function sidebarMeta(shell, id, port)
     if d and d.percent ~= nil then
       return string.format("%d%%", math.floor(d.percent + 0.5))
     end
-    return "—"
+    return "N/A"
   elseif id == "volume" then
     local st = safeGet(shell.audio)
     local sink = st.sink
-    if not sink then return "—" end
+    if not sink then return "N/A" end
     if sink.muted then return "Muted" end
     return string.format("%d%%", math.floor((sink.percent or 0) + 0.5))
   elseif id == "timer" then
@@ -246,10 +246,10 @@ local function openPanel(view, shell, port)
         -- meta, or empty space) hit the button, while the meta keeps its
         -- own handle so per-second ticks update it in place instead of
         -- repainting the whole panel.
-        local row = rail:split(38, 6)
+        local row = rail:split(36, 6)
         row.left:button(sec.label, {
           width = RAIL_W,
-          height = 38,
+          height = 36,
           variant = railTab == sec.id and "active" or "ghost",
           alignLeft = true,
           onClick = function() switchTab(sec.id) end,
@@ -264,7 +264,7 @@ local function openPanel(view, shell, port)
         local label = (meta and meta ~= "") and (sec.label .. " · " .. meta) or sec.label
         rail:button(label, {
           width = RAIL_W,
-          height = 38,
+          height = 36,
           variant = railTab == sec.id and "active" or "ghost",
           alignLeft = true,
           onClick = function() switchTab(sec.id) end,
@@ -273,14 +273,14 @@ local function openPanel(view, shell, port)
     end
 
     -- Push Power & Settings buttons to bottom of sidebar
-    local usedH = #SECTIONS * 38 + (#SECTIONS - 1) * 6
-    local bottomH = 1 + 34 + 40 + 18
+    local usedH = #SECTIONS * 36 + (#SECTIONS - 1) * 6
+    local bottomH = 1 + 36 + 40 + 18
     local fillGap = math.max(8, INNER_H - usedH - bottomH)
     rail:spacer(fillGap)
     rail:separator()
     if shell.desktop then
       rail:button("Edit desktop", {
-        width = RAIL_W, height = 34, variant = "secondary",
+        width = RAIL_W, height = 36, variant = "secondary",
         onClick = function() shell.desktop.edit() end,
       })
     end
@@ -295,11 +295,11 @@ local function openPanel(view, shell, port)
       role = "heading", clamp = PANE_W - 100,
     })
     local footBtnW = math.floor((RAIL_W - 8) / 2)
-    local footRow = rail:row({ gap = 8, width = RAIL_W, height = 34 })
+    local footRow = rail:row({ gap = 8, width = RAIL_W, height = 36 })
     footRow:button("", {
       icon = "svg:power", actionLabel = "Power menu", hint = hint,
       width = footBtnW,
-      height = 34,
+      height = 36,
       variant = "danger",
       alignLeft = false,
       onClick = function()
@@ -310,7 +310,7 @@ local function openPanel(view, shell, port)
     footRow:button("", {
       icon = "svg:settings", actionLabel = "Open Settings", hint = hint,
       width = footBtnW,
-      height = 34,
+      height = 36,
       variant = "secondary",
       onClick = function()
         cleanup()
@@ -321,13 +321,13 @@ local function openPanel(view, shell, port)
     if activeTab == "main" and shell.saveSettings then
       head.right:button("", {
         icon = "svg:pen", actionLabel = "Edit shortcuts", hint = hint,
-        width = 44, height = 34, variant = "secondary",
+        width = 36, height = 36, variant = "secondary",
         onClick = function() switchTab("shortcuts") end,
       })
     end
     head.right:button("", {
       icon = "svg:close", actionLabel = "Close Control Center", hint = hint,
-      width = 40, height = 34,
+      width = 36, height = 36,
       variant = "ghost",
       onClick = function()
         cleanup()
