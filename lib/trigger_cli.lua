@@ -39,6 +39,43 @@ function M.resolvePath(target, action, env)
   return base .. "." .. target .. "." .. (action or "toggle")
 end
 
+local function collectArgs(opts)
+  local out = {}
+  if not opts then return out end
+  if type(opts.args) == "table" then
+    for i = 1, #opts.args do
+      local v = opts.args[i]
+      if v ~= nil then
+        out[#out + 1] = tostring(v):gsub("[\r\n]+", " ")
+      end
+    end
+  elseif opts.arg ~= nil then
+    out[1] = tostring(opts.arg):gsub("[\r\n]+", " ")
+  end
+  return out
+end
+
+function M.parseCli(argv)
+  argv = argv or {}
+  local target = argv[1]
+  if type(target) ~= "string" or target == "" then
+    return nil, nil, {}
+  end
+  local action, startIdx
+  if target:find(".", 1, true) then
+    action = nil
+    startIdx = 2
+  else
+    action = argv[2]
+    startIdx = 3
+  end
+  local args = {}
+  for i = startIdx, #argv do
+    args[#args + 1] = argv[i]
+  end
+  return target, action, args
+end
+
 function M.trigger(target, action, opts)
   opts = opts or {}
   if not opts.skipRunningCheck and not M.isRunning() then
@@ -46,6 +83,27 @@ function M.trigger(target, action, opts)
   end
   local path, err = M.resolvePath(target, action, opts.env)
   if not path then return nil, err end
+  local args = collectArgs(opts)
+  if #args > 0 then
+    local tag = tostring({}):match("0x[%da-fA-F]+") or tostring(os.time())
+    local tmp = string.format("%s.tmp.%d.%s", path, math.floor(os.clock() * 1e6), tag)
+    local f, openErr = io.open(tmp, "wb")
+    if not f then
+      return nil, "failed to write trigger " .. path .. ": " .. tostring(openErr)
+    end
+    local wrote, writeErr = f:write(table.concat(args, "\n"), "\n")
+    local closed, closeErr = f:close()
+    if not wrote or not closed then
+      os.remove(tmp)
+      return nil, "failed to write trigger " .. path .. ": " .. tostring(writeErr or closeErr)
+    end
+    local renamed, renameErr = os.rename(tmp, path)
+    if not renamed then
+      os.remove(tmp)
+      return nil, "failed to move trigger " .. path .. ": " .. tostring(renameErr)
+    end
+    return path
+  end
   local f, openErr = io.open(path, "w")
   if not f then
     return nil, "failed to write trigger " .. path .. ": " .. tostring(openErr)

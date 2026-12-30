@@ -219,7 +219,17 @@ function Target:runHandler(h, ev, name)
       if act == "" then
         util.log("warn", "%s.%s: empty action name", self.name, tostring(name))
       elseif type(widget.action) == "function" then
-        widget:action(act)
+        local actName
+        local args = {}
+        for token in act:gmatch("%S+") do
+          if not actName then actName = token else args[#args + 1] = token end
+        end
+        if #args > 0 then
+          local unpack = table.unpack or unpack
+          widget:action(actName, unpack(args, 1, #args))
+        else
+          widget:action(actName)
+        end
       else
         util.log("warn", "%s.%s: target has no action dispatcher for %q", self.name, tostring(name), act)
       end

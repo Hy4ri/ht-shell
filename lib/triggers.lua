@@ -15,11 +15,49 @@ local aliases = {
   { ".screenshot", "screenshot", "capture", nil },
 }
 
-local function invoke(app, id, action, legacy)
+local MAX_PAYLOAD = 4096
+local unpack = table.unpack or unpack
+
+local function parsePayload(body)
+  if type(body) ~= "string" or body == "" then return nil end
+  body = body:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("\n+$", "")
+  if body == "" then return nil end
+  local args = {}
+  local start = 1
+  while true do
+    local nl = body:find("\n", start, true)
+    if not nl then
+      args[#args + 1] = body:sub(start)
+      break
+    end
+    args[#args + 1] = body:sub(start, nl - 1)
+    start = nl + 1
+  end
+  return args
+end
+
+local function consume(path)
+  local f = io.open(path, "rb")
+  local body = nil
+  if f then
+    body = f:read(MAX_PAYLOAD)
+    f:close()
+  end
+  if not os.remove(path) then return false end
+  return true, parsePayload(body)
+end
+
+local function invoke(app, id, action, legacy, args)
   local plugin = app.plugins and app.plugins.byId and app.plugins.byId[id]
   local fn = plugin and plugin.actions and plugin.actions[action]
   if type(fn) == "function" then
-    local ok, err = xpcall(function() fn(app.shell, nil) end, debug.traceback)
+    local ok, err = xpcall(function()
+      if args and #args > 0 then
+        fn(app.shell, nil, unpack(args, 1, #args))
+      else
+        fn(app.shell, nil)
+      end
+    end, debug.traceback)
     if not ok then util.log("error", "%s.%s: %s", id, action, tostring(err)) end
     return
   end
@@ -28,7 +66,13 @@ local function invoke(app, id, action, legacy)
     util.log("error", "unknown action %s.%s", tostring(id), tostring(action))
     return
   end
-  local ok, err = xpcall(method, debug.traceback)
+  local ok, err = xpcall(function()
+    if args and #args > 0 then
+      method(unpack(args, 1, #args))
+    else
+      method()
+    end
+  end, debug.traceback)
   if not ok then util.log("error", "%s: %s", legacy, tostring(err)) end
 end
 
@@ -66,7 +110,8 @@ function M.start(backend, app, base)
 
   local function scanAll()
     for _, item in ipairs(watched) do
-      if os.remove(item.path) then invoke(app, item.id, item.action, item.legacy) end
+      local ok, args = consume(item.path)
+      if ok then invoke(app, item.id, item.action, item.legacy, args) end
     end
   end
 
@@ -112,8 +157,11 @@ function M.start(backend, app, base)
     end
     for _, name in ipairs(events) do
       local item = byName[name]
-      if item and os.remove(item.path) then
-        invoke(app, item.id, item.action, item.legacy)
+      if item then
+        local consumed, args = consume(item.path)
+        if consumed then
+          invoke(app, item.id, item.action, item.legacy, args)
+        end
       end
     end
   end)

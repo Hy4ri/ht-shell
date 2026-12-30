@@ -67,6 +67,8 @@ Trigger any plugin action from Hyprland keybinds or the terminal using `./ht-ctl
 ./ht-ctl.lua control_center            # toggle Control Center
 ./ht-ctl.lua settings                  # open unified Settings
 ./ht-ctl.lua wallpaper                 # open wallpaper picker
+./ht-ctl.lua volume set 63             # set output volume directly to 63% (or `volume set 63 mic`)
+./ht-ctl.lua brightness set 100        # set brightness directly to 100% (or `brightness set 63 eDP-1`)
 ./ht-ctl.lua brightness brightness_up  # step brightness (respects active/synced mode + OSD)
 ./ht-ctl.lua bar edit_desktop          # open desktop widget layout editor
 ./ht-ctl.lua lock edit_layout          # open lock screen layout editor
