@@ -1,5 +1,17 @@
 local colors = require("colors")
 
+local function parsePercent(raw)
+  if type(raw) == "number" then
+    if raw ~= raw or math.abs(raw) == math.huge then return nil end
+    return raw
+  end
+  if type(raw) ~= "string" then return nil end
+  local s = raw:match("^%s*(.-)%s*$"):gsub("%%$", "")
+  local n = tonumber(s)
+  if not n or n ~= n or math.abs(n) == math.huge then return nil end
+  return n
+end
+
 local function outputPort(output)
   if type(output) == "string" then return output end
   return output and output:port()
@@ -61,6 +73,21 @@ return {
     end,
     brightness_down = function(shell, output)
       shell.brightness.applyAdjust(-shell.brightness.step(), outputPort(output))
+    end,
+    set = function(shell, output, value, targetPort)
+      local pct = parsePercent(value)
+      if not pct then return false end
+      local bri = shell.brightness
+      if not bri then return false end
+      if type(targetPort) == "string" and targetPort ~= "" then
+        local d = (bri.forOutput and bri.forOutput(targetPort)) or (bri.find and bri.find(targetPort))
+        if d and bri.setPercent then return bri.setPercent(d, pct) end
+        return false
+      end
+      if bri.applyPercent then
+        return bri.applyPercent(pct, outputPort(output))
+      end
+      return false
     end,
   },
   panel = {

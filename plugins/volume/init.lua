@@ -1,5 +1,27 @@
 local colors = require("colors")
 
+local function parsePercent(raw)
+  if type(raw) == "number" then
+    if raw ~= raw or math.abs(raw) == math.huge then return nil end
+    return raw
+  end
+  if type(raw) ~= "string" then return nil end
+  local s = raw:match("^%s*(.-)%s*$"):gsub("%%$", "")
+  local n = tonumber(s)
+  if not n or n ~= n or math.abs(n) == math.huge then return nil end
+  return n
+end
+
+local function resolveAudioTarget(raw)
+  if raw == nil or raw == "" or raw == "sink" or raw == "output" then
+    return "@DEFAULT_AUDIO_SINK@"
+  end
+  if raw == "source" or raw == "mic" or raw == "input" then
+    return "@DEFAULT_AUDIO_SOURCE@"
+  end
+  return tostring(raw)
+end
+
 local function presentation(w, st)
   local icons = w.shell.icons
   local custom = w.opts and w.opts.icons
@@ -84,6 +106,14 @@ return {
       local n = shell.config and shell.config("volume", "step")
       if type(n) ~= "number" then n = 5 end
       if shell.audio and shell.audio.adjustVolume then shell.audio.adjustVolume("@DEFAULT_AUDIO_SINK@", -n) end
+    end,
+    set = function(shell, _, value, target)
+      local pct = parsePercent(value)
+      if not pct then return false end
+      if shell.audio and shell.audio.setVolume then
+        return shell.audio.setVolume(resolveAudioTarget(target), pct)
+      end
+      return false
     end,
   },
   panel = {

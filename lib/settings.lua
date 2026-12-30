@@ -223,6 +223,9 @@ local actionLabels = {
   brightness = "Brightness view",
   notifications = "Notifications view",
 }
+local parameterizedActions = {
+  set = true,
+}
 local function clickActionRule(mod, widgetName)
   local list = { { "none", "None (disabled)" } }
   local plugin = mod and mod.plugin
@@ -230,7 +233,7 @@ local function clickActionRule(mod, widgetName)
   if type(actions) == "table" then
     local names = {}
     for k, v in pairs(actions) do
-      if type(v) == "function" then names[#names + 1] = k end
+      if type(v) == "function" and not parameterizedActions[k] then names[#names + 1] = k end
     end
     table.sort(names, function(a, b)
       if a == "toggle" then return true end
